@@ -362,8 +362,45 @@ test('zero-token CLI contract checker validates all 4 fakes and detects flag dri
     );
     const driftRes = checkTargetCliContract('claude', driftedClaude);
     assert.equal(driftRes.ok, false);
+    assert.equal(driftRes.error, null);
     assert.ok(driftRes.missing_flags.some((f) => f.includes('--verbose')));
     assert.ok(driftRes.missing_flags.some((f) => f.includes('--permission-prompts')));
+
+    // Non-zero probe exit with stderr must surface the real failure rather than flag drift.
+    const failingCodex = path.join(tmpDir, 'failing-codex.mjs');
+    fs.writeFileSync(
+      failingCodex,
+      [
+        '#!/usr/bin/env node',
+        'process.stderr.write("env: \'node\': No such file or directory\\n");',
+        'process.exit(127);',
+      ].join('\n') + '\n'
+    );
+    const failRes = checkTargetCliContract('codex', failingCodex);
+    assert.equal(failRes.ok, false);
+    assert.deepEqual(failRes.missing_flags, []);
+    assert.match(failRes.error, /probe `codex exec --help` failed: exit 127/);
+    assert.match(failRes.error, /env: 'node': No such file or directory/);
+
+    // Help written to stderr with exit code 0 still succeeds.
+    const stderrHelpAgy = path.join(tmpDir, 'stderr-agy.mjs');
+    const agyFlags = [
+      '--print',
+      '--model',
+      '--output-format',
+      '--print-timeout',
+      '--add-dir',
+      '--conversation',
+      '--mode',
+      '--dangerously-skip-permissions',
+      '--sandbox',
+    ].join(' ');
+    fs.writeFileSync(
+      stderrHelpAgy,
+      `#!/usr/bin/env node\nprocess.stderr.write(${JSON.stringify(agyFlags + '\n')});\n`
+    );
+    const stderrRes = checkTargetCliContract('agy', stderrHelpAgy);
+    assert.equal(stderrRes.ok, true, JSON.stringify(stderrRes));
   } finally {
     rmTree(tmpDir);
   }

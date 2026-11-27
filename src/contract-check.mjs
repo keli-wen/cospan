@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { excerpt } from './observation.mjs';
 import { buildSpawnCommand } from './targets.mjs';
 
 /**
@@ -84,6 +85,13 @@ export const CLI_CONTRACT_SPECS = {
   ],
 };
 
+function formatProbeFailure(r) {
+  const exitLabel = r.signal ? `signal ${r.signal}` : `exit ${r.status}`;
+  const raw = (r.stderr || '').trim() || (r.stdout || '').trim();
+  if (!raw) return exitLabel;
+  return `${exitLabel}: ${excerpt(raw.replace(/\s+/g, ' '), 240).text}`;
+}
+
 function runHelpProbe(binary, probeArgs) {
   const spawnCmd = buildSpawnCommand(binary, probeArgs);
   const r = spawnSync(spawnCmd.cmd, spawnCmd.args, {
@@ -95,10 +103,10 @@ function runHelpProbe(binary, probeArgs) {
   if (r.error) {
     return { ok: false, output: '', error: r.error.message };
   }
-  const output = `${r.stdout || ''}\n${r.stderr || ''}`;
-  if (r.status !== 0 && !output.trim()) {
-    return { ok: false, output: '', error: `exit ${r.status}` };
+  if (r.status !== 0) {
+    return { ok: false, output: '', error: formatProbeFailure(r) };
   }
+  const output = `${r.stdout || ''}\n${r.stderr || ''}`;
   return { ok: true, output, error: null };
 }
 

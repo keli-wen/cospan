@@ -19,6 +19,23 @@ import {
 import { liveJobStatus, loadState, repoRoot, resolveJob } from '../job-store.mjs';
 import { launchDetachedJob } from '../job-worker.mjs';
 import { consumeCachedUpdateNotice, triggerBackgroundUpdateCheck } from '../update-check.mjs';
+import { waitForSingleJob } from './lifecycle.mjs';
+
+const WAIT_TEARDOWN_GRACE_MS = 30_000;
+
+function validateWaitFlags(opts) {
+  if (opts.wait && opts.json) {
+    die('cannot combine `--wait` and `--json`');
+  }
+}
+
+async function waitForLaunchedJob(record, { root, timeout, detail }) {
+  process.stderr.write(`[cospan] job ${record.id} started (${detail})\n`);
+  // Keep the command alive past the worker's hard timeout so hard_timeout -> attention (exit 5)
+  // finishes recording before the command exits (prevents Windows Job Object premature reaping).
+  const budget = durationToMs(timeout) + WAIT_TEARDOWN_GRACE_MS;
+  return waitForSingleJob(record.id, { root, budget, cancelOnSignal: true });
+}
 
 function maybeEmitUpdateNotice(config) {
   triggerBackgroundUpdateCheck({ config });
@@ -26,9 +43,10 @@ function maybeEmitUpdateNotice(config) {
   if (notice) process.stderr.write(`${notice}\n`);
 }
 
-export function cmdSend(opts) {
+export async function cmdSend(opts) {
   if (!opts.to) die('`send` requires `--to <agy|codex|claude|dsh>`');
   validatePermissionsFlags(opts);
+  validateWaitFlags(opts);
   const prompt = readTaskPrompt(opts);
   const timeout = validateSendTimeout(opts.timeout);
   const root = repoRoot(process.cwd());
@@ -51,6 +69,16 @@ export function cmdSend(opts) {
     cwd: process.cwd(),
   });
 
+  const access = record.readonly ? 'readonly' : 'writable';
+  const summary =
+    `target=${record.target}, access=${access}, permissions=${record.permissions}, ` +
+    `model=${record.model || 'default'}` +
+    (record.effort ? `, effort=${record.effort}` : '');
+
+  if (opts.wait) {
+    return waitForLaunchedJob(record, { root, timeout, detail: summary });
+  }
+
   if (opts.json) {
     process.stdout.write(
       JSON.stringify({
@@ -68,12 +96,8 @@ export function cmdSend(opts) {
     return;
   }
 
-  const access = record.readonly ? 'readonly' : 'writable';
   process.stdout.write(
-    `Job ${record.id} started (target=${record.target}, access=${access}, ` +
-      `permissions=${record.permissions}, model=${record.model || 'default'}` +
-      (record.effort ? `, effort=${record.effort}` : '') +
-      `).\nCollect with: cospan wait ${record.id}\n`
+    `Job ${record.id} started (${summary}).\nCollect with: cospan wait ${record.id}\n`
   );
 }
 
@@ -189,8 +213,9 @@ function resolveExistingJobCwd(job, fallbackRoot, explicitCwd = null) {
   return targetCwd;
 }
 
-export function cmdContinue(opts) {
+export async function cmdContinue(opts) {
   validatePermissionsFlags(opts);
+  validateWaitFlags(opts);
   const root = repoRoot();
   const { job: prev, root: jobRoot } = resolveContinuationSourceJob(opts, root);
   if (liveJobStatus(prev) === 'running') {
@@ -226,6 +251,11 @@ export function cmdContinue(opts) {
     cwd: targetCwd,
   });
 
+  const detail = `continuing ${prev.id} on ${record.target}, session=${record.conversation_id}`;
+  if (opts.wait) {
+    return waitForLaunchedJob(record, { root: repoRoot(targetCwd), timeout, detail });
+  }
+
   if (opts.json) {
     process.stdout.write(
       JSON.stringify({
@@ -244,13 +274,13 @@ export function cmdContinue(opts) {
   }
 
   process.stdout.write(
-    `Job ${record.id} started (continuing ${prev.id} on ${record.target}, ` +
-      `session=${record.conversation_id}).\nCollect with: cospan wait ${record.id}\n`
+    `Job ${record.id} started (${detail}).\nCollect with: cospan wait ${record.id}\n`
   );
 }
 
-export function cmdRestart(opts) {
+export async function cmdRestart(opts) {
   validatePermissionsFlags(opts);
+  validateWaitFlags(opts);
   const prevId = opts._[0] || opts.id;
   if (!prevId) die('`restart` requires `<job-id>`');
   const root = repoRoot();
@@ -278,6 +308,13 @@ export function cmdRestart(opts) {
     restartedFrom: prev.id,
     cwd: targetCwd,
   });
+  if (opts.wait) {
+    return waitForLaunchedJob(record, {
+      root: repoRoot(targetCwd),
+      timeout,
+      detail: `restarted ${prev.id} on ${record.target}`,
+    });
+  }
   process.stdout.write(
     `Restarted ${prev.id} as new job ${record.id} (${record.target}).\n` +
       `Collect with: cospan wait ${record.id}\n`

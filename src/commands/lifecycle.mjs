@@ -15,18 +15,40 @@ import {
   updateState,
 } from '../job-store.mjs';
 
-export async function cmdWait(opts) {
-  const ids = collectUniqueWaitIds(opts);
-  const timeout = opts.timeout || DEFAULT_WAIT_TIMEOUT;
-  const budget = durationToMs(timeout);
-  if (!Number.isFinite(budget) || budget < 0)
-    die(`invalid --timeout "${timeout}" (examples: 100s, 20m)`);
+const SIGNAL_CANCEL_GRACE_MS = 10_000;
 
-  let jobRoot = repoRoot();
-  if (ids.length > 1) {
-    return waitForBatchJobs(ids, { root: jobRoot, budget });
-  }
-  const id = ids[0] || null;
+function attachSignalCancel(jobId, getRoot) {
+  const state = { triggered: false, signaledWorker: false, deadline: null };
+  const onSignal = () => {
+    if (state.triggered) {
+      process.exit(JOB_EXIT_CODES.canceled);
+    }
+    state.triggered = true;
+    state.deadline = Date.now() + SIGNAL_CANCEL_GRACE_MS;
+    try {
+      const res = requestSafeJobCancellation(jobId, getRoot());
+      if (res.ok && res.changed && res.job?.worker_started_at) {
+        terminateVerifiedWorker(res.job);
+        state.signaledWorker = true;
+      }
+    } catch {}
+  };
+  process.on('SIGINT', onSignal);
+  process.on('SIGTERM', onSignal);
+  return {
+    state,
+    detach() {
+      process.removeListener('SIGINT', onSignal);
+      process.removeListener('SIGTERM', onSignal);
+    },
+  };
+}
+
+export async function waitForSingleJob(
+  id,
+  { root = repoRoot(), budget, cancelOnSignal = false } = {}
+) {
+  let jobRoot = root;
   const findTarget = () => {
     const found = lookupJob(id, jobRoot);
     if (found) jobRoot = found.root;
@@ -36,16 +58,44 @@ export async function cmdWait(opts) {
   if (!job)
     die(id ? `no job "${id}" in this repository` : 'no cospan jobs recorded in this repository');
 
-  const pollMs = 200;
-  const start = Date.now();
-  let status = liveJobStatus(job);
-  while (status === 'running' && Date.now() - start < budget) {
-    await new Promise((r) => setTimeout(r, Math.min(pollMs, budget - (Date.now() - start))));
-    job = findTarget();
-    if (!job) die('job record disappeared from state.json');
-    status = liveJobStatus(job);
+  const sig = cancelOnSignal ? attachSignalCancel(job.id, () => jobRoot) : null;
+  try {
+    const pollMs = 200;
+    const start = Date.now();
+    let status = liveJobStatus(job);
+    while (status === 'running') {
+      const limit = sig?.state.deadline ?? start + budget;
+      const remaining = limit - Date.now();
+      if (remaining <= 0) break;
+      await new Promise((r) => setTimeout(r, Math.min(pollMs, remaining)));
+      job = findTarget();
+      if (!job) die('job record disappeared from state.json');
+      status = liveJobStatus(job);
+      if (sig?.state.triggered && !sig.state.signaledWorker && status === 'running') {
+        if (job.worker_started_at) {
+          terminateVerifiedWorker(job);
+          sig.state.signaledWorker = true;
+        }
+      }
+    }
+    return renderJobResponse(job, { root: jobRoot });
+  } finally {
+    sig?.detach();
   }
-  return renderJobResponse(job, { root: jobRoot });
+}
+
+export async function cmdWait(opts) {
+  const ids = collectUniqueWaitIds(opts);
+  const timeout = opts.timeout || DEFAULT_WAIT_TIMEOUT;
+  const budget = durationToMs(timeout);
+  if (!Number.isFinite(budget) || budget < 0)
+    die(`invalid --timeout "${timeout}" (examples: 100s, 20m)`);
+
+  const jobRoot = repoRoot();
+  if (ids.length > 1) {
+    return waitForBatchJobs(ids, { root: jobRoot, budget });
+  }
+  return waitForSingleJob(ids[0] || null, { root: jobRoot, budget });
 }
 
 export function cmdObserve(opts) {

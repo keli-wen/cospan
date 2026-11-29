@@ -8,20 +8,18 @@ function renderAgyDispatchBlock(cospanBin) {
     `from \`$CODEX_HOME/generated_images/<thread_id>/\` to your destination path.\n` +
     `- **Reasoning effort**: Pass \`--effort low\` (or \`medium\` at most)—image generation ` +
     `does not benefit from \`high\`/\`xhigh\` reasoning overhead.\n` +
-    `- **Launch & collect without polling**:\n` +
+    `- **Launch & collect in one command without polling ` +
+    `(\`WaitMsBeforeAsync: 500\`, then end turn)**:\n` +
     `  \`\`\`bash\n` +
-    `  # 1) Launch detached job (WaitMsBeforeAsync: 5000)\n` +
-    `  ${cmd} send --to codex --effort low --timeout 10m --prompt '$imagegen <spec>. ` +
+    `  ${cmd} send --to codex --wait --effort low --timeout 10m --prompt '$imagegen <spec>. ` +
     `Use built-in image_gen without asking for confirmation, copy the final PNG to ` +
-    `"<abs-output-path>", and report the saved path.'\n\n` +
-    `  # 2) Background wait immediately (WaitMsBeforeAsync: 500), then end turn\n` +
-    `  ${cmd} wait <job-id> --timeout 10m\n` +
+    `"<abs-output-path>", and report the saved path.'\n` +
     `  \`\`\`\n` +
-    `- **Multi-turn refinement in the same visual thread (\`continue\`)**:\n` +
+    `- **Multi-turn refinement in the same visual thread (\`continue --wait\`)**:\n` +
     `  Codex's built-in \`image_gen\` edit mode operates on images already present in the ` +
-    `conversation context. Refine a generated output in-place via \`continue\`:\n` +
+    `conversation context. Refine a generated output in-place via \`continue --wait\`:\n` +
     `  \`\`\`bash\n` +
-    `  ${cmd} continue --id <job-id> --effort low --timeout 10m \\\n` +
+    `  ${cmd} continue --id <job-id> --wait --effort low --timeout 10m \\\n` +
     `    --prompt 'Keep <invariants> unchanged; change only <delta>; ` +
     `copy the updated PNG to "<abs-v2-path>".'\n` +
     `  \`\`\`\n\n`

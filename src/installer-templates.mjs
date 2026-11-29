@@ -80,10 +80,10 @@ function formatModelsContractNote(targetId, doc) {
 
 function renderAgyLaunchAndWaitSections(targetId, cmd, doc) {
   return (
-    `## 1. Launch (\`send\` vs \`ask\`)\n\n` +
-    `- **Background session (\`send\`, default for any real task or tool-using work):**\n` +
+    `## 1. Launch (\`send --wait\` vs \`ask\`)\n\n` +
+    `- **Managed delegation (\`send --wait\`, default for any real task or tool-using work):**\n` +
     `  \`\`\`bash\n` +
-    `  ${cmd} send --to ${targetId} [--readonly] [--restricted] [--raw] \\\n` +
+    `  ${cmd} send --to ${targetId} --wait [--readonly] [--restricted] [--raw] \\\n` +
     `    [--model <id>] [--effort <low|medium|high|xhigh>] [--timeout 60m] --prompt "<task>"\n` +
     `  \`\`\`\n` +
     `  - **Permissions**: Runs \`unrestricted\` by default so cross-directory reads, builds, ` +
@@ -105,31 +105,27 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc) {
     `  ${cmd} ask --to ${targetId} --prompt "<short question>"\n` +
     `  \`\`\`\n\n` +
     `## 2. Antigravity (\`agy\`) Zero-Polling Wait Recipe\n\n` +
-    `After \`send\` prints \`Job <id> started\`, collect it using Antigravity's native ` +
-    `background task wakeup—**never poll in a loop**:\n\n` +
-    `1. Run \`send\` with \`run_command\` (\`WaitMsBeforeAsync: 5000\`) ` +
-    `to capture \`<job-id>\`.\n` +
-    `2. Immediately launch \`wait\` with \`WaitMsBeforeAsync: 500\` so Antigravity backgrounds ` +
-    `the wait task:\n` +
-    `   \`\`\`bash\n` +
-    `   ${cmd} wait <job-id> --timeout 30m\n` +
-    `   # Or batch WaitAll across multiple parallel jobs (allSettled barrier):\n` +
-    `   ${cmd} wait <id1> <id2> --timeout 30m\n` +
-    `   \`\`\`\n` +
-    `   - **Batch vs. separate \`wait\`:**\n` +
-    `     - **Batch (\`wait id1 id2 ...\`):** use when the next step needs all parallel ` +
-    `outputs together (e.g., merging multi-module reviews or validating parallel subtasks ` +
-    `together)—wakes the host only once.\n` +
-    `     - **Separate (\`wait id1\` & \`wait id2\`):** use when parallel jobs are independent ` +
-    `with uneven runtimes (e.g., 2 min vs. 15 min) and you want to act on whichever finishes ` +
-    `first.\n` +
-    `3. **End your turn (call no more tools)** unless you have genuinely independent local ` +
-    `work to do first. Antigravity will automatically wake you as soon as \`wait\` exits with ` +
-    `the deliverable output!\n` +
-    `4. Exit codes of \`wait\`: \`0\` = done (stdout has the full report), \`2\` = still running ` +
-    `(launch \`wait\` again; batch timeout emits bounded <= 8 KiB status JSON without ` +
-    `duplicating completed bodies), \`3\` = error, \`4\` = canceled, \`5\` = timed out with a ` +
-    `resumable session (ask the user before continuing).\n\n`
+    `Collect delegations using Antigravity's native background task wakeup—**never poll in a ` +
+    `loop**:\n\n` +
+    `1. **Default (cross-platform, required on Windows & process-reaping sandboxes):** Run ` +
+    `\`send --wait\` (or \`continue --wait\`) via \`run_command\` with ` +
+    `\`WaitMsBeforeAsync: 500\`. It prints \`[cospan] job <id> started\` to stderr immediately, ` +
+    `keeps the worker alive inside the same command lifetime, and exits with the full report ` +
+    `once settled.\n` +
+    `   - **Parallel tasks:** Launch parallel \`send --wait\` \`run_command\` calls in the same ` +
+    `turn (each wakes Antigravity as soon as it finishes).\n` +
+    `   - **Batch vs. separate \`wait\` (macOS/Linux only):** Outside Windows / process-reaping ` +
+    `sandboxes, if the next step needs all parallel outputs together in a single wakeup, you ` +
+    `may launch detached \`send\` calls (\`WaitMsBeforeAsync: 5000\`) and collect them with one ` +
+    `\`${cmd} wait <id1> <id2> --timeout 30m\` (\`WaitMsBeforeAsync: 500\`). Never split ` +
+    `\`send\` and \`wait\` across separate \`run_command\` calls on Windows.\n` +
+    `2. **End your turn (call no more tools)** unless you have genuinely independent local ` +
+    `work to do first. Antigravity will automatically wake you as soon as the command exits ` +
+    `with the deliverable output!\n` +
+    `3. Exit codes of \`--wait\` / \`wait\`: \`0\` = done (stdout has the full report), \`2\` = ` +
+    `still running (run \`wait <job-id>\`; batch timeout emits bounded <= 8 KiB status JSON ` +
+    `without duplicating completed bodies), \`3\` = error, \`4\` = canceled, \`5\` = timed out ` +
+    `with a resumable session (ask the user before continuing).\n\n`
   );
 }
 
@@ -164,14 +160,14 @@ export function renderAgyHostTargetSkill({ targetId, cospanBin }) {
     `writable).\n\n` +
     renderAgyLaunchAndWaitSections(targetId, cmd, doc) +
     `## 3. Multi-Turn Continuation & Result Discipline\n\n` +
-    `- **Follow up in the exact same ${targetId} session:**\n` +
+    `- **Follow up in the exact same ${targetId} session ` +
+    `(single command, \`WaitMsBeforeAsync: 500\`):**\n` +
     `  \`\`\`bash\n` +
-    `  ${cmd} continue --id <job-id> --prompt "<delta follow-up instructions>"\n` +
+    `  ${cmd} continue --id <job-id> --wait --prompt "<delta follow-up instructions>"\n` +
     `  # or resume the latest finished ${targetId} job in this workspace:\n` +
-    `  ${cmd} continue --last --to ${targetId} --prompt "<delta follow-up instructions>"\n` +
+    `  ${cmd} continue --last --to ${targetId} --wait --prompt "<delta follow-up instructions>"\n` +
     `  \`\`\`\n` +
-    `  (Send only the delta instruction rather than restating the whole prior prompt; ` +
-    `collect the new linked job ID with \`wait\`.)\n` +
+    `  (Send only the delta instruction rather than restating the whole prior prompt.)\n` +
     `- **Bounded progress peek (<= 8 KiB JSON with \`phase\` & \`touched_files\`, ` +
     `only if the user asks mid-flight):**\n` +
     `  \`\`\`bash\n` +
@@ -198,16 +194,17 @@ export function renderAgyHostJobsSkill({ cospanBin }) {
     `# cospan-jobs (Antigravity Host Protocol)\n\n` +
     `Manage detached \`cospan\` jobs and trajectories recorded for the current workspace ` +
     `(stored out-of-tree under \`~/.cospan/trajectories/\`):\n\n` +
-    `- \`${cmd} wait <id...> --timeout 30m\` — run via \`run_command\` with ` +
-    `\`WaitMsBeforeAsync: 500\` and stop calling tools so Antigravity wakes you on completion ` +
-    `(pass multiple IDs for a pure WaitAll barrier when all parallel outputs are needed ` +
-    `together; use separate \`wait\` calls when runtimes are uneven and you want to act on ` +
-    `whichever finishes first).\n` +
+    `- \`${cmd} send --to <target> --wait ...\` / \`continue ... --wait\` / ` +
+    `\`restart <id> --wait\` — preferred single-command path in Antigravity ` +
+    `(\`WaitMsBeforeAsync: 500\`); keeps the worker alive across Windows Job Objects and ` +
+    `wakes Antigravity directly on completion.\n` +
+    `- \`${cmd} wait <id...> --timeout 30m\` — collect already-detached jobs (or a POSIX ` +
+    `WaitAll barrier across multiple parallel IDs) with \`WaitMsBeforeAsync: 500\`.\n` +
     `- \`${cmd} observe <id>\` — immediate <= 8 KiB JSON activity snapshot with \`phase\` and ` +
     `\`touched_files\` (never consumes \`result\`).\n` +
     `- \`${cmd} result <id>\` — print stored deliverable of a completed job.\n` +
-    `- \`${cmd} continue (--id <id> | --last [--to <target>]) --prompt "..."\` — resume the ` +
-    `recorded target session in a linked job.\n` +
+    `- \`${cmd} continue (--id <id> | --last [--to <target>]) [--wait] --prompt "..."\` — ` +
+    `resume the recorded target session in a linked job.\n` +
     `- \`${cmd} cancel <id>\` — terminate a running worker and its descendant process group ` +
     `safely.\n` +
     `- \`${cmd} status [id]\` — list recent jobs or inspect one job record.\n` +

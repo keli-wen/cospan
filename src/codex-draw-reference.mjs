@@ -1,25 +1,38 @@
 import { cliCommandPrefix } from './installer-templates.mjs';
 
-function renderAgyDispatchBlock(cospanBin) {
+function renderAgyDispatchBlock(cospanBin, platform = process.platform) {
   const cmd = cliCommandPrefix(cospanBin);
+  const useInlineWait = platform === 'win32';
+  const launchBlock = useInlineWait
+    ? `- **Launch & collect in one command without polling ` +
+      `(\`WaitMsBeforeAsync: 500\`, then end turn)**:\n` +
+      `  \`\`\`bash\n` +
+      `  ${cmd} send --to codex --wait --effort low --timeout 10m --prompt '$imagegen <spec>. ` +
+      `Use built-in image_gen without asking for confirmation, copy the final PNG to ` +
+      `"<abs-output-path>", and report the saved path.'\n` +
+      `  \`\`\`\n`
+    : `- **Launch & collect without polling**:\n` +
+      `  \`\`\`bash\n` +
+      `  # 1) Launch detached job (WaitMsBeforeAsync: 5000)\n` +
+      `  ${cmd} send --to codex --effort low --timeout 10m --prompt '$imagegen <spec>. ` +
+      `Use built-in image_gen without asking for confirmation, copy the final PNG to ` +
+      `"<abs-output-path>", and report the saved path.'\n\n` +
+      `  # 2) Background wait immediately (WaitMsBeforeAsync: 500), then end turn\n` +
+      `  ${cmd} wait <job-id> --timeout 10m\n` +
+      `  \`\`\`\n`;
+  const contWait = useInlineWait ? ' --wait' : '';
   return (
     `## 1. Dispatch & Zero-Polling Wait (Antigravity Host)\n\n` +
     `- **Writable access required**: Omit \`--readonly\` so Codex can copy the generated PNG ` +
     `from \`$CODEX_HOME/generated_images/<thread_id>/\` to your destination path.\n` +
     `- **Reasoning effort**: Pass \`--effort low\` (or \`medium\` at most)—image generation ` +
     `does not benefit from \`high\`/\`xhigh\` reasoning overhead.\n` +
-    `- **Launch & collect in one command without polling ` +
-    `(\`WaitMsBeforeAsync: 500\`, then end turn)**:\n` +
-    `  \`\`\`bash\n` +
-    `  ${cmd} send --to codex --wait --effort low --timeout 10m --prompt '$imagegen <spec>. ` +
-    `Use built-in image_gen without asking for confirmation, copy the final PNG to ` +
-    `"<abs-output-path>", and report the saved path.'\n` +
-    `  \`\`\`\n` +
-    `- **Multi-turn refinement in the same visual thread (\`continue --wait\`)**:\n` +
+    launchBlock +
+    `- **Multi-turn refinement in the same visual thread (\`continue${contWait}\`)**:\n` +
     `  Codex's built-in \`image_gen\` edit mode operates on images already present in the ` +
-    `conversation context. Refine a generated output in-place via \`continue --wait\`:\n` +
+    `conversation context. Refine a generated output in-place via \`continue${contWait}\`:\n` +
     `  \`\`\`bash\n` +
-    `  ${cmd} continue --id <job-id> --wait --effort low --timeout 10m \\\n` +
+    `  ${cmd} continue --id <job-id>${contWait} --effort low --timeout 10m \\\n` +
     `    --prompt 'Keep <invariants> unchanged; change only <delta>; ` +
     `copy the updated PNG to "<abs-v2-path>".'\n` +
     `  \`\`\`\n\n`
@@ -53,9 +66,15 @@ function renderMcpDispatchBlock(cospanBin) {
   );
 }
 
-export function renderCodexDrawReference({ hostMode = 'agy', cospanBin } = {}) {
+export function renderCodexDrawReference({
+  hostMode = 'agy',
+  cospanBin,
+  platform = process.platform,
+} = {}) {
   const dispatchSection =
-    hostMode === 'agy' ? renderAgyDispatchBlock(cospanBin) : renderMcpDispatchBlock(cospanBin);
+    hostMode === 'agy'
+      ? renderAgyDispatchBlock(cospanBin, platform)
+      : renderMcpDispatchBlock(cospanBin);
 
   return (
     `# Raster Image Generation & Editing via Codex (\`$imagegen\`)\n\n` +

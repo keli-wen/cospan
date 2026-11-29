@@ -37,6 +37,7 @@ export function installForAgyHost({
   discovered,
   force = false,
   cospanBin = COSPAN_BIN_PATH,
+  platform = process.platform,
   pluginsRoot = process.env.COSPAN_AGY_PLUGINS_DIR ||
     path.join(os.homedir(), '.gemini', 'config', 'plugins'),
 }) {
@@ -52,12 +53,12 @@ export function installForAgyHost({
       const skillDir = path.join(skillsRoot, `cospan-${targetId}`);
       writeCleanDirFile(
         path.join(skillDir, 'SKILL.md'),
-        renderAgyHostTargetSkill({ targetId, cospanBin })
+        renderAgyHostTargetSkill({ targetId, cospanBin, platform })
       );
       if (targetId === 'codex') {
         writeCleanDirFile(
           path.join(skillDir, 'references', 'draw.md'),
-          renderCodexDrawReference({ hostMode: 'agy', cospanBin })
+          renderCodexDrawReference({ hostMode: 'agy', cospanBin, platform })
         );
       }
     }
@@ -65,7 +66,7 @@ export function installForAgyHost({
 
   writeCleanDirFile(
     path.join(skillsRoot, 'cospan-jobs', 'SKILL.md'),
-    renderAgyHostJobsSkill({ cospanBin })
+    renderAgyHostJobsSkill({ cospanBin, platform })
   );
 
   const sidecarsRoot = path.join(pluginDir, 'sidecars');

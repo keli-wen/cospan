@@ -71,7 +71,7 @@ function assertRenderedCodexSkills(codexPkgRoot) {
   assert.match(mcpDraw, /Explicit opt-in only/);
 }
 
-function assertAgyDrawReference(agyPluginDir) {
+function assertAgyDrawReference(agyPluginDir, platform = process.platform) {
   for (const id of ['agy', 'codex', 'claude', 'dsh']) {
     const drawPath = path.join(agyPluginDir, 'skills', `cospan-${id}`, 'references', 'draw.md');
     assert.equal(fs.existsSync(drawPath), id === 'codex');
@@ -82,9 +82,6 @@ function assertAgyDrawReference(agyPluginDir) {
   );
   assert.match(agyCodexSkill, /references\/draw\.md/);
   assert.match(agyCodexSkill, /only when explicitly requested via Codex/i);
-  assert.match(agyCodexSkill, /send --to codex --wait/);
-  assert.match(agyCodexSkill, /continue --id <job-id> --wait/);
-  assert.match(agyCodexSkill, /Batch vs\. separate `wait`/);
   const agyJobsSkill = fs.readFileSync(
     path.join(agyPluginDir, 'skills', 'cospan-jobs', 'SKILL.md'),
     'utf8'
@@ -95,9 +92,21 @@ function assertAgyDrawReference(agyPluginDir) {
     'utf8'
   );
   assert.match(agyDraw, /\$imagegen/);
-  assert.match(agyDraw, /send --to codex --wait --effort low/);
-  assert.match(agyDraw, /continue --id <job-id> --wait/);
+  assert.match(agyDraw, /--effort low/);
   assert.match(agyDraw, /Explicit opt-in only/);
+  if (platform === 'win32') {
+    assert.match(agyCodexSkill, /send --to codex --wait/);
+    assert.match(agyCodexSkill, /continue --id <job-id> --wait/);
+    assert.match(agyCodexSkill, /Never split `send` and `wait`/);
+    assert.match(agyDraw, /send --to codex --wait --effort low/);
+    assert.match(agyDraw, /continue --id <job-id> --wait/);
+  } else {
+    assert.match(agyCodexSkill, /Batch vs\. separate `wait`/);
+    assert.match(agyCodexSkill, /Single-command option \(`--wait`\)/);
+    assert.doesNotMatch(agyCodexSkill, /send --to codex --wait/);
+    assert.match(agyDraw, /continue --id <job-id> --effort low/);
+    assert.doesNotMatch(agyDraw, /send --to codex --wait/);
+  }
 }
 
 const MCP_CWD_SCHEMA_RE = /^(?:\.\/|\$\{PLUGIN_ROOT\}(?:\/|$)|\$\{PLUGIN_DATA\}(?:\/|$))/;
@@ -202,6 +211,13 @@ test('host installer mounts all detected targets and adheres to host schemas', a
       assertVerbatimSkillContract(agySkill, id);
     }
     assertAgyDrawReference(agyRes.pluginDir);
+    const otherPlatform = process.platform === 'win32' ? 'darwin' : 'win32';
+    const otherRes = installForAgyHost({
+      discovered,
+      platform: otherPlatform,
+      pluginsRoot: path.join(tmp, `agy-plugins-${otherPlatform}`),
+    });
+    assertAgyDrawReference(otherRes.pluginDir, otherPlatform);
 
     const agyManifest = JSON.parse(
       fs.readFileSync(path.join(agyRes.pluginDir, 'plugin.json'), 'utf8')

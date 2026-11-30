@@ -92,7 +92,12 @@ if (holdStdinMs > 0) {
   const stdinHolder = spawn(
     process.execPath,
     ['-e', `setTimeout(() => {}, ${Math.round(holdStdinMs)})`],
-    { cwd: os.tmpdir(), stdio: ['inherit', 'ignore', 'ignore'], windowsHide: true }
+    {
+      cwd: os.tmpdir(),
+      detached: true,
+      stdio: ['inherit', 'ignore', 'ignore'],
+      windowsHide: true,
+    }
   );
   stdinHolder.unref();
   if (process.env.FAKE_CODEX_STDIN_HOLDER_PID_FILE) {
@@ -220,6 +225,7 @@ if (lingerPipeMs > 0) {
     ['-e', `setTimeout(() => {}, ${Math.round(lingerPipeMs)})`],
     {
       cwd: os.tmpdir(),
+      detached: true,
       stdio: ['ignore', 'inherit', 'inherit'],
       windowsHide: true,
     }

@@ -66,7 +66,7 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
   > `/cospan:codex` _“让 `terra` 打开本地应用，实际走一遍结账优惠券流程并检查界面状态。”_
 
-  ![Claude Sonnet 让 GPT-6.1-Terra 打开浏览器，在 375px 下测试 SAVE20 并抓出移动端按钮遮挡 Bug](assets/cuj-claude-terra.svg)
+  <img src="assets/cuj-claude-terra-zh.gif" width="540" alt="Claude Sonnet 让 GPT-6.1-Terra 打开浏览器，在 375px 下测试 SAVE20 并抓出移动端按钮遮挡 Bug">
 
 - <img src="assets/badges/cuj-fast-sidecars.svg" height="18" alt="Fast Sidecars"> **把翻代码和跑核查分给快又省的模型，替 Fable 省额度** _（Claude Code → Antigravity + DeepSeek Harness）_ — 一边让 `hydrogen` 去梳理鉴权刷新入口，一边让 `v4.1-flash` 去查并发 401 下的锁竞争，主对话保持干净，不浪费旗舰模型上下文和额度：
 
@@ -148,12 +148,21 @@ Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端�
 
 _后续还会陆续接入更多工具——Cospan 的驱动层设计得比较轻量，接入新的编程 Agent CLI 很方便。_
 
+## 底层机制
+
+下面这张时序图展示了一个跨客户端后台任务的完整生命周期：主 Agent 通过 `send` 将任务交给目标 `Model × Harness` 在后台独立运行，随后通过 `wait`（含多任务批量 `WaitAll`）非阻塞等待结果；需要了解进展时通过 `observe` 按需拉取不超过 `8 KiB` 的活动快照，回收干净的结论与改动摘要，必要时直接用 `continue` 恢复同一段原生会话：
+
+[![Cospan 异步委派与渐进式披露生命周期：主 Agent 通过 send 派发后台任务，非阻塞等待，按需 observe 限长快照，并可通过 continue 恢复原会话](assets/integration.png)](assets/integration.svg)
+
+子进程完整的原始事件日志保存在仓库目录外的 `~/.cospan/trajectories/`，避免污染当前工作区。单次等待到期不会中断后台执行，需要停止时通过 `cancel <id>` 清理任务及整个子进程组。
+
 ## 路线图
 
 - [ ] **基于 SSH 的跨机对等委派** — 通过短连接 SSH（局域网 / Tailscale）将任务异步投递给另一台机器闭环执行并按需取回结果，无需挂长连接，远端凭据与敏感环境留在本地。
 
 ## 参考与许可
 
+- **深度介绍** — [cospan: 跨 Coding Agent 的统一编排](https://lastwhisper.dev/zen-of-harness-engineering/cospan-intro/) · 介绍为什么以完整的 `Model × Harness` 为最小编排单位、异步委派与渐进式披露接口设计、日常跨端协作场景及后续思考。
 - **[`agy-staff`](https://github.com/keli-wen/agy-staff)** — 把 Google Antigravity CLI（`agy`）作为快速帮手和第二大脑接入 Claude Code、Codex、DeepSeek Harness、Pi 与 OpenCode。Cospan 把 `agy-staff` 里率先跑通并做过评测（[Bench v1 技术报告](https://lastwhisper.dev/zen-of-harness-engineering/agy-staff-bench-v1/)）的后台任务与按需查看结果这套机制，进一步推广成了各家工具之间互相派活的通用插件。
 - **社区** — [LINUX DO](https://linux.do/)（新的理想型社区，_Where possible begins_），欢迎交流使用经验。
 - **许可证** — [MIT](LICENSE) © 2026 Keli Wen · 发布说明见 [`docs/releases/`](docs/releases/) · 架构与工程规范见 [`AGENTS.md`](AGENTS.md)。

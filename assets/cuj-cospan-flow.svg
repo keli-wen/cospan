@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 422" width="920" height="422" role="img" aria-label="Animated cospan-flow demo: trigger .cospan/flows/dev/flow.mjs from your coding app composer, step through a 2-round refine loop across Gemini 4 Hydrogen and GPT-6.2-Sol, and inspect the swimlane trace and bottleneck profile">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 422" width="920" height="422" role="img" aria-label="Animated cospan-flow demo: trigger .cospan/flows/dev/flow.mjs from your coding app composer, step through a 2-round refine loop across Gemini 4 Neon (high) and GPT-6.2-Sol (high), and inspect the swimlane trace and bottleneck profile">
   <style>
     .curtain  { animation: type-move 16s infinite, curtain-vis 16s infinite; }
     .caret    { animation: caret-type 16s infinite; }
@@ -414,10 +414,10 @@
       </text>
 
       <text id="code-l3" class="cl-init" opacity="1" x="460" y="94">
-        <tspan fill="#8A847A">const</tspan> coder = <tspan fill="#3B4876" font-weight="600">agent</tspan>(<tspan fill="#57534C">'agy/gemini-4-hydrogen'</tspan>);
+        <tspan fill="#8A847A">const</tspan> coder = <tspan fill="#3B4876" font-weight="600">agent</tspan>(<tspan fill="#57534C">'agy/gemini-4-neon'</tspan>, { effort: <tspan fill="#57534C">'high'</tspan> });
       </text>
       <text id="code-l4" class="cl-init" opacity="1" x="460" y="109">
-        <tspan fill="#8A847A">const</tspan> reviewer = <tspan fill="#3B4876" font-weight="600">agent</tspan>(<tspan fill="#57534C">'codex/gpt-6.2-sol'</tspan>);
+        <tspan fill="#8A847A">const</tspan> reviewer = <tspan fill="#3B4876" font-weight="600">agent</tspan>(<tspan fill="#57534C">'codex/gpt-6.2-sol'</tspan>, { effort: <tspan fill="#57534C">'high'</tspan> });
       </text>
 
       <text id="code-l6" class="cl-base" opacity="1" x="460" y="139">
@@ -473,13 +473,13 @@
   <!-- Swimlane Row 1: coder -->
   <rect x="36" y="280" width="22" height="22" rx="5" fill="#F4F2EC" stroke="#E2DDD2" stroke-width="1"/>
   <g transform="translate(39, 283) scale(1)"><g shape-rendering="crispEdges"><g fill="#3D85FC"><rect x="9" y="8" width="1" height="1"/><rect x="10" y="9" width="1" height="1"/><rect x="10" y="10" width="2" height="1"/><rect x="11" y="11" width="2" height="1"/><rect x="12" y="12" width="2" height="1"/></g><g fill="#64B6F5"><rect x="6" y="8" width="1" height="1"/><rect x="4" y="10" width="2" height="1"/><rect x="4" y="11" width="1" height="1"/><rect x="2" y="12" width="2" height="1"/></g><g fill="#85C64E"><rect x="5" y="4" width="1" height="1"/><rect x="5" y="5" width="2" height="1"/><rect x="4" y="6" width="2" height="1"/><rect x="4" y="7" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/></g><g fill="#F6912E"><rect x="7" y="2" width="2" height="1"/><rect x="7" y="3" width="2" height="1"/><rect x="7" y="4" width="2" height="1"/><rect x="8" y="5" width="1" height="1"/></g><g fill="#955FA5"><rect x="9" y="6" width="3" height="1"/><rect x="11" y="7" width="1" height="1"/><rect x="11" y="8" width="1" height="1"/></g><g fill="#EF5441"><rect x="9" y="3" width="1" height="1"/><rect x="9" y="4" width="2" height="1"/><rect x="9" y="5" width="2" height="1"/></g><g fill="#6C73D8"><rect x="9" y="7" width="2" height="1"/><rect x="10" y="8" width="1" height="1"/><rect x="11" y="9" width="1" height="1"/><rect x="12" y="10" width="1" height="1"/></g><g fill="#D9B031"><rect x="6" y="3" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="7" y="5" width="1" height="1"/></g><g fill="#43AEAA"><rect x="6" y="6" width="1" height="1"/><rect x="5" y="7" width="2" height="1"/><rect x="5" y="8" width="1" height="1"/><rect x="4" y="9" width="2" height="1"/><rect x="3" y="10" width="1" height="1"/><rect x="3" y="11" width="1" height="1"/></g></g></g>
-  <text x="66" y="289" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.8" font-weight="650" fill="#202226">coder</text>
-  <text x="66" y="302" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.4" fill="#8A847A">agy · gemini-4-hydrogen</text>
+  <text x="66" y="289" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.8" font-weight="650" fill="#202226">coder <tspan font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="500" fill="#8A847A">· high</tspan></text>
+  <text x="66" y="302" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.4" fill="#8A847A">agy · gemini-4-neon</text>
 
   <!-- Swimlane Row 2: reviewer -->
   <rect x="36" y="320" width="22" height="22" rx="5" fill="#F4F2EC" stroke="#E2DDD2" stroke-width="1"/>
   <g transform="translate(39, 323) scale(0.8)"><g shape-rendering="crispEdges"><g fill="#B1A7FF"><rect x="6" y="1" width="4" height="1"/><rect x="5" y="2" width="6" height="1"/><rect x="5" y="3" width="10" height="1"/></g><g fill="#8FA2FF"><rect x="4" y="4" width="12" height="1"/><rect x="2" y="5" width="15" height="1"/><rect x="1" y="6" width="16" height="1"/><rect x="1" y="7" width="16" height="1"/></g><g fill="#6E89FF"><rect x="1" y="8" width="5" height="1"/><rect x="8" y="8" width="9" height="1"/><rect x="1" y="9" width="6" height="1"/><rect x="9" y="9" width="9" height="1"/><rect x="2" y="10" width="6" height="1"/><rect x="10" y="10" width="9" height="1"/><rect x="3" y="11" width="4" height="1"/><rect x="9" y="11" width="10" height="1"/></g><g fill="#5064FF"><rect x="3" y="12" width="3" height="1"/><rect x="8" y="12" width="3" height="1"/><rect x="15" y="12" width="4" height="1"/><rect x="3" y="13" width="16" height="1"/><rect x="3" y="14" width="15" height="1"/><rect x="4" y="15" width="12" height="1"/></g><g fill="#3941FF"><rect x="5" y="16" width="10" height="1"/><rect x="9" y="17" width="6" height="1"/><rect x="10" y="18" width="4" height="1"/></g><g fill="#FFFFFF"><rect x="6" y="8" width="2" height="1"/><rect x="7" y="9" width="2" height="1"/><rect x="8" y="10" width="2" height="1"/><rect x="7" y="11" width="2" height="1"/><rect x="6" y="12" width="2" height="1"/><rect x="11" y="12" width="4" height="1"/></g></g></g>
-  <text x="66" y="329" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.8" font-weight="650" fill="#202226">reviewer</text>
+  <text x="66" y="329" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.8" font-weight="650" fill="#202226">reviewer <tspan font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="500" fill="#8A847A">· high</tspan></text>
   <text x="66" y="342" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.4" fill="#8A847A">codex · gpt-6.2-sol</text>
 
   <g stroke="#EAE6DC" stroke-width="1" stroke-dasharray="3 3">

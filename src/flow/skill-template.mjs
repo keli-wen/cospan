@@ -4,7 +4,6 @@ import { cliCommandPrefix, COSPAN_BIN_PATH } from '../installer-templates.mjs';
 
 const agyBaseModel = (shortcut) =>
   stripAgyEffortSuffix(BUILTIN_CONFIG.mappings.agy[shortcut] || shortcut);
-const AGY_HYDROGEN_MODEL = agyBaseModel('hydrogen');
 const AGY_NEON_MODEL = agyBaseModel('neon');
 const CODEX_SOL_MODEL = BUILTIN_CONFIG.mappings.codex.sol || BUILTIN_CONFIG.defaults.codex.model;
 const CLAUDE_SONNET_MODEL = agyBaseModel('sonnet');
@@ -15,7 +14,7 @@ const FLOW_EXAMPLE_SNIPPET = [
   "import devPrompt from './dev.md'; // colocated .md/.txt prompts import directly as strings",
   '',
   '// Prefer globally unique `<harness>/<exact-model-id>` identifiers for version determinism:',
-  `const coderAgent = agent('agy/${AGY_HYDROGEN_MODEL}', {`,
+  `const coderAgent = agent('agy/${AGY_NEON_MODEL}', {`,
   "  effort: 'high',",
   "  instructions: 'Follow AGENTS.md and run targeted checks before finishing.',",
   '});',

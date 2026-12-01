@@ -93,7 +93,7 @@ When a multi-step routine repeats every day (implement â†’ independent review â†
 
 > `/cospan-flow` _"Run `dev` to fix retry lock bounds (#20)."_
 
-![Animated cospan-flow demo: launch dev/flow.mjs detached from your coding app across Gemini 4 Hydrogen and GPT-6.2-Sol, rendering a proportional swimlane trace and stage bottleneck profile](assets/cuj-cospan-flow.svg)
+![Animated cospan-flow demo: launch dev/flow.mjs detached from your coding app across Gemini 4 Neon (high) and GPT-6.2-Sol (high), rendering a proportional swimlane trace and stage bottleneck profile](assets/cuj-cospan-flow.svg)
 
 Your host agent runs the workflow detached out-of-process (or can author a new flow for you), keeps your context window clean, and profiles stage bottlenecks automatically (with optional PR-ready Mermaid traces via `trace.upsertIn(prBody)`). See [`.cospan/flows/review/flow.mjs`](.cospan/flows/review/flow.mjs) for this repo's live parallel review + simplify flow.
 

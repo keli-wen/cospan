@@ -82,7 +82,7 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
   _当这类多步接力变成日常固定动作时，可以直接写成下面的 [`cospan-flow`](#cospan-flow-工作流) 脚本，不用每次重复手敲长指令。_
 
-## <img src="assets/icons/cospan-flow-pixel.svg" width="22" height="22" alt=""> cospan-flow 工作流
+## <img src="assets/icons/cospan-flow.svg" width="22" height="22" alt=""> cospan-flow 工作流
 
 当某套跨客户端配合每周都要重复跑（比如“写代码 → 独立模型查硬伤 → 精简复核 → 提 PR”），**`cospan-flow`** 允许直接用纯 `.mjs` 模块把它固化下来（零运行时依赖）。工作流在后台独立进程执行，不占主对话上下文，跑完自动附带各阶段耗时与瓶颈摘要。
 

@@ -2,17 +2,27 @@
   <title>Cospan Flow</title>
   <!-- Field: Electric Iris-Indigo squircle matching Cospan brand -->
   <rect x="0" y="0" width="24" height="24" rx="5" fill="#3B35B5" />
-  <!-- Orthogonal fork-join DAG edges with clear horizontal stems -->
-  <path
-    d="M 5.8 12 H 8.2 M 10.0 5.0 H 9.1 Q 8.2 5.0 8.2 5.9 V 18.1 Q 8.2 19.0 9.1 19.0 H 10.0 M 14.0 5.0 H 14.9 Q 15.8 5.0 15.8 5.9 V 18.1 Q 15.8 19.0 14.9 19.0 H 14.0 M 15.8 12 H 18.2"
-    stroke="#B4C0FF"
-    stroke-width="1.5"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
-  <!-- 4 DAG nodes: Root (White), Parallel Upper (Emerald), Parallel Lower (Cerulean), Sink (Citrine) -->
-  <rect x="1.8" y="9.8" width="4.2" height="4.4" rx="1.2" fill="#FFFFFF" />
-  <rect x="9.9" y="2.8" width="4.2" height="4.4" rx="1.2" fill="#00DF9A" />
-  <rect x="9.9" y="16.8" width="4.2" height="4.4" rx="1.2" fill="#38BDF8" />
-  <rect x="18.0" y="9.8" width="4.2" height="4.4" rx="1.2" fill="#FFE03D" />
+  <!-- 4-layer (1 -> 2 -> 3 -> 1) DAG edges -->
+  <g stroke="#9DB0FF" stroke-width="1.35" stroke-linecap="round">
+    <line x1="3.8" y1="12" x2="8.8" y2="7.5" />
+    <line x1="3.8" y1="12" x2="8.8" y2="16.5" />
+    <line x1="8.8" y1="7.5" x2="14.5" y2="4.6" />
+    <line x1="8.8" y1="7.5" x2="14.5" y2="12" />
+    <line x1="8.8" y1="16.5" x2="14.5" y2="12" />
+    <line x1="8.8" y1="16.5" x2="14.5" y2="19.4" />
+    <line x1="14.5" y1="4.6" x2="20.0" y2="12" />
+    <line x1="14.5" y1="12" x2="20.0" y2="12" />
+    <line x1="14.5" y1="19.4" x2="20.0" y2="12" />
+  </g>
+  <!-- Layer 1: White source -->
+  <circle cx="3.8" cy="12" r="2.0" fill="#FFFFFF" />
+  <!-- Layer 2: Parallel Emerald & Cerulean branches -->
+  <circle cx="8.8" cy="7.5" r="2.0" fill="#00C48C" />
+  <circle cx="8.8" cy="16.5" r="2.0" fill="#00B4FF" />
+  <!-- Layer 3: Upper Emerald, Shared Center White, Lower Cerulean -->
+  <circle cx="14.5" cy="4.6" r="1.95" fill="#00C48C" />
+  <circle cx="14.5" cy="12" r="1.9" fill="#FFFFFF" />
+  <circle cx="14.5" cy="19.4" r="1.95" fill="#00B4FF" />
+  <!-- Layer 4: Exclusive Solar Citrine synthesized result -->
+  <circle cx="20.0" cy="12" r="2.3" fill="#FFE03D" />
 </svg>

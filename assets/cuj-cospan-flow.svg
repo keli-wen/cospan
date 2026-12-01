@@ -2,7 +2,7 @@
   <style>
     .curtain  { animation: type-move 16s infinite, curtain-vis 16s infinite; }
     .caret    { animation: caret-type 16s infinite; }
-    .spin-dot { animation: pulse-dot 0.9s ease-in-out infinite; }
+    .spin-dot { animation: pulse-dot 1.1s ease-in-out infinite; }
 
     /* Product Composer states */
     .app-ready { animation: win-0-10 16s infinite; }
@@ -27,7 +27,7 @@
     .cw-run  { animation: win-10-73 16s infinite; }
     .cw-done { animation: vis-73 16s infinite; }
 
-    /* Code active-line spotlight bars */
+    /* Code active-line spotlight bars (exact centered vertical margins) */
     .hl-init   { animation: win-10-14 16s infinite; }
     .hl-dev    { animation: win-14-29 16s infinite; }
     .hl-review { animation: win-29-64 16s infinite; }
@@ -56,7 +56,6 @@
 
     .bar-ev1  { transform-origin: 430px 0px; animation: grow-ev1 16s infinite; }
     .lbl-ev1  { animation: vis-33 16s infinite; }
-    .tag-rev  { animation: vis-37 16s infinite; }
     .arr-2    { animation: vis-39 16s infinite; }
 
     .bar-fix  { transform-origin: 514px 0px; animation: grow-fix 16s infinite; }
@@ -65,7 +64,6 @@
 
     .bar-ev2  { transform-origin: 710px 0px; animation: grow-ev2 16s infinite; }
     .lbl-ev2  { animation: vis-58 16s infinite; }
-    .tag-pass { animation: vis-62 16s infinite; }
     .arr-4    { animation: vis-64 16s infinite; }
 
     .bar-pr   { transform-origin: 794px 0px; animation: grow-pr 16s infinite; }
@@ -79,7 +77,7 @@
       8.4%, 8.9% { opacity: 0; animation-timing-function: step-end; }
       9.0%, 100% { opacity: 1; }
     }
-    @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+    @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.32; } }
 
     @keyframes type-move {
       0%, 1.4% { transform: translateX(0px); animation-timing-function: steps(32, end); }
@@ -92,7 +90,6 @@
       96.8%, 100% { opacity: 1; }
     }
 
-    /* Pixel hand cursor glides onto Send button (318..342, 120..144) */
     @keyframes hand-click {
       0%, 6.5% { opacity: 0; transform: translate(336px, 168px) scale(1); }
       7.5% { opacity: 1; transform: translate(330px, 154px) scale(1); }
@@ -119,12 +116,10 @@
     @keyframes vis-18 { 0%, 17.5% { opacity: 0; } 18.5%, 96.5% { opacity: 1; } 97.2%, 100% { opacity: 0; } }
     @keyframes vis-29 { 0%, 28.5% { opacity: 0; } 29.2%, 96.5% { opacity: 1; } 97.2%, 100% { opacity: 0; } }
     @keyframes vis-33 { 0%, 32.5% { opacity: 0; } 33.5%, 96.5% { opacity: 1; } 97.2%, 100% { opacity: 0; } }
-    @keyframes vis-37 { 0%, 36.8% { opacity: 0; } 37.6%, 96.5% { opacity: 1; } 97.2%, 100% { opacity: 0; } }
     @keyframes vis-39 { 0%, 38.8% { opacity: 0; } 39.6%, 96.5% { opacity: 1; } 97.2%, 100% { opacity: 0; } }
     @keyframes vis-44 { 0%, 43.5% { opacity: 0; } 44.5%, 96.5% { opacity: 1; } 97.2%, 100% { opacity: 0; } }
     @keyframes vis-54 { 0%, 53.6% { opacity: 0; } 54.4%, 96.5% { opacity: 1; } 97.2%, 100% { opacity: 0; } }
     @keyframes vis-58 { 0%, 57.5% { opacity: 0; } 58.5%, 96.5% { opacity: 1; } 97.2%, 100% { opacity: 0; } }
-    @keyframes vis-62 { 0%, 61.8% { opacity: 0; } 62.6%, 96.5% { opacity: 1; } 97.2%, 100% { opacity: 0; } }
     @keyframes vis-64 { 0%, 63.6% { opacity: 0; } 64.4%, 96.5% { opacity: 1; } 97.2%, 100% { opacity: 0; } }
     @keyframes vis-65 { 0%, 64.8% { opacity: 0; } 65.4%, 96.5% { opacity: 1; } 97.2%, 100% { opacity: 0; } }
     @keyframes vis-68 { 0%, 67.5% { opacity: 0; } 68.5%, 96.5% { opacity: 1; } 97.2%, 100% { opacity: 0; } }
@@ -211,7 +206,7 @@
 
   <defs>
     <pattern id="sheet-dots" width="16" height="16" patternUnits="userSpaceOnUse">
-      <rect x="7" y="7" width="1.5" height="1.5" fill="#E7E3D9"/>
+      <rect x="7" y="7" width="1.5" height="1.5" fill="#E7E3DA"/>
     </pattern>
     <clipPath id="left-clip">
       <rect x="18" y="16" width="350" height="206" rx="10"/>
@@ -225,54 +220,53 @@
   </defs>
 
   <!-- ===================================================================== -->
-  <!-- OUTER WARM DRAFTING SHEET (920 x 422)                                 -->
+  <!-- OUTER ARCHIVAL PAPER SHEET (920 x 422)                                -->
   <!-- ===================================================================== -->
   <rect x="1" y="1" width="918" height="420" rx="12" fill="#F5F3EE"/>
   <rect x="3" y="3" width="914" height="416" rx="10" fill="url(#sheet-dots)"/>
-  <rect x="1" y="1" width="918" height="420" rx="12" fill="none" stroke="#DCD7CC" stroke-width="1.5"/>
+  <rect x="1" y="1" width="918" height="420" rx="12" fill="none" stroke="#DAD5C9" stroke-width="1.5"/>
 
   <!-- ===================================================================== -->
   <!-- TOP-LEFT: Minimal Product Composer Card (x=18..368, y=16..222)        -->
-  <!-- Zero traffic lights, zero nested clutter, calm generous whitespace    -->
   <!-- ===================================================================== -->
-  <rect x="18" y="16" width="350" height="206" rx="10" fill="#FAF8F4" stroke="#E2DDD2" stroke-width="1.2"/>
+  <rect x="18" y="16" width="350" height="206" rx="10" fill="#FAF9F5" stroke="#E2DDD2" stroke-width="1.2"/>
   <g clip-path="url(#left-clip)">
-    <!-- Subtle App Header (no traffic lights) -->
-    <rect x="18" y="16" width="350" height="32" fill="#F3F0E9"/>
+    <!-- Subtle App Header -->
+    <rect x="18" y="16" width="350" height="32" fill="#F2EFE8"/>
     <line x1="18" y1="48" x2="368" y2="48" stroke="#E2DDD2" stroke-width="1"/>
 
-    <rect x="30" y="23" width="58" height="18" rx="6" fill="#E6E2D7"/>
+    <rect x="30" y="23" width="58" height="18" rx="5" fill="#E6E2D8"/>
     <text x="59" y="35.5" text-anchor="middle" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="9.8" font-weight="600" fill="#57534C">&lt;/&gt; Code</text>
     <text x="96" y="35.5" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.6" fill="#8A847A">payments-api</text>
 
     <text class="app-ready" opacity="0" x="354" y="35.5" text-anchor="end" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.5" fill="#8A847A">ready</text>
-    <text class="app-disp" opacity="0" x="354" y="35.5" text-anchor="end" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="600" fill="#2A8C68"><tspan class="spin-dot">●</tspan> detached #a3f9</text>
-    <text class="app-done" opacity="1" x="354" y="35.5" text-anchor="end" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="600" fill="#1D6B4F">✓ done · 24m</text>
+    <text class="app-disp" opacity="0" x="354" y="35.5" text-anchor="end" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="600" fill="#3B4876"><tspan class="spin-dot">●</tspan> detached #a3f9</text>
+    <text class="app-done" opacity="1" x="354" y="35.5" text-anchor="end" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="600" fill="#57534C">✓ done · 24m</text>
 
-    <!-- Clean Rounded Composer Input Box (x=32..354, y=64..154) -->
+    <!-- Clean Rounded Composer Input Box (quiet warm-graphite active focus, no mint ring) -->
     <rect x="32" y="64" width="322" height="90" rx="9" fill="#FFFFFF" stroke="#E2DDD2" stroke-width="1"/>
-    <rect class="comp-ring" opacity="0" x="32" y="64" width="322" height="90" rx="9" fill="none" stroke="#A7DFC8" stroke-width="1.4"/>
+    <rect class="comp-ring" opacity="0" x="32" y="64" width="322" height="90" rx="9" fill="none" stroke="#C5BFB3" stroke-width="1.3"/>
 
-    <!-- Typed Command + Terracotta Caret -->
+    <!-- Typed Command + Mineral Sienna Caret -->
     <g clip-path="url(#composer-text-clip)">
-      <text id="composer-prompt" x="45" y="92" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#1E2024"><tspan font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" fill="#4B43C6">/cospan-flow</tspan> dev — Fix retry lock (#20)</text>
+      <text id="composer-prompt" x="45" y="92" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#202226"><tspan font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" fill="#3B4876">/cospan-flow</tspan> dev — Fix retry lock (#20)</text>
       <g class="curtain" opacity="0">
         <rect x="45" y="77" width="240" height="22" fill="#FFFFFF"/>
-        <rect class="caret" x="45" y="80" width="2" height="15" fill="#C86443"/>
+        <rect class="caret" x="45" y="80" width="2" height="15" fill="#A65338"/>
       </g>
     </g>
 
-    <!-- Composer Footer: Single Quiet Mode Pill + Send/Sent Button -->
-    <rect x="44" y="122" width="138" height="20" rx="5" fill="#F4F2EC"/>
-    <text x="53" y="135.5" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.3" fill="#57534C"><tspan fill="#2A8C68" font-weight="700">⇄</tspan> Detached · dev/flow</text>
+    <!-- Composer Footer: Quiet Mode Pill + Send/Sent Button -->
+    <rect x="44" y="122" width="138" height="20" rx="5" fill="#F3F0E9"/>
+    <text x="53" y="135.5" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.3" fill="#57534C"><tspan fill="#3B4876" font-weight="700">⇄</tspan> Detached · dev/flow</text>
 
     <g class="btn-send" opacity="0">
-      <rect x="318" y="120" width="24" height="24" rx="6" fill="#C86443"/>
+      <rect x="318" y="120" width="24" height="24" rx="6" fill="#A65338"/>
       <text x="330" y="136.5" text-anchor="middle" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF">↑</text>
     </g>
     <g class="btn-sent" opacity="1">
-      <rect x="318" y="120" width="24" height="24" rx="6" fill="#2A8C68"/>
-      <text x="330" y="136.5" text-anchor="middle" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="800" fill="#FFFFFF">✓</text>
+      <rect x="318" y="120" width="24" height="24" rx="6" fill="#4A6658"/>
+      <text x="330" y="136.5" text-anchor="middle" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.8" font-weight="700" fill="#FFFFFF">✓</text>
     </g>
 
     <!-- Single Quiet Status / Wakeup Strip (y=168..206) -->
@@ -282,16 +276,16 @@
 
     <g class="toast-run" opacity="0">
       <rect x="32" y="168" width="322" height="38" rx="7" fill="#FFFFFF" stroke="#E2DDD2" stroke-width="1"/>
-      <rect x="32.5" y="175" width="2.5" height="24" rx="1.2" fill="#4B43C6"/>
-      <text x="44" y="185" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.2" font-weight="600" fill="#1E2024">Session stays unblocked · keep editing locally</text>
+      <rect x="32.5" y="175" width="2.5" height="24" rx="1.2" fill="#3B4876"/>
+      <text x="44" y="185" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.2" font-weight="600" fill="#202226">Session stays unblocked · keep editing locally</text>
       <text x="44" y="199" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.2" fill="#8A847A">running out-of-process · 0 context bloat</text>
     </g>
 
     <g class="toast-wake" opacity="1">
-      <rect x="32" y="168" width="322" height="38" rx="7" fill="#EDF8F3" stroke="#A7DFC8" stroke-width="1"/>
-      <rect x="32.5" y="175" width="2.5" height="24" rx="1.2" fill="#2A8C68"/>
-      <text x="44" y="185" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.3" font-weight="650" fill="#1E2024">✓ PR #20 opened · 1 refine fix round</text>
-      <text x="44" y="199" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.2" fill="#57534C">Async wakeup · <tspan fill="#9A3B1E" font-weight="600">bottleneck: review 54%</tspan></text>
+      <rect x="32" y="168" width="322" height="38" rx="7" fill="#F3F5F3" stroke="#CFD8D1" stroke-width="1"/>
+      <rect x="32.5" y="175" width="2.5" height="24" rx="1.2" fill="#4A6658"/>
+      <text x="44" y="185" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.3" font-weight="650" fill="#202226">✓ PR #20 opened · 1 refine fix round</text>
+      <text x="44" y="199" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.2" fill="#57534C">Async wakeup · <tspan fill="#8A3F27" font-weight="600">bottleneck: review 54%</tspan></text>
     </g>
 
     <!-- Animated Pixel Hand Cursor -->
@@ -306,11 +300,11 @@
   <line x1="368" y1="119" x2="428" y2="119" stroke="#C9C4B8" stroke-width="2" stroke-dasharray="3 3"/>
   <g shape-rendering="crispEdges">
     <g class="pkt-dispatch" opacity="0">
-      <rect x="370" y="115" width="10" height="8" fill="#4B43C6"/>
+      <rect x="370" y="115" width="10" height="8" fill="#3B4876"/>
       <rect x="372" y="117" width="6" height="4" fill="#FFFFFF"/>
     </g>
     <g class="pkt-return" opacity="0">
-      <rect x="416" y="115" width="10" height="8" fill="#2A8C68"/>
+      <rect x="416" y="115" width="10" height="8" fill="#4A6658"/>
       <rect x="418" y="117" width="6" height="4" fill="#FFFFFF"/>
     </g>
   </g>
@@ -353,52 +347,55 @@
   </g>
 
   <!-- ===================================================================== -->
-  <!-- TOP-RIGHT: Calm Editorial flow.mjs Card (x=428..902, y=16..222)       -->
-  <!-- Unified light surface, zero traffic lights, restrained 3-tone syntax  -->
+  <!-- TOP-RIGHT: Archival Editorial flow.mjs Card (x=428..902, y=16..222)   -->
+  <!-- Uniform 15px line baselines (64..214) & symmetric highlight padding   -->
   <!-- ===================================================================== -->
-  <rect x="428" y="16" width="474" height="206" rx="10" fill="#FAF9F6" stroke="#E2DDD2" stroke-width="1.2"/>
+  <rect x="428" y="16" width="474" height="206" rx="10" fill="#FAF9F5" stroke="#E2DDD2" stroke-width="1.2"/>
   <g clip-path="url(#right-clip)">
     <!-- Clean Editorial Header -->
-    <rect x="428" y="16" width="474" height="32" fill="#F3F0E9"/>
+    <rect x="428" y="16" width="474" height="32" fill="#F2EFE8"/>
     <line x1="428" y1="48" x2="902" y2="48" stroke="#E2DDD2" stroke-width="1"/>
 
-    <text x="444" y="35.5" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.4" fill="#8A847A">.cospan/flows/dev/<tspan font-weight="700" fill="#1E2024">flow.mjs</tspan></text>
+    <text x="444" y="35.5" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.4" fill="#8A847A">.cospan/flows/dev/<tspan font-weight="700" fill="#202226">flow.mjs</tspan></text>
 
     <g class="cw-idle" opacity="0">
       <rect x="840" y="23" width="48" height="18" rx="5" fill="#E8E4DA"/>
       <text x="864" y="35" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="600" fill="#8A847A">IDLE</text>
     </g>
     <g class="cw-run" opacity="0">
-      <rect x="826" y="23" width="62" height="18" rx="5" fill="#ECEAF9"/>
-      <text x="857" y="35" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="700" fill="#4B43C6">RUNNING</text>
+      <rect x="826" y="23" width="62" height="18" rx="5" fill="#E8EAF2"/>
+      <text x="857" y="35" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="700" fill="#3B4876">RUNNING</text>
     </g>
     <g class="cw-done" opacity="1">
-      <rect x="832" y="23" width="56" height="18" rx="5" fill="#EDF8F3"/>
-      <text x="860" y="35" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="700" fill="#1D6B4F">✓ DONE</text>
+      <rect x="832" y="23" width="56" height="18" rx="5" fill="#EAECE8"/>
+      <text x="860" y="35" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="700" fill="#3D5649">✓ DONE</text>
     </g>
 
-    <!-- Active-line spotlight bars -->
-    <g class="hl-init" opacity="0">
-      <rect x="428" y="80" width="474" height="30" fill="#F0EEE8"/>
-      <rect x="428" y="80" width="3" height="30" fill="#4B43C6"/>
+    <!-- Active-line spotlight bars:
+         Rendered 10.2px mono text spans [baseline - 9.0, baseline + 2.0] (11px tall, center = baseline - 3.5).
+         Single-line bar (h=16): [baseline - 11.5, baseline + 4.5] -> 2.5px top & 2.5px bottom margin!
+         Two-line bar   (h=31): [b1 - 11.5,       b2 + 4.5]       -> 2.5px top & 2.5px bottom margin! -->
+    <g id="hl-box-init" class="hl-init" opacity="0">
+      <rect x="428" y="84" width="474" height="31.5" fill="#F1F2F6"/>
+      <rect x="428" y="84" width="3" height="31.5" fill="#3B4876"/>
     </g>
-    <g class="hl-dev" opacity="0">
-      <rect x="428" y="138" width="474" height="16" fill="#F0EEE8"/>
-      <rect x="428" y="138" width="3" height="16" fill="#252936"/>
+    <g id="hl-box-dev" class="hl-dev" opacity="0">
+      <rect x="428" y="144" width="474" height="16.5" fill="#EFECE5"/>
+      <rect x="428" y="144" width="3" height="16.5" fill="#23262E"/>
     </g>
-    <g class="hl-review" opacity="0">
-      <rect x="428" y="154" width="474" height="30" fill="#FCEEE8"/>
-      <rect x="428" y="154" width="3" height="30" fill="#C86443"/>
+    <g id="hl-box-review" class="hl-review" opacity="0">
+      <rect x="428" y="159" width="474" height="31.5" fill="#F8EFEA"/>
+      <rect x="428" y="159" width="3" height="31.5" fill="#A65338"/>
     </g>
-    <g class="hl-pr" opacity="0">
-      <rect x="428" y="184" width="474" height="16" fill="#EDF8F3"/>
-      <rect x="428" y="184" width="3" height="16" fill="#2A8C68"/>
+    <g id="hl-box-pr" class="hl-pr" opacity="0">
+      <rect x="428" y="189" width="474" height="16.5" fill="#F3F5F3"/>
+      <rect x="428" y="189" width="3" height="16.5" fill="#4A6658"/>
     </g>
 
-    <!-- Line numbers -->
+    <!-- Line numbers (strictly uniform 15px steps: 64..214) -->
     <g font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.8" fill="#B5AFA4" text-anchor="end">
-      <text x="450" y="65">1</text>
-      <text x="450" y="80">2</text>
+      <text x="450" y="64">1</text>
+      <text x="450" y="79">2</text>
       <text x="450" y="94">3</text>
       <text x="450" y="109">4</text>
       <text x="450" y="124">5</text>
@@ -407,49 +404,49 @@
       <text x="450" y="169">8</text>
       <text x="450" y="184">9</text>
       <text x="450" y="199">10</text>
-      <text x="450" y="213">11</text>
+      <text x="450" y="214">11</text>
     </g>
 
-    <!-- 11-line flow.mjs source (Restrained 3-tone syntax) -->
-    <g font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.2" fill="#1E2024">
-      <text class="cl-base" opacity="1" x="460" y="65">
+    <!-- 11-line flow.mjs source (Archival 3-tone syntax) -->
+    <g font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.2" fill="#202226">
+      <text id="code-l1" class="cl-base" opacity="1" x="460" y="64">
         <tspan fill="#8A847A">import</tspan> { agent, refine } <tspan fill="#8A847A">from</tspan> <tspan fill="#57534C">'cospan/flow'</tspan>;
       </text>
 
-      <text class="cl-init" opacity="1" x="460" y="94">
-        <tspan fill="#8A847A">const</tspan> coder = <tspan fill="#4B43C6" font-weight="600">agent</tspan>(<tspan fill="#57534C">'agy/gemini-4-hydrogen'</tspan>);
+      <text id="code-l3" class="cl-init" opacity="1" x="460" y="94">
+        <tspan fill="#8A847A">const</tspan> coder = <tspan fill="#3B4876" font-weight="600">agent</tspan>(<tspan fill="#57534C">'agy/gemini-4-hydrogen'</tspan>);
       </text>
-      <text class="cl-init" opacity="1" x="460" y="109">
-        <tspan fill="#8A847A">const</tspan> reviewer = <tspan fill="#4B43C6" font-weight="600">agent</tspan>(<tspan fill="#57534C">'codex/gpt-6.2-sol'</tspan>);
+      <text id="code-l4" class="cl-init" opacity="1" x="460" y="109">
+        <tspan fill="#8A847A">const</tspan> reviewer = <tspan fill="#3B4876" font-weight="600">agent</tspan>(<tspan fill="#57534C">'codex/gpt-6.2-sol'</tspan>);
       </text>
 
-      <text class="cl-base" opacity="1" x="460" y="139">
+      <text id="code-l6" class="cl-base" opacity="1" x="460" y="139">
         <tspan fill="#8A847A">export default async</tspan> ({ prompt }) =&gt; {
       </text>
 
-      <text class="cl-dev" opacity="1" x="472" y="154">
+      <text id="code-l7" class="cl-dev" opacity="1" x="472" y="154">
         <tspan fill="#8A847A">let</tspan> session = <tspan fill="#8A847A">await</tspan> coder.run(prompt, { stage: <tspan id="st-dev" font-weight="600">'dev'</tspan> });
       </text>
 
-      <text class="cl-review" opacity="1" x="472" y="169">
-        session = <tspan fill="#8A847A">await</tspan> <tspan fill="#4B43C6" font-weight="600">refine</tspan>(session, { evaluator: reviewer,
+      <text id="code-l8" class="cl-review" opacity="1" x="472" y="169">
+        session = <tspan fill="#8A847A">await</tspan> <tspan fill="#3B4876" font-weight="600">refine</tspan>(session, { evaluator: reviewer,
       </text>
-      <text class="cl-review" opacity="1" x="484" y="184">
-        maxRounds: 2, stage: <tspan id="st-rev" fill="#9A3B1E" font-weight="700">'review'</tspan> });
+      <text id="code-l9" class="cl-review" opacity="1" x="484" y="184">
+        maxRounds: 2, stage: <tspan id="st-rev" fill="#8A3F27" font-weight="700">'review'</tspan> });
       </text>
 
-      <text class="cl-pr" opacity="1" x="472" y="199">
+      <text id="code-l10" class="cl-pr" opacity="1" x="472" y="199">
         <tspan fill="#8A847A">return</tspan> session.continue(<tspan fill="#57534C">'Open the PR.'</tspan>, { stage: <tspan id="st-pr" font-weight="600">'pr'</tspan> });
       </text>
 
-      <text class="cl-base" opacity="1" x="460" y="213" fill="#8A847A">};</text>
+      <text id="code-l11" class="cl-base" opacity="1" x="460" y="214" fill="#8A847A">};</text>
     </g>
 
     <!-- Settled stage underlines ('dev', 'review', 'pr') -->
     <g class="stage-ul" opacity="1" shape-rendering="crispEdges">
-      <rect x="761" y="156.5" width="30" height="1.5" fill="#94A3B8"/>
-      <rect x="613" y="186.5" width="49" height="2" fill="#C86443"/>
-      <rect x="773" y="201.5" width="24" height="1.5" fill="#94A3B8"/>
+      <rect x="761" y="156.5" width="30" height="1.5" fill="#A09A8E"/>
+      <rect x="613" y="186.5" width="49" height="2" fill="#A65338"/>
+      <rect x="773" y="201.5" width="24" height="1.5" fill="#A09A8E"/>
     </g>
   </g>
 
@@ -459,16 +456,16 @@
   <!-- ===================================================================== -->
   <rect x="18" y="234" width="884" height="172" rx="10" fill="#FFFFFF" stroke="#E2DDD2" stroke-width="1.2"/>
 
-  <text x="36" y="258" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.8" font-weight="700" letter-spacing="0.5" fill="#1E2024">TRACE</text>
+  <text x="36" y="258" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.8" font-weight="700" letter-spacing="0.5" fill="#202226">TRACE</text>
   <text x="84" y="258" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.2" fill="#8A847A">flow dev · a3f9 · 2 agents</text>
 
   <g font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.2" text-anchor="end">
-    <text class="el-00" opacity="0" x="882" y="258" fill="#8A847A">elapsed <tspan font-weight="600" fill="#1E2024">00m 00s</tspan></text>
-    <text class="el-08" opacity="0" x="882" y="258" fill="#8A847A">elapsed <tspan font-weight="600" fill="#1E2024">08m 00s</tspan></text>
-    <text class="el-11" opacity="0" x="882" y="258" fill="#8A847A">elapsed <tspan font-weight="600" fill="#9A3B1E">11m 00s</tspan></text>
-    <text class="el-18" opacity="0" x="882" y="258" fill="#8A847A">elapsed <tspan font-weight="600" fill="#1E2024">18m 00s</tspan></text>
-    <text class="el-21" opacity="0" x="882" y="258" fill="#8A847A">elapsed <tspan font-weight="600" fill="#1D6B4F">21m 00s</tspan></text>
-    <text class="el-24" opacity="1" x="882" y="258" fill="#8A847A">✓ done in <tspan font-weight="700" fill="#1E2024">24m 00s</tspan></text>
+    <text class="el-00" opacity="0" x="882" y="258" fill="#8A847A">elapsed <tspan font-weight="600" fill="#202226">00m 00s</tspan></text>
+    <text class="el-08" opacity="0" x="882" y="258" fill="#8A847A">elapsed <tspan font-weight="600" fill="#202226">08m 00s</tspan></text>
+    <text class="el-11" opacity="0" x="882" y="258" fill="#8A847A">elapsed <tspan font-weight="600" fill="#8A3F27">11m 00s</tspan></text>
+    <text class="el-18" opacity="0" x="882" y="258" fill="#8A847A">elapsed <tspan font-weight="600" fill="#202226">18m 00s</tspan></text>
+    <text class="el-21" opacity="0" x="882" y="258" fill="#8A847A">elapsed <tspan font-weight="600" fill="#3D5649">21m 00s</tspan></text>
+    <text class="el-24" opacity="1" x="882" y="258" fill="#8A847A">✓ done in <tspan font-weight="700" fill="#202226">24m 00s</tspan></text>
   </g>
 
   <line x1="34" y1="268" x2="884" y2="268" stroke="#EFECE4" stroke-width="1"/>
@@ -476,13 +473,13 @@
   <!-- Swimlane Row 1: coder -->
   <rect x="36" y="280" width="22" height="22" rx="5" fill="#F4F2EC" stroke="#E2DDD2" stroke-width="1"/>
   <g transform="translate(39, 283) scale(1)"><g shape-rendering="crispEdges"><g fill="#3D85FC"><rect x="9" y="8" width="1" height="1"/><rect x="10" y="9" width="1" height="1"/><rect x="10" y="10" width="2" height="1"/><rect x="11" y="11" width="2" height="1"/><rect x="12" y="12" width="2" height="1"/></g><g fill="#64B6F5"><rect x="6" y="8" width="1" height="1"/><rect x="4" y="10" width="2" height="1"/><rect x="4" y="11" width="1" height="1"/><rect x="2" y="12" width="2" height="1"/></g><g fill="#85C64E"><rect x="5" y="4" width="1" height="1"/><rect x="5" y="5" width="2" height="1"/><rect x="4" y="6" width="2" height="1"/><rect x="4" y="7" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/></g><g fill="#F6912E"><rect x="7" y="2" width="2" height="1"/><rect x="7" y="3" width="2" height="1"/><rect x="7" y="4" width="2" height="1"/><rect x="8" y="5" width="1" height="1"/></g><g fill="#955FA5"><rect x="9" y="6" width="3" height="1"/><rect x="11" y="7" width="1" height="1"/><rect x="11" y="8" width="1" height="1"/></g><g fill="#EF5441"><rect x="9" y="3" width="1" height="1"/><rect x="9" y="4" width="2" height="1"/><rect x="9" y="5" width="2" height="1"/></g><g fill="#6C73D8"><rect x="9" y="7" width="2" height="1"/><rect x="10" y="8" width="1" height="1"/><rect x="11" y="9" width="1" height="1"/><rect x="12" y="10" width="1" height="1"/></g><g fill="#D9B031"><rect x="6" y="3" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="7" y="5" width="1" height="1"/></g><g fill="#43AEAA"><rect x="6" y="6" width="1" height="1"/><rect x="5" y="7" width="2" height="1"/><rect x="5" y="8" width="1" height="1"/><rect x="4" y="9" width="2" height="1"/><rect x="3" y="10" width="1" height="1"/><rect x="3" y="11" width="1" height="1"/></g></g></g>
-  <text x="66" y="289" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.8" font-weight="650" fill="#1E2024">coder</text>
+  <text x="66" y="289" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.8" font-weight="650" fill="#202226">coder</text>
   <text x="66" y="302" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.4" fill="#8A847A">agy · gemini-4-hydrogen</text>
 
   <!-- Swimlane Row 2: reviewer -->
   <rect x="36" y="320" width="22" height="22" rx="5" fill="#F4F2EC" stroke="#E2DDD2" stroke-width="1"/>
   <g transform="translate(39, 323) scale(0.8)"><g shape-rendering="crispEdges"><g fill="#B1A7FF"><rect x="6" y="1" width="4" height="1"/><rect x="5" y="2" width="6" height="1"/><rect x="5" y="3" width="10" height="1"/></g><g fill="#8FA2FF"><rect x="4" y="4" width="12" height="1"/><rect x="2" y="5" width="15" height="1"/><rect x="1" y="6" width="16" height="1"/><rect x="1" y="7" width="16" height="1"/></g><g fill="#6E89FF"><rect x="1" y="8" width="5" height="1"/><rect x="8" y="8" width="9" height="1"/><rect x="1" y="9" width="6" height="1"/><rect x="9" y="9" width="9" height="1"/><rect x="2" y="10" width="6" height="1"/><rect x="10" y="10" width="9" height="1"/><rect x="3" y="11" width="4" height="1"/><rect x="9" y="11" width="10" height="1"/></g><g fill="#5064FF"><rect x="3" y="12" width="3" height="1"/><rect x="8" y="12" width="3" height="1"/><rect x="15" y="12" width="4" height="1"/><rect x="3" y="13" width="16" height="1"/><rect x="3" y="14" width="15" height="1"/><rect x="4" y="15" width="12" height="1"/></g><g fill="#3941FF"><rect x="5" y="16" width="10" height="1"/><rect x="9" y="17" width="6" height="1"/><rect x="10" y="18" width="4" height="1"/></g><g fill="#FFFFFF"><rect x="6" y="8" width="2" height="1"/><rect x="7" y="9" width="2" height="1"/><rect x="8" y="10" width="2" height="1"/><rect x="7" y="11" width="2" height="1"/><rect x="6" y="12" width="2" height="1"/><rect x="11" y="12" width="4" height="1"/></g></g></g>
-  <text x="66" y="329" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.8" font-weight="650" fill="#1E2024">reviewer</text>
+  <text x="66" y="329" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.8" font-weight="650" fill="#202226">reviewer</text>
   <text x="66" y="342" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.4" fill="#8A847A">codex · gpt-6.2-sol</text>
 
   <g stroke="#EAE6DC" stroke-width="1" stroke-dasharray="3 3">
@@ -490,9 +487,9 @@
     <line x1="206" y1="331" x2="880" y2="331"/>
   </g>
 
-  <!-- Growing swimlane bars (Charcoal-Ink for coder, Warm-Stone for reviewer) -->
+  <!-- Growing swimlane bars (Carbon Ink for coder, Archival Stone/Sienna for reviewer) -->
   <g class="bar-dev" opacity="1">
-    <rect x="206" y="281" width="224" height="20" rx="4" fill="#252936"/>
+    <rect x="206" y="281" width="224" height="20" rx="4" fill="#23262E"/>
   </g>
   <text class="lbl-dev" opacity="1" x="217" y="294.5" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="600" fill="#FFFFFF">dev</text>
 
@@ -501,17 +498,16 @@
   </g>
 
   <g class="bar-ev1" opacity="1">
-    <rect x="430" y="321" width="84" height="20" rx="4" fill="#FCEEE8" stroke="#E7B19D" stroke-width="1.2"/>
+    <rect x="430" y="321" width="84" height="20" rx="4" fill="#F8EFEA" stroke="#DEC1B3" stroke-width="1.1"/>
   </g>
-  <text class="lbl-ev1" opacity="1" x="441" y="334.5" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.8" font-weight="600" fill="#9A3B1E">revise</text>
-  <g class="tag-rev" opacity="0"></g>
+  <text class="lbl-ev1" opacity="1" x="441" y="334.5" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.8" font-weight="600" fill="#8A3F27">revise</text>
 
-  <g class="arr-2" opacity="1" fill="none" stroke="#C86443" stroke-width="1.2">
+  <g class="arr-2" opacity="1" fill="none" stroke="#A65338" stroke-width="1.2">
     <path d="M514,320 V304 M511.5,307 L514,303.5 L516.5,307"/>
   </g>
 
   <g class="bar-fix" opacity="1">
-    <rect x="514" y="281" width="196" height="20" rx="4" fill="#252936"/>
+    <rect x="514" y="281" width="196" height="20" rx="4" fill="#23262E"/>
   </g>
   <text class="lbl-fix" opacity="1" x="525" y="294.5" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="600" fill="#FFFFFF">fix 1</text>
 
@@ -520,35 +516,34 @@
   </g>
 
   <g class="bar-ev2" opacity="1">
-    <rect x="710" y="321" width="84" height="20" rx="4" fill="#EDF8F3" stroke="#A7DFC8" stroke-width="1.2"/>
+    <rect x="710" y="321" width="84" height="20" rx="4" fill="#F3F5F3" stroke="#CFD8D1" stroke-width="1.1"/>
   </g>
-  <text class="lbl-ev2" opacity="1" x="721" y="334.5" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.8" font-weight="600" fill="#1D6B4F">pass ✓</text>
-  <g class="tag-pass" opacity="0"></g>
+  <text class="lbl-ev2" opacity="1" x="721" y="334.5" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.8" font-weight="600" fill="#3D5649">pass ✓</text>
 
-  <g class="arr-4" opacity="1" fill="none" stroke="#2A8C68" stroke-width="1.2">
+  <g class="arr-4" opacity="1" fill="none" stroke="#4A6658" stroke-width="1.2">
     <path d="M794,320 V304 M791.5,307 L794,303.5 L796.5,307"/>
   </g>
 
   <g class="bar-pr" opacity="1">
-    <rect x="794" y="281" width="86" height="20" rx="4" fill="#252936"/>
+    <rect x="794" y="281" width="86" height="20" rx="4" fill="#23262E"/>
   </g>
   <text class="lbl-pr" opacity="1" x="805" y="294.5" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="600" fill="#FFFFFF">pr</text>
 
-  <!-- Proportional PROFILE row (Quiet Stone vs Single Terracotta Bottleneck Accent) -->
+  <!-- Proportional PROFILE row (Quiet Stone vs Single Mineral Sienna Bottleneck) -->
   <g class="prof-row" opacity="1">
     <text x="36" y="384" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.4" font-weight="700" letter-spacing="0.5" fill="#8A847A">PROFILE</text>
 
     <g stroke="#D5D0C5" stroke-width="1" fill="none">
       <path d="M206,356 V360 H428 V356"/>
-      <path d="M432,356 V360 H792 V356" stroke="#E7B19D"/>
+      <path d="M432,356 V360 H792 V356" stroke="#DEC1B3"/>
       <path d="M796,356 V360 H880 V356"/>
     </g>
 
     <rect x="206" y="366" width="222" height="22" rx="4" fill="#EDEAE2"/>
     <text x="317" y="380.5" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.6" fill="#57534C">dev 8m · 33%</text>
 
-    <rect x="432" y="366" width="360" height="22" rx="4" fill="#FCEEE8" stroke="#E7B19D" stroke-width="1"/>
-    <text x="612" y="380.5" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.8" font-weight="700" fill="#9A3B1E">review 13m · 54% · bottleneck</text>
+    <rect x="432" y="366" width="360" height="22" rx="4" fill="#F8EFEA" stroke="#DEC1B3" stroke-width="1"/>
+    <text x="612" y="380.5" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.8" font-weight="700" fill="#8A3F27">review 13m · 54% · bottleneck</text>
 
     <rect x="796" y="366" width="84" height="22" rx="4" fill="#EDEAE2"/>
     <text x="838" y="380.5" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.6" fill="#57534C">pr 3m · 13%</text>

@@ -38,7 +38,7 @@ import { agent, refine } from 'cospan/flow';
 import devPrompt from './dev.md'; // colocated .md/.txt prompts import directly as strings
 
 // Prefer globally unique `<harness>/<exact-model-id>` identifiers for version determinism:
-const coderAgent = agent('agy/gemini-4-hydrogen', {
+const coderAgent = agent('agy/gemini-4-neon', {
   effort: 'high',
   instructions: 'Follow AGENTS.md and run targeted checks before finishing.',
 });

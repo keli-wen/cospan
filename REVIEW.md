@@ -54,7 +54,7 @@ Classify findings clearly:
 Convergence rules:
 
 1. **Judge within the PR's scope**: Never block a PR on pre-existing issues or unrelated refactors—log those as `Note / Follow-up`.
-2. **Converge across rounds**: Flag the full _class_ of a defect on Round 1. On re-review, verify prior blockers and check for new regressions; do not peel deeper layers of secondary nits across rounds.
+2. **Converge in 1 round by default**: Flag the full _class_ of a defect on Round 1. Once Round 1 blockers are fixed with a localized diff that introduces no new architecture or control surface, self-verify the diff and gates and open the PR for CI rather than running extra formal sign-off rounds. Only trigger a second review round when the fix changes the design or adds new risk surfaces; on re-review, verify prior blockers and check for new regressions without peeling secondary nits.
 3. **Boundary with [`SIMPLIFY.md`](SIMPLIFY.md)**: If a reviewer asks for simplification _inside_ the current PR, they must name which behavior of this change is hard to guarantee or verify under the current structure. Otherwise record it as a follow-up cleanup rather than blocking merge.
 4. **No Defensive Escalation**: If fixing a review finding would require introducing a new long-lived watchdog process, a separate lock file, a custom IPC handshake protocol, or high-frequency OS process-table polling, stop and re-evaluate whether the finding falls outside Cospan's threat model before adding machinery.
 5. **Post-Review Simplify Check**: After multi-round review fixes that add new files, locks, processes, or polling loops, run a final [`SIMPLIFY.md`](SIMPLIFY.md) pass before merging.

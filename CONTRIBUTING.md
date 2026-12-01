@@ -70,6 +70,8 @@ Use the matching template in [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/
 
 ### Submitting a Pull Request
 
+> **Default PR cadence:** branch/worktree from `master` → implement + [`SIMPLIFY.md`](SIMPLIFY.md) pass + local Base Gate → **1 round** of independent [`REVIEW.md`](REVIEW.md) when high-risk → fix blockers and self-verify diff + gates → open PR, apply labels, and confirm CI (including `Tests (Windows)`).
+
 1. Branch from `master` using a descriptive prefix (`feat/...`, `fix/...`, `chore/...`, `docs/...`). Never commit directly to `master`.
 2. Keep each PR focused on one logical change and use Conventional Commits (`feat(scope): ...`, `fix(scope): ...`, `chore(scope): ...`).
 3. Before opening the PR, run a short PR-scoped pass against [`SIMPLIFY.md`](SIMPLIFY.md) to remove dead state, redundant internal checks, and single-use wrappers, then re-verify.

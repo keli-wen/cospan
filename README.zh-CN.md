@@ -13,7 +13,7 @@
 
 [![Cospan 连接 Antigravity、Codex、Claude Code 与 DeepSeek Harness](assets/design.png)](assets/design.svg)
 
-**[40 秒演示](#40-秒演示) · [为什么做 Cospan](#为什么做-cospan) · [常见用法](#常见用法) · [cospan-flow 工作流](#cospan-flow-工作流) · [安装](#安装) · [支持的工具与模型](#支持的工具与模型) · [底层机制](#底层机制) · [路线图](#路线图) · [参考与许可](#参考与许可)**
+<p align="center"><a href="#安装"><b>安装</b></a> · <a href="#常见用法"><b>常见用法</b></a> · <a href="#cospan-flow"><b>cospan-flow</b></a> · <a href="#底层机制"><b>底层机制</b></a></p>
 
 ## 40 秒演示
 
@@ -23,7 +23,7 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
 各家强力编程模型，往往都是在自家配套的客户端和工具链里调教得最好——所以真正该被调用的最小单位其实是**“模型 + 它自家的原生客户端”**。不同模型各有擅长：**Gemini 4 Carbon**（`agy`）适合做架构设计和方案规划，**GPT-6.2-Sol**（`codex`）适合深挖代码漏洞做 Review，**GPT-6.1-Terra**（`codex`）适合配合 Codex 直接操作浏览器测页面，而 **Claude**（`claude`）写前端界面和交互细节很稳。以前想把它们配合起来，只能人肉在不同窗口之间来回复制粘贴“传话”；现在可以让当前对话里的 AI 直接把活派给另一家。
 
-沿用了 [`agy-staff`](https://github.com/keli-wen/agy-staff) 验证过的思路，Cospan 把跨客户端派活做成了**默认丢到后台跑、结果按需看**的模式：主对话把任务发出去之后不会卡住，也不会被对方翻文件、跑命令的过程刷屏，平时只收回总结好的结论，真要盯进度或查完整执行记录时再拉取即可。临时找帮手用 `/cospan-<工具>` 一句话派活；经常重复的多步闭环，直接用 [`cospan-flow`](#cospan-flow-工作流) 写成几行 `.mjs` 脚本反复调用。
+沿用了 [`agy-staff`](https://github.com/keli-wen/agy-staff) 验证过的思路，Cospan 把跨客户端派活做成了**默认丢到后台跑、结果按需看**的模式：主对话把任务发出去之后不会卡住，也不会被对方翻文件、跑命令的过程刷屏，平时只收回总结好的结论，真要盯进度或查完整执行记录时再拉取即可。临时找帮手用 `/cospan-<工具>` 一句话派活；经常重复的多步闭环，直接用 [`cospan-flow`](#cospan-flow) 写成几行 `.mjs` 脚本反复调用。
 
 ![Why Cospan 极简线条插画：从人肉传话（You are the router）变成让 AI 之间直接互相派活（Agents orchestrate peers）](assets/why.png)
 
@@ -68,6 +68,9 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
   <img src="assets/cuj-claude-terra-zh.gif" width="540" alt="Claude Sonnet 让 GPT-6.1-Terra 打开浏览器，在 375px 下测试 SAVE20 并抓出移动端按钮遮挡 Bug">
 
+<details>
+<summary>更多协作场景（分流省额度与多步科研流水线）</summary>
+
 - <img src="assets/badges/cuj-fast-sidecars.svg" height="18" alt="Fast Sidecars"> **把翻代码和跑核查分给快又省的模型，替 Fable 省额度** _（Claude Code → Antigravity + DeepSeek Harness）_ — 一边让 `hydrogen` 去梳理鉴权刷新入口，一边让 `v4.1-flash` 去查并发 401 下的锁竞争，主对话保持干净，不浪费旗舰模型上下文和额度：
 
   > _“让 `hydrogen` 快速梳理鉴权刷新入口，同时让 `v4.1-flash` 核查并发 401 下的锁竞争。”_
@@ -80,7 +83,9 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
   ![Carbon 作为主控与 Astra 敲定方案，派 Hydrogen ×N 并行做实验，经 Sol 审查后由 Hydrogen 完成最后一轮修改](assets/cuj-research-pipeline.svg)
 
-  _当这类多步接力变成日常固定动作时，可以直接写成下面的 [`cospan-flow`](#cospan-flow-工作流) 脚本，不用每次重复手敲长指令。_
+</details>
+
+<a id="cospan-flow"></a>
 
 ## <img src="assets/icons/cospan-flow.svg" width="22" height="22" alt=""> cospan-flow 工作流
 
@@ -90,7 +95,7 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
 ![cospan-flow 动态演示：在桌面编程应用内敲入 /cospan-flow 后台独立派发 dev/flow.mjs，逐行驱动 Gemini 4 Hydrogen 开发与 GPT-6.2-Sol 双轮评审闭环，并按真实时长比例生成泳道追踪与瓶颈画像](assets/cuj-cospan-flow.svg)
 
-宿主会在后台独立进程跑完整个流程（Claude Code 中为 `/cospan:flow`，Codex 中为 `$cospan:flow`，也可以直接让 AI 帮你写好工作流脚本），不占主对话上下文，跑完自动附带阶段耗时与瓶颈画像（支持通过 `trace.upsertIn(prBody)` 将 Mermaid 执行图直接写入 PR 描述）。本仓库自用的并行审查与精简示例见 [`.cospan/flows/review/flow.mjs`](.cospan/flows/review/flow.mjs)。
+宿主会在后台独立进程跑完整个流程（也可以直接让 AI 帮你写好工作流脚本），不占主对话上下文，跑完自动附带阶段耗时与瓶颈画像（支持通过 `trace.upsertIn(prBody)` 将 Mermaid 执行图直接写入 PR 描述）。本仓库自用的并行审查与精简示例见 [`.cospan/flows/review/flow.mjs`](.cospan/flows/review/flow.mjs)。
 
 ## 安装
 
@@ -104,7 +109,8 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 > （用 curl 拉取原文，不要只看摘要），按里面的步骤为当前客户端安装并验证 Cospan，最后用中文告诉我结果。
 > ```
 
-### 手动安装（`feat/cospan-flow` 灰度预览）
+<details>
+<summary>手动分端安装命令（<code>feat/cospan-flow</code> 灰度预览）</summary>
 
 **Antigravity (`agy`)**
 
@@ -136,7 +142,9 @@ dsh plugin --profile desktop add 'github:keli-wen/cospan#feat/cospan-flow'
 
 _（也可以直接在 DeepSeek Harness 桌面端侧边栏 **Plugins** 里填 `github:keli-wen/cospan#feat/cospan-flow` 安装。）_
 
-装完记得重启一次 Claude Code 或 Codex 让插件生效（Antigravity 与 DeepSeek Harness 里用 `/cospan-…`，Claude Code 里用 `/cospan:…`，Codex 里用 `$cospan:…`，或者直接用大白话吩咐它干活也行）。
+装完记得重启一次 Claude Code 或 Codex 让插件生效。
+
+</details>
 
 <details>
 <summary>更新插件与健康检查</summary>
@@ -152,12 +160,12 @@ Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端�
 
 ## 支持的工具与模型
 
-| 客户端                       | 模型家族                 | 内置模型简写                                                     |
-| ---------------------------- | ------------------------ | ---------------------------------------------------------------- |
-| **Antigravity** (`agy`)      | Google · Gemini & Claude | `flash`, `neon`, `carbon`, `argon`, `hydrogen`, `opus`, `sonnet` |
-| **Codex** (`codex`)          | OpenAI · GPT             | `sol`, `terra`, `astra`, `luna`                                  |
-| **Claude Code** (`claude`)   | Anthropic · Claude       | `sonnet`, `opus`, `haiku`, `fable`                               |
-| **DeepSeek Harness** (`dsh`) | DeepSeek 及自定义提供商  | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>`   |
+| 客户端                       | 模型家族                 | 调用前缀    | 内置模型简写                                                     |
+| ---------------------------- | ------------------------ | ----------- | ---------------------------------------------------------------- |
+| **Antigravity** (`agy`)      | Google · Gemini & Claude | `/cospan-*` | `flash`, `neon`, `carbon`, `argon`, `hydrogen`, `opus`, `sonnet` |
+| **Codex** (`codex`)          | OpenAI · GPT             | `$cospan:*` | `sol`, `terra`, `astra`, `luna`                                  |
+| **Claude Code** (`claude`)   | Anthropic · Claude       | `/cospan:*` | `sonnet`, `opus`, `haiku`, `fable`                               |
+| **DeepSeek Harness** (`dsh`) | DeepSeek 及自定义提供商  | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>`   |
 
 _后续还会陆续接入更多工具——Cospan 的驱动层设计得比较轻量，接入新的编程 Agent CLI 很方便。_
 

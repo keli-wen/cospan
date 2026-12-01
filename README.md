@@ -13,7 +13,7 @@ Delegate ad-hoc tasks or run programmable `.mjs` workflows across **Antigravity*
 
 [![Cospan orchestration adapter connecting Antigravity, Codex, Claude Code, and DeepSeek Harness](assets/design.png)](assets/design.svg)
 
-**[40s Demo](#40s-demo) · [Why Cospan](#why-cospan) · [Core CUJs](#core-cujs) · [cospan-flow](#cospan-flow) · [Install](#install) · [Harnesses](#harnesses) · [How It Works](#how-it-works) · [Roadmap](#roadmap) · [References](#references-and-license)**
+<p align="center"><a href="#install"><b>Install</b></a> · <a href="#core-cujs"><b>Core CUJs</b></a> · <a href="#cospan-flow"><b>cospan-flow</b></a> · <a href="#how-it-works"><b>How It Works</b></a></p>
 
 ## 40s Demo
 
@@ -68,6 +68,9 @@ Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the u
 
   <img src="assets/cuj-claude-terra-en.gif" width="540" alt="Claude Sonnet uses GPT-6.1-Terra to drive the browser GUI, test SAVE20 at 375px, and catch a mobile CTA bug">
 
+<details>
+<summary>More workflows (quota offloading & multi-stage research pipeline)</summary>
+
 - <img src="assets/badges/cuj-fast-sidecars.svg" height="18" alt="Fast Sidecars"> **Offload repo scans & race checks to protect Fable quota** _(Claude Code → Antigravity + DeepSeek Harness)_ — Save scarce flagship context and quota by delegating repo surveys and concurrency checks simultaneously:
 
   > _"Map auth token refresh with `hydrogen` and verify 401 race conditions with `v4.1-flash`."_
@@ -80,7 +83,9 @@ Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the u
 
   ![Carbon (host) plans with Astra, fans out Hydrogen ×N, audits via Sol, and passes fixes to Hydrogen](assets/cuj-research-pipeline.svg)
 
-  _Once a multi-step loop like this becomes part of your daily routine, codify it as a reusable [`cospan-flow`](#cospan-flow) module instead of re-prompting every step._
+</details>
+
+<a id="cospan-flow"></a>
 
 ## <img src="assets/icons/cospan-flow.svg" width="22" height="22" alt=""> cospan-flow
 
@@ -90,7 +95,7 @@ When a multi-step routine repeats every day (implement → independent review �
 
 ![Animated cospan-flow demo: launch dev/flow.mjs detached from your coding app across Gemini 4 Hydrogen and GPT-6.2-Sol, rendering a proportional swimlane trace and stage bottleneck profile](assets/cuj-cospan-flow.svg)
 
-Your host agent runs the workflow detached out-of-process (`/cospan:flow` in Claude Code, `$cospan:flow` in Codex—or ask your agent to author a new flow for you), keeps your context window clean, and profiles stage bottlenecks automatically (with optional PR-ready Mermaid traces via `trace.upsertIn(prBody)`). See [`.cospan/flows/review/flow.mjs`](.cospan/flows/review/flow.mjs) for this repo's live parallel review + simplify flow.
+Your host agent runs the workflow detached out-of-process (or can author a new flow for you), keeps your context window clean, and profiles stage bottlenecks automatically (with optional PR-ready Mermaid traces via `trace.upsertIn(prBody)`). See [`.cospan/flows/review/flow.mjs`](.cospan/flows/review/flow.mjs) for this repo's live parallel review + simplify flow.
 
 ## Install
 
@@ -105,7 +110,8 @@ Requires **Node.js `>= 20.6`** plus whichever coding agent CLIs you want to conn
 > Respond in the user's language.
 > ```
 
-### Manual install (`feat/cospan-flow` preview)
+<details>
+<summary>Manual install (per harness, <code>feat/cospan-flow</code> preview)</summary>
 
 **Antigravity (`agy`)**
 
@@ -137,7 +143,9 @@ dsh plugin --profile desktop add 'github:keli-wen/cospan#feat/cospan-flow'
 
 _(Or in the DeepSeek Harness desktop app: **Plugins** → install from `github:keli-wen/cospan#feat/cospan-flow`.)_
 
-Restart Claude Code or Codex afterwards so the plugin loads (`/cospan-…` in Antigravity and DeepSeek Harness, `/cospan:…` in Claude Code, `$cospan:…` in Codex—or describe what you want in plain language).
+Restart Claude Code or Codex afterwards so the plugin loads.
+
+</details>
 
 <details>
 <summary>Upgrading & diagnostics</summary>
@@ -153,12 +161,12 @@ Claude Code and Codex cache plugins by version and require a restart after upgra
 
 ## Harnesses
 
-| Harness                      | Ecosystem                   | Built-in model shortcuts                                         |
-| ---------------------------- | --------------------------- | ---------------------------------------------------------------- |
-| **Antigravity** (`agy`)      | Google · Gemini & Claude    | `flash`, `neon`, `carbon`, `argon`, `hydrogen`, `opus`, `sonnet` |
-| **Codex** (`codex`)          | OpenAI · GPT                | `sol`, `terra`, `astra`, `luna`                                  |
-| **Claude Code** (`claude`)   | Anthropic · Claude          | `sonnet`, `opus`, `haiku`, `fable`                               |
-| **DeepSeek Harness** (`dsh`) | DeepSeek & custom providers | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>`   |
+| Harness                      | Ecosystem                   | Invocation  | Built-in model shortcuts                                         |
+| ---------------------------- | --------------------------- | ----------- | ---------------------------------------------------------------- |
+| **Antigravity** (`agy`)      | Google · Gemini & Claude    | `/cospan-*` | `flash`, `neon`, `carbon`, `argon`, `hydrogen`, `opus`, `sonnet` |
+| **Codex** (`codex`)          | OpenAI · GPT                | `$cospan:*` | `sol`, `terra`, `astra`, `luna`                                  |
+| **Claude Code** (`claude`)   | Anthropic · Claude          | `/cospan:*` | `sonnet`, `opus`, `haiku`, `fable`                               |
+| **DeepSeek Harness** (`dsh`) | DeepSeek & custom providers | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>`   |
 
 _More harnesses are on the way—Cospan's driver layer is designed to plug in additional coding agent CLIs cleanly._
 

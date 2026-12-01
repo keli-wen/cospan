@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { getDriver } from '../drivers/index.mjs';
 import {
   buildSpawnCommand,
@@ -18,10 +18,15 @@ import {
 } from '../cli-args.mjs';
 import { liveJobStatus, loadState, repoRoot, resolveJob } from '../job-store.mjs';
 import { launchDetachedJob } from '../job-worker.mjs';
+import { processTable, stopExecution } from '../process-tree.mjs';
 import { consumeCachedUpdateNotice, triggerBackgroundUpdateCheck } from '../update-check.mjs';
 import { waitForSingleJob } from './lifecycle.mjs';
 
 const WAIT_TEARDOWN_GRACE_MS = 30_000;
+const ASK_MAX_BUFFER_BYTES = 32 * 1024 * 1024;
+const ASK_PIPE_DRAIN_MS = 500;
+const ASK_TIMEOUT_GRACE_MS = 15_000;
+const MAX_TIMEOUT_MS = 2_147_483_647;
 
 function validateWaitFlags(opts) {
   if (opts.wait && opts.json) {
@@ -101,33 +106,191 @@ export async function cmdSend(opts) {
   );
 }
 
-function executeForegroundAsk(driver, binary, inv, workspace, timeout, timeoutMs) {
-  const spawnCmd = buildSpawnCommand(binary, inv.args);
-  const r = spawnSync(spawnCmd.cmd, spawnCmd.args, {
-    cwd: inv.cwd || workspace,
-    input: inv.stdinText !== null ? inv.stdinText : undefined,
-    encoding: 'utf8',
-    timeout: timeoutMs + 15000,
-    maxBuffer: 32 * 1024 * 1024,
-    windowsHide: true,
-    windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
-  });
-  if (r.error) {
-    if (r.error.code === 'ETIMEDOUT') die(`ask timed out after ${timeout}`);
-    die(`failed to launch ${driver.id}: ${r.error.message}`);
+function destroyChildPipes(child) {
+  child.stdin?.destroy();
+  child.stdout?.destroy();
+  child.stderr?.destroy();
+}
+
+function scheduleDeadline(delayMs, onExpire) {
+  const deadlineMs = Date.now() + Math.max(0, delayMs);
+  let timer = null;
+  let canceled = false;
+  const arm = () => {
+    if (canceled) return;
+    const remaining = deadlineMs - Date.now();
+    if (remaining <= 0) {
+      onExpire();
+      return;
+    }
+    timer = setTimeout(arm, Math.min(remaining, MAX_TIMEOUT_MS));
+  };
+  timer = setTimeout(arm, Math.min(Math.max(0, delayMs), MAX_TIMEOUT_MS));
+  return () => {
+    canceled = true;
+    clearTimeout(timer);
+  };
+}
+
+async function stopForegroundTree(child, killSignal, initialRows = null) {
+  let rows = initialRows;
+  const root = rows?.find((row) => row.pid === child.pid) || null;
+  if (root) {
+    await stopExecution(root, [], () => {
+      const first = rows;
+      rows = null;
+      return first || processTable();
+    });
   }
+  if (child.exitCode === null && child.signalCode === null) {
+    try {
+      child.kill(killSignal);
+    } catch {}
+    child.unref();
+  }
+}
+
+function runForegroundChild(spawnCmd, { cwd, stdinText, driverId, timeout, timeoutMs }) {
+  return new Promise((resolve) => {
+    const hasStdin = stdinText !== null && stdinText !== undefined;
+    let child;
+    try {
+      child = spawn(spawnCmd.cmd, spawnCmd.args, {
+        cwd,
+        stdio: [hasStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+        windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
+      });
+    } catch (err) {
+      resolve({ failure: { message: `failed to launch ${driverId}: ${err.message}`, code: 1 } });
+      return;
+    }
+
+    const stdoutChunks = [];
+    const stderrChunks = [];
+    let totalBytes = 0;
+    let settled = false;
+    let exitCode = null;
+    let stdinError = null;
+    let stdinFinished = !hasStdin;
+    let cancelExecTimer = () => {};
+    let drainTimer = null;
+
+    const cleanup = () => {
+      cancelExecTimer();
+      clearTimeout(drainTimer);
+      process.removeListener('SIGTERM', onSigterm);
+    };
+
+    const fail = async (message, code = 1, { killSignal = 'SIGKILL' } = {}) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      const alive = Boolean(
+        killSignal && child.pid && child.exitCode === null && child.signalCode === null
+      );
+      const initialRows = alive ? processTable() : null;
+      destroyChildPipes(child);
+      if (alive) await stopForegroundTree(child, killSignal, initialRows);
+      resolve({ failure: { message, code } });
+    };
+
+    const complete = (code) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve({
+        stdout: Buffer.concat(stdoutChunks).toString('utf8'),
+        stderr: Buffer.concat(stderrChunks).toString('utf8'),
+        exitCode: code ?? 1,
+        stdinError,
+        stdinFinished: stdinFinished || Boolean(child.stdin?.writableFinished),
+      });
+    };
+
+    const onSigterm = () => fail('ask interrupted by SIGTERM', 143, { killSignal: 'SIGTERM' });
+
+    const onChunk = (chunks, chunk) => {
+      if (settled) return;
+      totalBytes += chunk.length;
+      if (totalBytes > ASK_MAX_BUFFER_BYTES) {
+        fail(`ask output exceeded maxBuffer (${ASK_MAX_BUFFER_BYTES} bytes)`);
+        return;
+      }
+      chunks.push(chunk);
+    };
+
+    child.once('error', (err) => {
+      fail(`failed to launch ${driverId}: ${err.message}`, 1, { killSignal: null });
+    });
+
+    child.once('exit', (code) => {
+      if (settled) return;
+      exitCode = code;
+      cancelExecTimer();
+      drainTimer = setTimeout(() => {
+        if (settled) return;
+        complete(exitCode);
+        destroyChildPipes(child);
+      }, ASK_PIPE_DRAIN_MS);
+    });
+
+    child.once('close', (code) => {
+      complete(code ?? exitCode);
+    });
+
+    child.stdout.on('data', (chunk) => onChunk(stdoutChunks, chunk));
+    child.stderr.on('data', (chunk) => onChunk(stderrChunks, chunk));
+    child.stdout.on('error', (err) => fail(`ask stdout error: ${err.message}`));
+    child.stderr.on('error', (err) => fail(`ask stderr error: ${err.message}`));
+
+    if (hasStdin && child.stdin) {
+      child.stdin.once('finish', () => {
+        stdinFinished = true;
+      });
+      child.stdin.on('error', (err) => {
+        stdinError ||= err;
+      });
+      child.stdin.end(stdinText, 'utf8');
+    }
+
+    process.on('SIGTERM', onSigterm);
+    cancelExecTimer = scheduleDeadline(timeoutMs + ASK_TIMEOUT_GRACE_MS, () => {
+      fail(`ask timed out after ${timeout}`);
+    });
+  });
+}
+
+async function executeForegroundAsk(driver, binary, inv, workspace, timeout, timeoutMs) {
+  const spawnCmd = buildSpawnCommand(binary, inv.args);
+  const res = await runForegroundChild(spawnCmd, {
+    cwd: inv.cwd || workspace,
+    stdinText: inv.stdinText,
+    driverId: driver.id,
+    timeout,
+    timeoutMs,
+  });
+  if (res.failure) die(res.failure.message, res.failure.code);
+  let parsed;
   try {
-    return driver.parseForegroundOutput({
-      stdout: r.stdout || '',
-      stderr: r.stderr || '',
-      exitCode: r.status ?? 1,
+    parsed = driver.parseForegroundOutput({
+      stdout: res.stdout,
+      stderr: res.stderr,
+      exitCode: res.exitCode,
     });
   } catch (err) {
     die(err.message);
   }
+  if (res.stdinError || !res.stdinFinished) {
+    const detail = res.stdinError
+      ? res.stdinError.message
+      : 'stdin did not finish writing before exit';
+    die(`failed to write prompt to ${driver.id}: ${detail}`);
+  }
+  return parsed;
 }
 
-export function cmdAsk(opts) {
+export async function cmdAsk(opts) {
   if (!opts.to) die('`ask` requires `--to <agy|codex|claude|dsh>`');
   validatePermissionsFlags(opts);
   const driver = getDriver(opts.to);
@@ -168,7 +331,7 @@ export function cmdAsk(opts) {
   });
 
   const t0 = Date.now();
-  const parsed = executeForegroundAsk(driver, binary, inv, workspace, timeout, timeoutMs);
+  const parsed = await executeForegroundAsk(driver, binary, inv, workspace, timeout, timeoutMs);
   const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
   maybeEmitUpdateNotice(config);
   process.stderr.write(

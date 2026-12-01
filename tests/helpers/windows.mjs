@@ -11,7 +11,7 @@ export const WIN_ONLY = { skip: process.platform !== 'win32', timeout: 60000 };
 
 export function rmTree(dir) {
   if (!dir) return;
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 }
 
 export function buildChildEnv(overrides = {}, unsetKeys = []) {

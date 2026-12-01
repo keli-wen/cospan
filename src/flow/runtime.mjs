@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { DEFAULT_SEND_TIMEOUT, parseValidSendTimeout } from '../cli-args.mjs';
@@ -11,7 +10,7 @@ import { formatStandingInstructions, stripDeliverableFooter } from '../envelope.
 import { liveJobStatus, loadState, repoRoot } from '../job-store.mjs';
 import { launchDetachedJob } from '../job-worker.mjs';
 import { boundSnapshot, createActivityTracker, excerpt } from '../observation.mjs';
-import { readTextRetry } from '../state-lock.mjs';
+import { fileExistsRetry, readTextRetry } from '../state-lock.mjs';
 import { atomicJSON } from '../stream-worker.mjs';
 import { DEFAULT_CANCEL_GRACE_MS } from '../worker-shared.mjs';
 import {
@@ -145,7 +144,7 @@ async function awaitDetachedJob(jobId, root, isAborted) {
 }
 
 export function readFinishedTurnText(job, status) {
-  const hasResultFile = Boolean(job.result_file && fs.existsSync(job.result_file));
+  const hasResultFile = fileExistsRetry(job.result_file);
   const rawText = hasResultFile ? readTextRetry(job.result_file) : '';
   if (status !== 'done') {
     const preview = excerpt(

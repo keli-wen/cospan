@@ -10,6 +10,7 @@ import {
   computeBatchExitCode,
 } from '../../src/batch-wait.mjs';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { rmTree } from '../helpers/windows.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX } = FAKE_FILES;
 
@@ -105,8 +106,8 @@ test('batch WaitAll orders slow+fast outputs, deduplicates IDs, fails fast on un
     assert.match(sections[1], new RegExp(`# Job ${fastId}`));
     assert.match(sections[1], /BATCH_FAST_SECOND/);
   } finally {
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(`${repo}-cospan-cfg`, { recursive: true, force: true });
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });
 
@@ -130,8 +131,8 @@ test('batch WaitAll uses allSettled (early failure never cancels slow sibling, e
     assert.match(sections[1], new RegExp(`# Job ${slowOkId}.*status=done`));
     assert.match(sections[1], /SLOW_SURVIVOR_JOB/);
   } finally {
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(`${repo}-cospan-cfg`, { recursive: true, force: true });
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });
 
@@ -172,8 +173,8 @@ test('batch WaitAll partial timeout returns bounded <= 8 KiB JSON (exit 2) witho
     assert.match(settled.stdout, new RegExp(`# Job ${hangId}.*status=canceled`));
   } finally {
     if (hangId) runCospan(['cancel', hangId], { cwd: repo });
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(`${repo}-cospan-cfg`, { recursive: true, force: true });
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });
 
@@ -199,8 +200,8 @@ test('batch WaitAll resolves mixed main + sibling worktree job IDs together', ()
     assert.match(res.stdout, /MAIN_BATCH_WT/);
     assert.match(res.stdout, /SIBLING_BATCH_WT/);
   } finally {
-    fs.rmSync(wtDir, { recursive: true, force: true });
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(`${repo}-cospan-cfg`, { recursive: true, force: true });
+    rmTree(wtDir);
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });

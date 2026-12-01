@@ -10,7 +10,7 @@ import { diagnosticPacket, readTail } from './job-diagnostics.mjs';
 import { liveJobStatus, loadState, loadTrajectoryJobs, pidAlive, repoRoot } from './job-store.mjs';
 import { excerpt } from './observation.mjs';
 import { resolveFamilyTrajectories } from './repo-family.mjs';
-import { readTextRetry } from './state-lock.mjs';
+import { fileExistsRetry, readTextRetry } from './state-lock.mjs';
 import { DEFAULT_CANCEL_GRACE_MS } from './worker-shared.mjs';
 
 const PROMPT_PREVIEW_BYTES = 260;
@@ -212,7 +212,7 @@ function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry = null) {
     continued_from: job.continued_from || null,
     restarted_from: job.restarted_from || null,
     reason,
-    has_result: Boolean(job.result_file && fs.existsSync(job.result_file)),
+    has_result: fileExistsRetry(job.result_file),
   };
 }
 

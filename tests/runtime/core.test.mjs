@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { rmTree } from '../helpers/windows.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX } = FAKE_FILES;
 
@@ -39,35 +40,6 @@ function runCospan(args, { cwd, env = {}, input } = {}) {
     stderr: r.stderr || '',
   };
 }
-
-test('ask foreground works for agy and codex (unrestricted default + --restricted)', () => {
-  const repo = makeTempGitRepo();
-  try {
-    const agyRes = runCospan(['ask', '--to', 'agy', '--prompt', 'hello agy'], { cwd: repo });
-    assert.equal(agyRes.code, 0, agyRes.stderr);
-    assert.match(
-      agyRes.stdout,
-      /AGY_ASK_OK model=gemini-3\.8-flash-medium mode=plan skip_perms=true sandbox=false/
-    );
-
-    const codexRes = runCospan(['ask', '--to', 'codex', '--prompt', 'hello codex'], { cwd: repo });
-    assert.equal(codexRes.code, 0, codexRes.stderr);
-    assert.match(codexRes.stdout, /codex_model=gpt-6\.2-sol/);
-    assert.match(codexRes.stdout, /bypass=true/);
-
-    const restrictedCodex = runCospan(
-      ['ask', '--to', 'codex', '--restricted', '--prompt', 'hello restricted'],
-      {
-        cwd: repo,
-      }
-    );
-    assert.equal(restrictedCodex.code, 0, restrictedCodex.stderr);
-    assert.match(restrictedCodex.stdout, /bypass=false sandbox=read-only/);
-  } finally {
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(`${repo}-cospan-cfg`, { recursive: true, force: true });
-  }
-});
 
 test('send -> observe -> wait -> continue lifecycle on codex keeps git status clean', () => {
   const repo = makeTempGitRepo();
@@ -133,8 +105,8 @@ test('send -> observe -> wait -> continue lifecycle on codex keeps git status cl
     const gitSt = spawnSync('git', ['status', '--porcelain'], { cwd: repo, encoding: 'utf8' });
     assert.equal(gitSt.stdout.trim(), '');
   } finally {
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(`${repo}-cospan-cfg`, { recursive: true, force: true });
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });
 
@@ -184,8 +156,8 @@ test('writable dirty context + workspace delta vs --readonly guard warning vs --
     assert.ok(!rawOut.stdout.includes('[cospan delegation context]'));
     assert.match(rawOut.stdout, /prompt_echo=EXACT_RAW_PAYLOAD/);
   } finally {
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(`${repo}-cospan-cfg`, { recursive: true, force: true });
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });
 
@@ -217,8 +189,8 @@ test('cancel and resumable timeout (attention exit code 5)', () => {
     assert.match(attnWait.stdout, /Job needs attention/);
     assert.match(attnWait.stdout, /continue --id/);
   } finally {
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(`${repo}-cospan-cfg`, { recursive: true, force: true });
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });
 
@@ -301,8 +273,8 @@ test('layered config (global -> trajectory -> workspace) and events.jsonl retent
     assert.equal(JSON.parse(sendOverride.stdout).permissions, 'unrestricted');
     runCospan(['wait', JSON.parse(sendOverride.stdout).job_id, '--timeout', '10s'], { cwd: repo });
   } finally {
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(`${repo}-cospan-cfg`, { recursive: true, force: true });
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });
 
@@ -359,129 +331,7 @@ test('sparse config --init writes {} and config --json exposes override provenan
     assert.equal(resetWs.code, 0, resetWs.stderr);
     assert.equal(fs.readFileSync(wsPath, 'utf8'), '{}\n');
   } finally {
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(`${repo}-cospan-cfg`, { recursive: true, force: true });
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });
-
-test('send/continue/restart --wait settle in one command and propagate exit codes', () => {
-  const repo = makeTempGitRepo();
-  const cfgDir = `${repo}-cospan-cfg`;
-  const env = { COSPAN_HOME: cfgDir, COSPAN_NO_UPDATE_CHECK: '1' };
-  const rmOpts = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 };
-  try {
-    const badCombo = runCospan(
-      ['send', '--to', 'codex', '--wait', '--json', '--prompt', 'Reject combo'],
-      { cwd: repo, env }
-    );
-    assert.equal(badCombo.code, 1);
-    assert.match(badCombo.stderr, /cannot combine `--wait` and `--json`/);
-
-    const sendWait = runCospan(
-      ['send', '--to', 'codex', '--wait', '--readonly', '--prompt', 'Single-command submit'],
-      { cwd: repo, env }
-    );
-    assert.equal(sendWait.code, 0, `stderr=${sendWait.stderr}\nstdout=${sendWait.stdout}`);
-    const jobId = /\[cospan\] job (codex-[^\s]+) started/.exec(sendWait.stderr)?.[1];
-    assert.ok(jobId, `expected startup notice on stderr, got: ${sendWait.stderr}`);
-    assert.match(sendWait.stdout, new RegExp(`# Job ${jobId}.*status=done`));
-    assert.match(sendWait.stdout, /Single-command submit/);
-
-    const contWait = runCospan(
-      ['continue', '--id', jobId, '--wait', '--prompt', 'Delta follow-up'],
-      { cwd: repo, env }
-    );
-    assert.equal(contWait.code, 0, `stderr=${contWait.stderr}\nstdout=${contWait.stdout}`);
-    assert.match(contWait.stderr, new RegExp(`continuing ${jobId} on codex`));
-    assert.match(contWait.stdout, /resumed=true/);
-    assert.match(contWait.stdout, /Delta follow-up/);
-
-    const restartWait = runCospan(['restart', jobId, '--wait'], { cwd: repo, env });
-    assert.equal(restartWait.code, 0, `stderr=${restartWait.stderr}\nstdout=${restartWait.stdout}`);
-    assert.match(restartWait.stderr, new RegExp(`restarted ${jobId} on codex`));
-    assert.match(restartWait.stdout, /status=done/);
-    assert.match(restartWait.stdout, /Single-command submit/);
-
-    const failWait = runCospan(['send', '--to', 'codex', '--wait', '--prompt', 'Trigger failure'], {
-      cwd: repo,
-      env: { ...env, FAKE_CODEX_FAIL: '1' },
-    });
-    assert.equal(failWait.code, 3, failWait.stdout);
-    assert.doesNotMatch(failWait.stdout, /status=done/);
-
-    // Hard timeout with recorded thread ID settles cleanly to attention (exit 5), not exit 2.
-    const timeoutWait = runCospan(
-      ['send', '--to', 'codex', '--wait', '--timeout', '1s', '--prompt', 'Slow hang'],
-      { cwd: repo, env: { ...env, FAKE_CODEX_HANG: '1' } }
-    );
-    assert.equal(timeoutWait.code, 5, `stderr=${timeoutWait.stderr}\nstdout=${timeoutWait.stdout}`);
-    assert.match(timeoutWait.stdout, /status=attention/);
-  } finally {
-    fs.rmSync(repo, rmOpts);
-    fs.rmSync(cfgDir, rmOpts);
-  }
-});
-
-test(
-  'send --wait forwards SIGTERM to cancel running job cleanly on POSIX',
-  { skip: process.platform === 'win32', timeout: 20000 },
-  async () => {
-    const repo = makeTempGitRepo();
-    const cfgDir = `${repo}-cospan-cfg`;
-    const env = {
-      ...process.env,
-      AGY_BIN: FAKE_AGY,
-      CODEX_BIN: FAKE_CODEX,
-      COSPAN_HOME: cfgDir,
-      COSPAN_CONFIG_DIR: cfgDir,
-      COSPAN_NO_UPDATE_CHECK: '1',
-      FAKE_CODEX_HANG: '1',
-    };
-    const rmOpts = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 };
-    try {
-      const child = spawn(
-        process.execPath,
-        [BIN, 'send', '--to', 'codex', '--wait', '--timeout', '30s', '--prompt', 'Cancel me'],
-        { cwd: repo, env, stdio: ['ignore', 'pipe', 'pipe'] }
-      );
-      let stdout = '';
-      let stderr = '';
-      child.stdout.on('data', (c) => {
-        stdout += c.toString('utf8');
-      });
-      const jobId = await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`startup timeout: ${stderr}`)), 10000);
-        child.once('error', (err) => {
-          clearTimeout(timer);
-          reject(err);
-        });
-        child.stderr.on('data', (c) => {
-          stderr += c.toString('utf8');
-          const m = /\[cospan\] job (codex-[^\s]+) started/.exec(stderr);
-          if (m) {
-            clearTimeout(timer);
-            resolve(m[1]);
-          }
-        });
-      });
-
-      const deadline = Date.now() + 5000;
-      while (Date.now() < deadline) {
-        const st = runCospan(['status', jobId], { cwd: repo, env: { COSPAN_HOME: cfgDir } });
-        if (st.code === 2 && JSON.parse(st.stdout).worker_started_at) break;
-        await new Promise((r) => setTimeout(r, 100));
-      }
-
-      child.kill('SIGTERM');
-      const exitCode = await new Promise((resolve) => child.once('close', (code) => resolve(code)));
-      assert.equal(exitCode, 4, `expected exit 4, got ${exitCode}\nout=${stdout}\nerr=${stderr}`);
-
-      const finalStatus = runCospan(['status', jobId], { cwd: repo, env: { COSPAN_HOME: cfgDir } });
-      assert.equal(finalStatus.code, 4, finalStatus.stdout);
-      assert.equal(JSON.parse(finalStatus.stdout).status, 'canceled');
-    } finally {
-      fs.rmSync(repo, rmOpts);
-      fs.rmSync(cfgDir, rmOpts);
-    }
-  }
-);

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { dshDriver } from '../../src/drivers/dsh.mjs';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { rmTree } from '../helpers/windows.mjs';
 
 const FAKE_DSH = FAKE_FILES.dsh;
 
@@ -134,12 +135,7 @@ test('dsh runtime ask and send->wait fail when CLI exits 0 with final error', ()
     assert.match(waitRes.stdout, /Simulated dsh final error/);
     assert.doesNotMatch(waitRes.stdout, /status=done/);
   } finally {
-    fs.rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-    fs.rmSync(`${repo}-cospan-cfg`, {
-      recursive: true,
-      force: true,
-      maxRetries: 5,
-      retryDelay: 50,
-    });
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });

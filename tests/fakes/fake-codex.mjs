@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 
 const argv = process.argv.slice(2);
 if (argv.includes('--version') || argv.includes('-V')) {
@@ -78,7 +80,37 @@ if (isResume) {
   promptArg = positionals[0] || '-';
 }
 
-const prompt = promptArg === '-' ? fs.readFileSync(0, 'utf8') : promptArg;
+const holdStdinMs = Number(process.env.FAKE_CODEX_HOLD_STDIN_MS || 0);
+let prompt;
+if (holdStdinMs > 0) {
+  const buf = Buffer.alloc(32);
+  let bytesRead = 0;
+  try {
+    bytesRead = fs.readSync(0, buf, 0, buf.length, null);
+  } catch {}
+  prompt = buf.subarray(0, bytesRead).toString('utf8') || 'partial';
+  const stdinHolder = spawn(
+    process.execPath,
+    ['-e', `setTimeout(() => {}, ${Math.round(holdStdinMs)})`],
+    {
+      cwd: os.tmpdir(),
+      detached: true,
+      stdio: ['inherit', 'ignore', 'ignore'],
+      windowsHide: true,
+    }
+  );
+  stdinHolder.unref();
+  if (process.env.FAKE_CODEX_STDIN_HOLDER_PID_FILE) {
+    fs.writeFileSync(process.env.FAKE_CODEX_STDIN_HOLDER_PID_FILE, String(stdinHolder.pid));
+  }
+} else if (process.env.FAKE_CODEX_CLOSE_STDIN_EARLY === '1') {
+  try {
+    fs.closeSync(0);
+  } catch {}
+  prompt = 'truncated';
+} else {
+  prompt = promptArg === '-' ? fs.readFileSync(0, 'utf8') : promptArg;
+}
 const delayMs = Number(process.env.FAKE_CODEX_DELAY_MS || 0);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -89,11 +121,38 @@ if (process.env.FAKE_CODEX_TOUCH_FILE) {
   );
 }
 
+if (process.env.FAKE_CODEX_SPAWN_WORKER_PID_FILE) {
+  const worker = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+    cwd: os.tmpdir(),
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  fs.writeFileSync(process.env.FAKE_CODEX_SPAWN_WORKER_PID_FILE, String(worker.pid));
+}
+
 process.stdout.write(JSON.stringify({ type: 'thread.started', thread_id: threadId }) + '\n');
 process.stdout.write(JSON.stringify({ type: 'turn.started' }) + '\n');
 
 if (process.env.FAKE_CODEX_HANG === '1') {
   await sleep(60000);
+  process.exit(0);
+}
+
+async function writeFlood(stream, bytes) {
+  const chunk = Buffer.alloc(1024 * 1024, 0x78);
+  stream.on('error', () => process.exit(0));
+  for (let sent = 0; sent < bytes; sent += chunk.length) {
+    if (!stream.write(chunk)) {
+      await new Promise((r) => stream.once('drain', r));
+    }
+  }
+}
+
+const overflowBytes = Number(process.env.FAKE_CODEX_OVERFLOW_BYTES || 0);
+const overflowStderrBytes = Number(process.env.FAKE_CODEX_OVERFLOW_STDERR_BYTES || 0);
+if (overflowBytes > 0 || overflowStderrBytes > 0) {
+  if (overflowBytes > 0) await writeFlood(process.stdout, overflowBytes);
+  if (overflowStderrBytes > 0) await writeFlood(process.stderr, overflowStderrBytes);
   process.exit(0);
 }
 
@@ -127,7 +186,7 @@ const text =
   `Status: DONE\ncodex_model=${model} bypass=${bypass} sandbox=${sandbox} ` +
   `resumed=${isResume} thread=${threadId} configs=${configs.join(';')}\nprompt_echo=${prompt}`;
 
-process.stdout.write(
+const msgBuf = Buffer.from(
   JSON.stringify({
     type: 'item.completed',
     item: {
@@ -135,10 +194,11 @@ process.stdout.write(
       type: 'agent_message',
       text,
     },
-  }) + '\n'
+  }) + '\n',
+  'utf8'
 );
 
-process.stdout.write(
+const turnCompletedLine =
   JSON.stringify({
     type: 'turn.completed',
     usage: {
@@ -148,5 +208,34 @@ process.stdout.write(
       output_tokens: 30,
       reasoning_output_tokens: 10,
     },
-  }) + '\n'
-);
+  }) + '\n';
+
+const lingerPipeMs = Number(process.env.FAKE_CODEX_LINGER_PIPE_MS || 0);
+if (lingerPipeMs > 0) {
+  const multiByteIdx = msgBuf.findIndex((b) => b >= 0x80);
+  if (multiByteIdx >= 0 && multiByteIdx + 1 < msgBuf.length) {
+    process.stdout.write(msgBuf.subarray(0, multiByteIdx + 1));
+    await sleep(10);
+    process.stdout.write(msgBuf.subarray(multiByteIdx + 1));
+  } else {
+    process.stdout.write(msgBuf);
+  }
+  const holder = spawn(
+    process.execPath,
+    ['-e', `setTimeout(() => {}, ${Math.round(lingerPipeMs)})`],
+    {
+      cwd: os.tmpdir(),
+      detached: true,
+      stdio: ['ignore', 'inherit', 'inherit'],
+      windowsHide: true,
+    }
+  );
+  holder.unref();
+  if (process.env.FAKE_CODEX_HOLDER_PID_FILE) {
+    fs.writeFileSync(process.env.FAKE_CODEX_HOLDER_PID_FILE, String(holder.pid));
+  }
+  process.stdout.write(turnCompletedLine, () => process.exit(0));
+} else {
+  process.stdout.write(msgBuf);
+  process.stdout.write(turnCompletedLine);
+}

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { rmTree } from '../helpers/windows.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX, claude: FAKE_CLAUDE, dsh: FAKE_DSH } = FAKE_FILES;
 
@@ -98,8 +99,8 @@ test('claude foreground ask + detached send -> wait -> continue lifecycle', () =
     assert.match(wait2.stdout, /resumed=true session=claude-sess-777/);
     assert.match(wait2.stdout, /interactive_resume: claude --resume claude-sess-777/);
   } finally {
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(`${repo}-cospan-cfg`, { recursive: true, force: true });
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });
 
@@ -158,8 +159,8 @@ test('dsh foreground ask + detached send -> wait -> continue lifecycle stays cle
     const gitSt = spawnSync('git', ['status', '--porcelain'], { cwd: repo, encoding: 'utf8' });
     assert.equal(gitSt.stdout.trim(), '');
   } finally {
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(`${repo}-cospan-cfg`, { recursive: true, force: true });
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });
 
@@ -191,8 +192,8 @@ test('unauthenticated claude/dsh errors surface and doctor --check verifies all 
       assert.equal(parsedDoc.contracts[id].ok, true);
     }
   } finally {
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(`${repo}-cospan-cfg`, { recursive: true, force: true });
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });
 
@@ -319,8 +320,8 @@ test('continue preserves inherit mode and prior resolved models across config ch
     const restartWait = runCospan(['wait', restartedId, '--timeout', '10s'], { cwd: repo });
     assert.match(restartWait.stdout, /patched=false/);
   } finally {
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(`${repo}-cospan-cfg`, { recursive: true, force: true });
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });
 
@@ -351,8 +352,8 @@ test('dsh inherit + --effort uses DSH_HOME configured model in runtime execution
       /dsh_provider=custom-prov dsh_model=custom-v4 effort=high patched=true/
     );
   } finally {
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(`${repo}-cospan-cfg`, { recursive: true, force: true });
-    fs.rmSync(dshHome, { recursive: true, force: true });
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
+    rmTree(dshHome);
   }
 });

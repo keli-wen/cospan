@@ -49,5 +49,5 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
-      # Per-test timeout prevents a hung worker or child from stalling the whole 30m job.
-      - run: node tests/run.mjs --test-timeout=60000
+      # Per-file timeout gives multi-process Windows suites headroom while still catching hangs.
+      - run: node tests/run.mjs --test-timeout=120000

@@ -191,6 +191,10 @@ export function finishJob(jobId, bodyOrBuilder, fieldsOrBuilder, root) {
   const preview = { ...current, ...extra, finished_at: finishedAt };
   const body = typeof bodyOrBuilder === 'function' ? bodyOrBuilder(preview) : bodyOrBuilder;
 
+  const tmpResult = `${current.result_file}.tmp-${process.pid}`;
+  fs.writeFileSync(tmpResult, body);
+  replaceFile(tmpResult, current.result_file);
+
   atomicJSON(current.result_file + '.status.json', {
     status: preview.status,
     reason: preview.reason || null,
@@ -198,9 +202,6 @@ export function finishJob(jobId, bodyOrBuilder, fieldsOrBuilder, root) {
     warnings: Boolean(preview.warnings),
     ...(preview.native ? { native: preview.native } : {}),
   });
-  const tmpResult = `${current.result_file}.tmp-${process.pid}`;
-  fs.writeFileSync(tmpResult, body);
-  replaceFile(tmpResult, current.result_file);
 
   return updateJob(jobId, { ...extra, finished_at: finishedAt }, root);
 }

@@ -7,7 +7,13 @@ import { spawnSync } from 'node:child_process';
 import { requestSafeJobCancellation } from '../../src/commands/lifecycle.mjs';
 import { cliCommandPrefix } from '../../src/installer-templates.mjs';
 import { writeSettledJobResponse } from '../../src/job-diagnostics.mjs';
-import { loadState, updateState, workspaceStateDir } from '../../src/job-store.mjs';
+import {
+  finishJob,
+  liveJobStatus,
+  loadState,
+  updateState,
+  workspaceStateDir,
+} from '../../src/job-store.mjs';
 import {
   fileExistsRetry,
   readTextRetry,
@@ -15,6 +21,7 @@ import {
   withStateLock,
 } from '../../src/state-lock.mjs';
 import { buildSpawnCommand } from '../../src/targets.mjs';
+import { withTempWorkspace } from '../helpers/sidebar.mjs';
 import { rmTree, writeNpmCmdShim } from '../helpers/windows.mjs';
 
 test('buildSpawnCommand unwraps npm .cmd shims on all platforms and quotes native .cmd', () => {
@@ -334,3 +341,25 @@ test('writeSettledJobResponse delivers stored result under transient EBUSY/EACCE
     rmTree(root);
   }
 });
+
+test('finishJob publishes terminal status only after the result is readable', (t) =>
+  withTempWorkspace(({ repo }) => {
+    const resultFile = path.join(workspaceStateDir(repo), 'jobs', 'completed.result.md');
+    const job = { id: 'completed', status: 'running', pid: process.pid, result_file: resultFile };
+    updateState((state) => state.jobs.push(job), repo);
+    const rename = fs.renameSync;
+    let resultRenames = 0;
+    t.mock.method(fs, 'renameSync', (from, to) => {
+      if (to === resultFile) {
+        assert.equal(liveJobStatus(job), 'running');
+        if (++resultRenames === 1) {
+          throw Object.assign(new Error('simulated transient EBUSY'), { code: 'EBUSY' });
+        }
+      }
+      return rename(from, to);
+    });
+    finishJob(job.id, 'complete\n', { status: 'done' }, repo);
+    assert.ok(resultRenames >= 2);
+    assert.equal(liveJobStatus(job), 'done');
+    assert.equal(fs.readFileSync(resultFile, 'utf8'), 'complete\n');
+  }));

@@ -34,6 +34,21 @@ export function readTextRetry(file) {
   }
 }
 
+/** Check file existence while retrying transient Windows sharing violations. */
+export function fileExistsRetry(file) {
+  if (!file) return false;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.statSync(file);
+      return true;
+    } catch (error) {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false;
+      if (!TRANSIENT.includes(error.code) || attempt >= 50) throw error;
+      pause();
+    }
+  }
+}
+
 function alive(pid) {
   try {
     process.kill(pid, 0);

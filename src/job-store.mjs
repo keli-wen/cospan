@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { workspaceTrajectoryDir } from './config.mjs';
 import { sh } from './envelope.mjs';
 import { registerRepoTrajectory, resolveFamilyTrajectories } from './repo-family.mjs';
-import { readTextRetry, replaceFile, withStateLock } from './state-lock.mjs';
+import { fileExistsRetry, readTextRetry, replaceFile, withStateLock } from './state-lock.mjs';
 import { atomicJSON } from './stream-worker.mjs';
 import { die, MAX_RETAINED_JOBS } from './cli-args.mjs';
 
@@ -72,7 +72,7 @@ export function liveJobStatus(job) {
     } catch {}
   }
   if (pidAlive(job.pid)) return 'running';
-  return !job.spec_file && fs.existsSync(job.result_file) ? 'done' : 'crashed';
+  return !job.spec_file && fileExistsRetry(job.result_file) ? 'done' : 'crashed';
 }
 
 export function refreshJobs(state) {

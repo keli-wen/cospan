@@ -3,6 +3,7 @@ import { collectUniqueWaitIds, waitForBatchJobs } from '../batch-wait.mjs';
 import { processIdentity } from '../process-tree.mjs';
 import { DEFAULT_WAIT_TIMEOUT, die, durationToMs, JOB_EXIT_CODES } from '../cli-args.mjs';
 import { renderJobResponse } from '../job-diagnostics.mjs';
+import { fileExistsRetry } from '../state-lock.mjs';
 import {
   findJob,
   liveJobStatus,
@@ -128,7 +129,7 @@ export function cmdResult(opts) {
         `or peek with \`cospan observe ${job.id}\``
     );
   }
-  if (!fs.existsSync(job.result_file)) {
+  if (!fileExistsRetry(job.result_file)) {
     die(`job ${job.id} (${job.status}) has no stored result. Log: ${job.log_file}`);
   }
   renderJobResponse(job, { root: jobRoot });

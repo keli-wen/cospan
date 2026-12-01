@@ -8,7 +8,7 @@ import {
   MAX_BACKGROUND_MS,
 } from './cli-args.mjs';
 import { findJob, liveJobStatus, repoRoot, resolveJob } from './job-store.mjs';
-import { readTextRetry } from './state-lock.mjs';
+import { fileExistsRetry, readTextRetry } from './state-lock.mjs';
 
 export const CRASH_SANDBOX_HINT =
   'The worker pid is not visible from this process. If the job was started from an ' +
@@ -92,7 +92,7 @@ export function diagnosticPacket(job) {
     target_pid: job.target_pid || null,
     log_bytes: logBytes,
     log_state: computeLogState(logBytes),
-    result_exists: fs.existsSync(job.result_file),
+    result_exists: fileExistsRetry(job.result_file),
     log_file: job.log_file,
     events_file: job.events_file || null,
     conversation_id: job.conversation_id || null,
@@ -178,7 +178,7 @@ export function readTerminalObservation(job, status) {
     observed_at: new Date().toISOString(),
     elapsed_seconds: Math.max(0, Math.round((endMs - Date.parse(job.started_at)) / 1000)),
     result_file: job.result_file,
-    result_available: fs.existsSync(job.result_file),
+    result_available: fileExistsRetry(job.result_file),
     ...(native ? { native } : {}),
     collection: {
       command: `cospan result ${job.id}`,
@@ -193,7 +193,7 @@ export function readTerminalObservation(job, status) {
   return boundSnapshot(snapshot);
 }
 
-function writeStoredJobDeliverable(job, status) {
+function writeStoredJobDeliverable(job, status, body) {
   const accessLabel = job.readonly ? 'readonly' : 'writable';
   let resumeCmd = null;
   try {
@@ -206,7 +206,6 @@ function writeStoredJobDeliverable(job, status) {
       (resumeCmd ? `<!-- interactive_resume: ${resumeCmd} -->\n` : '') +
       `\n`
   );
-  const body = readTextRetry(job.result_file);
   process.stdout.write(body);
   return body.endsWith('\n');
 }
@@ -227,8 +226,16 @@ export function writeSettledJobResponse(initialJob, status) {
       job = { ...job, ...JSON.parse(readTextRetry(job.result_file + '.status.json')) };
     } catch {}
   }
+  let body = null;
+  if (job.result_file) {
+    try {
+      body = readTextRetry(job.result_file);
+    } catch (error) {
+      if (error?.code !== 'ENOENT' && error?.code !== 'ENOTDIR') throw error;
+    }
+  }
   let trailingNewline = true;
-  if (fs.existsSync(job.result_file)) trailingNewline = writeStoredJobDeliverable(job, status);
+  if (body !== null) trailingNewline = writeStoredJobDeliverable(job, status, body);
   else writeMissingResultDiagnostics(job, status);
   if (status === 'done' && job.warnings) {
     process.stderr.write(

@@ -6,7 +6,7 @@ import { diagnosticPacket, readTail } from './job-diagnostics.mjs';
 import { liveJobStatus, loadState, pidAlive, repoRoot } from './job-store.mjs';
 import { excerpt } from './observation.mjs';
 import { resolveFamilyTrajectories } from './repo-family.mjs';
-import { readTextRetry } from './state-lock.mjs';
+import { fileExistsRetry, readTextRetry } from './state-lock.mjs';
 
 const PROMPT_PREVIEW_BYTES = 260;
 const PROMPT_DETAIL_BYTES = 4096;
@@ -207,7 +207,7 @@ function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry = null) {
     workspace_root: familyEntry?.workspace_root || job.cwd || null,
     worktree_name: resolveWorktreeName(familyEntry),
     reason,
-    has_result: Boolean(job.result_file && fs.existsSync(job.result_file)),
+    has_result: fileExistsRetry(job.result_file),
   };
 }
 

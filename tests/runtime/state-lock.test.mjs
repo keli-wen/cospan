@@ -6,8 +6,14 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { requestSafeJobCancellation } from '../../src/commands/lifecycle.mjs';
 import { cliCommandPrefix } from '../../src/installer-templates.mjs';
+import { writeSettledJobResponse } from '../../src/job-diagnostics.mjs';
 import { loadState, updateState, workspaceStateDir } from '../../src/job-store.mjs';
-import { readTextRetry, replaceFile, withStateLock } from '../../src/state-lock.mjs';
+import {
+  fileExistsRetry,
+  readTextRetry,
+  replaceFile,
+  withStateLock,
+} from '../../src/state-lock.mjs';
 import { buildSpawnCommand } from '../../src/targets.mjs';
 import { rmTree, writeNpmCmdShim } from '../helpers/windows.mjs';
 
@@ -205,6 +211,126 @@ test('requestSafeJobCancellation checks processIdentity outside state.lock', () 
   } finally {
     if (prevHome === undefined) delete process.env.COSPAN_HOME;
     else process.env.COSPAN_HOME = prevHome;
+    rmTree(root);
+  }
+});
+
+test('fileExistsRetry retries transient EBUSY/EPERM/EACCES and returns false on ENOENT', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-exists-retry-'));
+  const origStat = fs.statSync;
+  try {
+    const targetFile = path.join(root, 'result.md');
+    fs.writeFileSync(targetFile, 'ok\n', 'utf8');
+
+    const transientCodes = ['EBUSY', 'EPERM', 'EACCES'];
+    let idx = 0;
+    fs.statSync = (file, ...rest) => {
+      if (file === targetFile && idx < transientCodes.length) {
+        const code = transientCodes[idx++];
+        throw Object.assign(new Error(`simulated transient ${code}`), { code });
+      }
+      return origStat(file, ...rest);
+    };
+    assert.equal(fileExistsRetry(targetFile), true);
+    assert.equal(idx, 3);
+
+    fs.statSync = origStat;
+    assert.equal(fileExistsRetry(path.join(root, 'missing.md')), false);
+    assert.equal(fileExistsRetry(path.join(targetFile, 'nested.md')), false);
+    assert.equal(fileExistsRetry(null), false);
+    assert.equal(fileExistsRetry(''), false);
+
+    fs.statSync = (file, ...rest) => {
+      if (file === targetFile) throw Object.assign(new Error('simulated EIO'), { code: 'EIO' });
+      return origStat(file, ...rest);
+    };
+    assert.throws(
+      () => fileExistsRetry(targetFile),
+      (err) => err?.code === 'EIO'
+    );
+  } finally {
+    fs.statSync = origStat;
+    rmTree(root);
+  }
+});
+
+test('writeSettledJobResponse delivers stored result under transient EBUSY/EACCES', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-settled-retry-'));
+  const origRead = fs.readFileSync;
+  const origExists = fs.existsSync;
+  const origWrite = process.stdout.write;
+  try {
+    const resultFile = path.join(root, 'job.result.md');
+    const logFile = path.join(root, 'job.log');
+    fs.writeFileSync(resultFile, 'DELIVERED_BODY\n', 'utf8');
+    fs.writeFileSync(logFile, 'ok\n', 'utf8');
+
+    const job = {
+      id: 'agy-261201074437-84477a',
+      target: 'agy',
+      readonly: false,
+      status: 'done',
+      started_at: '2026-12-01T07:44:37.000Z',
+      finished_at: '2026-12-01T07:44:39.000Z',
+      pid: process.pid,
+      result_file: resultFile,
+      log_file: logFile,
+    };
+
+    const failCodes = ['EBUSY', 'EACCES'];
+    let readAttempts = 0;
+    let existsCalledOnResult = false;
+    fs.existsSync = (file, ...rest) => {
+      if (file === resultFile) {
+        existsCalledOnResult = true;
+        return false;
+      }
+      return origExists(file, ...rest);
+    };
+    fs.readFileSync = (file, ...rest) => {
+      if (file === resultFile) {
+        readAttempts += 1;
+        if (readAttempts <= failCodes.length) {
+          const code = failCodes[readAttempts - 1];
+          throw Object.assign(new Error(`simulated transient ${code}`), { code });
+        }
+      }
+      return origRead(file, ...rest);
+    };
+
+    let captured = '';
+    process.stdout.write = (chunk) => {
+      captured += String(chunk);
+      return true;
+    };
+    const trailing = writeSettledJobResponse(job, 'done');
+    process.stdout.write = origWrite;
+
+    assert.equal(trailing, true);
+    assert.equal(existsCalledOnResult, false, 'writeSettledJobResponse must not call existsSync');
+    assert.equal(readAttempts, 3, 'result_file should be read once after transient retries');
+    assert.match(captured, /# Job agy-261201074437-84477a \(target=agy, writable, status=done\)/);
+    assert.match(captured, /DELIVERED_BODY/);
+    assert.doesNotMatch(captured, /no stored result/);
+
+    // Genuine ENOENT still falls back cleanly to missing-result diagnostics.
+    fs.readFileSync = origRead;
+    fs.existsSync = origExists;
+    const missingJob = { ...job, result_file: path.join(root, 'missing.result.md') };
+    captured = '';
+    process.stdout.write = (chunk) => {
+      captured += String(chunk);
+      return true;
+    };
+    writeSettledJobResponse(missingJob, 'done');
+    process.stdout.write = origWrite;
+
+    assert.match(captured, /finished with status done and no stored result/);
+    assert.match(captured, /"result_exists": false/);
+  } finally {
+    process.stdout.write = origWrite;
+    fs.readFileSync = origRead;
+    fs.existsSync = origExists;
     rmTree(root);
   }
 });

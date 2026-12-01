@@ -20,6 +20,7 @@ import {
   readBoardJobDetail,
 } from '../../src/sidebar-state.mjs';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { rmTree } from '../helpers/windows.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX } = FAKE_FILES;
 
@@ -72,7 +73,7 @@ async function withWorktreeFixture(fn) {
     if (prevHome === undefined) delete process.env.COSPAN_HOME;
     else process.env.COSPAN_HOME = prevHome;
     clearRepoFamilyCaches();
-    fs.rmSync(tmp, { recursive: true, force: true });
+    rmTree(tmp);
   }
 }
 
@@ -148,7 +149,7 @@ test('repo-family keeps CLI isolated, handles subdirs, and falls back cleanly', 
     assert.ok(!mainStatus.stdout.includes(wtJobId));
 
     // Deleting repo-index still discovers active linked worktrees via `git worktree list`
-    fs.rmSync(path.join(home, 'repo-index'), { recursive: true, force: true });
+    rmTree(path.join(home, 'repo-index'));
     clearRepoFamilyCaches();
     const nestedWtSubdir = path.join(wtDir, 'packages', 'sub');
     fs.mkdirSync(nestedWtSubdir, { recursive: true });

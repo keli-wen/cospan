@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { rmTree } from '../helpers/windows.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX } = FAKE_FILES;
-const RM_OPTS = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 };
 
 function makeTempGitRepo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-test-'));
@@ -105,8 +105,8 @@ test('send -> observe -> wait -> continue lifecycle on codex keeps git status cl
     const gitSt = spawnSync('git', ['status', '--porcelain'], { cwd: repo, encoding: 'utf8' });
     assert.equal(gitSt.stdout.trim(), '');
   } finally {
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(`${repo}-cospan-cfg`, RM_OPTS);
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });
 
@@ -156,8 +156,8 @@ test('writable dirty context + workspace delta vs --readonly guard warning vs --
     assert.ok(!rawOut.stdout.includes('[cospan delegation context]'));
     assert.match(rawOut.stdout, /prompt_echo=EXACT_RAW_PAYLOAD/);
   } finally {
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(`${repo}-cospan-cfg`, RM_OPTS);
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });
 
@@ -189,8 +189,8 @@ test('cancel and resumable timeout (attention exit code 5)', () => {
     assert.match(attnWait.stdout, /Job needs attention/);
     assert.match(attnWait.stdout, /continue --id/);
   } finally {
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(`${repo}-cospan-cfg`, RM_OPTS);
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });
 
@@ -273,8 +273,8 @@ test('layered config (global -> trajectory -> workspace) and events.jsonl retent
     assert.equal(JSON.parse(sendOverride.stdout).permissions, 'unrestricted');
     runCospan(['wait', JSON.parse(sendOverride.stdout).job_id, '--timeout', '10s'], { cwd: repo });
   } finally {
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(`${repo}-cospan-cfg`, RM_OPTS);
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });
 
@@ -331,7 +331,7 @@ test('sparse config --init writes {} and config --json exposes override provenan
     assert.equal(resetWs.code, 0, resetWs.stderr);
     assert.equal(fs.readFileSync(wsPath, 'utf8'), '{}\n');
   } finally {
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(`${repo}-cospan-cfg`, RM_OPTS);
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });

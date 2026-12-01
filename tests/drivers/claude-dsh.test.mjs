@@ -9,6 +9,7 @@ import { dshDriver, resolveDshModelAndEffort } from '../../src/drivers/dsh.mjs';
 import { extractDshAgentDefaultModelFromText } from '../../src/drivers/dsh-protocol.mjs';
 import { listActiveTargetIds } from '../../src/drivers/index.mjs';
 import { FAKE_FILES } from '../helpers/paths.mjs';
+import { rmTree } from '../helpers/windows.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX, claude: FAKE_CLAUDE, dsh: FAKE_DSH } = FAKE_FILES;
 
@@ -247,7 +248,7 @@ test('dsh model/effort resolution, out-of-tree --patch overlay, and stream proje
   } finally {
     if (prevHome === undefined) delete process.env.COSPAN_HOME;
     else process.env.COSPAN_HOME = prevHome;
-    fs.rmSync(tmpHome, { recursive: true, force: true });
+    rmTree(tmpHome);
   }
 });
 
@@ -334,8 +335,8 @@ test('dsh inherit + --effort preserves DSH_HOME model without deepseek-flash fal
     else process.env.DSH_HOME = prevDshHome;
     if (prevDshBin === undefined) delete process.env.DSH_BIN;
     else process.env.DSH_BIN = prevDshBin;
-    fs.rmSync(tmpHome, { recursive: true, force: true });
-    fs.rmSync(tmpDsh, { recursive: true, force: true });
+    rmTree(tmpHome);
+    rmTree(tmpDsh);
   }
 });
 
@@ -364,6 +365,6 @@ test('zero-token CLI contract checker validates all 4 fakes and detects flag dri
     assert.ok(driftRes.missing_flags.some((f) => f.includes('--verbose')));
     assert.ok(driftRes.missing_flags.some((f) => f.includes('--permission-prompts')));
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    rmTree(tmpDir);
   }
 });

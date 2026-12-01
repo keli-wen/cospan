@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { rmTree } from '../helpers/windows.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX } = FAKE_FILES;
-const RM_OPTS = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 };
 
 function makeTempGitRepo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-wait-test-'));
@@ -93,8 +93,8 @@ test('send/continue/restart --wait settle in one command and propagate exit code
     assert.equal(timeoutWait.code, 5, `stderr=${timeoutWait.stderr}\nstdout=${timeoutWait.stdout}`);
     assert.match(timeoutWait.stdout, /status=attention/);
   } finally {
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
+    rmTree(repo);
+    rmTree(cfgDir);
   }
 });
 
@@ -155,8 +155,8 @@ test(
       assert.equal(finalStatus.code, 4, finalStatus.stdout);
       assert.equal(JSON.parse(finalStatus.stdout).status, 'canceled');
     } finally {
-      fs.rmSync(repo, RM_OPTS);
-      fs.rmSync(cfgDir, RM_OPTS);
+      rmTree(repo);
+      rmTree(cfgDir);
     }
   }
 );

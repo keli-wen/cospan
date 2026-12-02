@@ -625,6 +625,7 @@ const CospanBoard = (function () {
       expandedBlocks: new Set(),
       details: new Map(),
       detailLoading: new Set(),
+      detailQueued: new Set(),
       canceling: new Set(),
       copiedKeys: new Set(),
       pollTimer: null,
@@ -714,6 +715,7 @@ const CospanBoard = (function () {
     scrollEl.append(capCard, section);
 
     const cardRecords = new Map();
+    let capGridSig = '';
 
     function markCopied(key) {
       state.copiedKeys.add(key);
@@ -771,18 +773,32 @@ const CospanBoard = (function () {
 
     async function loadDetail(jobId, force) {
       if (state.destroyed || !adapter || !adapter.fetchDetail) return;
-      if (state.detailLoading.has(jobId) && !force) return;
+      if (state.detailLoading.has(jobId)) {
+        if (force) state.detailQueued.add(jobId);
+        return;
+      }
       state.detailLoading.add(jobId);
       try {
         const detail = await adapter.fetchDetail(jobId);
         if (!state.destroyed && detail && detail.ok !== false) {
           state.details.set(jobId, detail);
-          renderCardById(jobId);
         }
       } catch {
         /* ignore */
+      } finally {
+        state.detailLoading.delete(jobId);
       }
-      state.detailLoading.delete(jobId);
+      if (state.destroyed) return;
+      renderCardById(jobId);
+      if (state.detailQueued.has(jobId)) {
+        const stillRelevant = state.expanded.has(jobId) && state.jobs.some((j) => j.id === jobId);
+        if (!stillRelevant) {
+          state.detailQueued.delete(jobId);
+        } else if (isVisible()) {
+          state.detailQueued.delete(jobId);
+          void loadDetail(jobId, false);
+        }
+      }
     }
 
     async function handleCancel(jobId) {
@@ -800,18 +816,27 @@ const CospanBoard = (function () {
       }
     }
 
-    function buildLiveStrip(job, detail) {
+    function updateLiveStrip(strip, detailRec, job, detail) {
+      const tr = t();
+      const isRunning = job.status === 'running';
       const acts =
         (detail && detail.progress && detail.progress.recent_activities) ||
         job.recent_activities ||
         [];
+      const visible = isRunning || acts.length > 0;
+      strip.hidden = !visible;
+      if (!visible) return;
+
       const steps = collapseActivities(acts);
-      const strip = el('div', 'cospan-live-strip');
+      const nextSig = JSON.stringify([steps, steps.length === 0 ? tr.liveWaiting : '']);
+      if (detailRec.liveSig === nextSig) return;
+      detailRec.liveSig = nextSig;
+      strip.textContent = '';
       if (steps.length === 0) {
         const ph = el('span', 'cospan-step-pill is-current is-placeholder');
-        ph.appendChild(el('span', 'cospan-step-pill-label', t().liveWaiting));
+        ph.appendChild(el('span', 'cospan-step-pill-label', tr.liveWaiting));
         strip.appendChild(ph);
-        return strip;
+        return;
       }
       steps.forEach((step, idx) => {
         const pill = el('span', idx === 0 ? 'cospan-step-pill is-current' : 'cospan-step-pill');
@@ -822,11 +847,9 @@ const CospanBoard = (function () {
         }
         strip.appendChild(pill);
       });
-      return strip;
     }
 
-    function buildQaCard(kind, text, blockKey, isReply) {
-      const tr = t();
+    function createQaCardRecord(kind, jobId, blockKey, isReply) {
       const card = el('div', 'cospan-qa-card');
       card.dataset.kind = kind;
 
@@ -835,86 +858,196 @@ const CospanBoard = (function () {
       const glyph = el('span', 'cospan-qa-glyph');
       glyph.dataset.kind = kind;
       glyph.appendChild(svgNode(isReply ? REPLY_GLYPH_SVG : QUERY_GLYPH_SVG));
-      badge.append(glyph, el('span', '', isReply ? tr.replyLabel : tr.queryLabel));
+      const labelEl = el('span', '');
+      badge.append(glyph, labelEl);
 
-      const long = isReply ? isLongBlock(text, 6, 280) : isLongBlock(text, 3, 150);
-      const isExp = state.expandedBlocks.has(blockKey);
       const actions = el('div', 'cospan-qa-actions');
-
       const toggleBlock = (ev) => {
         ev.stopPropagation();
         if (state.expandedBlocks.has(blockKey)) state.expandedBlocks.delete(blockKey);
         else state.expandedBlocks.add(blockKey);
-        const jobId = blockKey.split(':')[0];
         renderCardById(jobId);
       };
 
-      if (long) {
-        const expHead = el(
-          'button',
-          'cospan-link-btn',
-          isExp ? `${tr.collapseText} ▴` : `${tr.expandText} ▾`
-        );
-        expHead.type = 'button';
-        expHead.addEventListener('click', toggleBlock);
-        actions.appendChild(expHead);
-      }
+      const expHead = el('button', 'cospan-link-btn');
+      expHead.type = 'button';
+      expHead.hidden = true;
+      expHead.addEventListener('click', toggleBlock);
 
       const copyKey = `copy:${blockKey}`;
-      const copied = state.copiedKeys.has(copyKey);
       const copyBtn = el('button', 'cospan-link-btn');
       copyBtn.type = 'button';
-      copyBtn.dataset.copied = String(copied);
-      if (copied) {
-        copyBtn.append(svgNode(CHECK_INLINE_SVG), el('span', '', tr.copiedInline));
-      } else {
-        copyBtn.appendChild(el('span', '', tr.copyText));
-      }
-      copyBtn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        void copyTextSafe(text).then((ok) => {
-          if (ok && !state.destroyed) markCopied(copyKey);
-        });
-      });
-      actions.appendChild(copyBtn);
-      head.append(badge, actions);
 
       const viewport = el('div', 'cospan-qa-viewport');
       viewport.dataset.kind = kind;
-      viewport.dataset.state = !long ? 'short' : isExp ? 'expanded' : 'collapsed';
-      if (isReply) {
-        viewport.appendChild(renderFormattedMarkdown(text));
-      } else {
-        viewport.textContent = text;
-      }
 
-      card.append(head, viewport);
-      if (long) {
-        const expBar = el(
-          'button',
-          'cospan-expand-bar',
-          isExp ? `${tr.collapseText} ▴` : `${tr.expandText} ▾`
-        );
-        expBar.type = 'button';
-        expBar.addEventListener('click', toggleBlock);
-        card.appendChild(expBar);
-      }
-      return card;
+      const expBar = el('button', 'cospan-expand-bar');
+      expBar.type = 'button';
+      expBar.hidden = true;
+      expBar.addEventListener('click', toggleBlock);
+
+      const qaRec = {
+        card,
+        labelEl,
+        expHead,
+        copyBtn,
+        viewport,
+        expBar,
+        isReply,
+        blockKey,
+        copyKey,
+        currentText: '',
+        labelText: '',
+        expLabel: '',
+        copySig: '',
+        textSig: null,
+        viewState: '',
+      };
+
+      copyBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        void copyTextSafe(qaRec.currentText).then((ok) => {
+          if (ok && !state.destroyed) markCopied(copyKey);
+        });
+      });
+
+      actions.append(expHead, copyBtn);
+      head.append(badge, actions);
+      card.append(head, viewport, expBar);
+      return qaRec;
     }
 
-    function buildDetailDrawer(job) {
+    function updateQaCardRecord(qaRec, text) {
+      const tr = t();
+      const safeText = String(text || '');
+      qaRec.currentText = safeText;
+
+      const nextLabel = qaRec.isReply ? tr.replyLabel : tr.queryLabel;
+      if (qaRec.labelText !== nextLabel) {
+        qaRec.labelEl.textContent = nextLabel;
+        qaRec.labelText = nextLabel;
+      }
+
+      const long = qaRec.isReply ? isLongBlock(safeText, 6, 280) : isLongBlock(safeText, 3, 150);
+      const isExp = state.expandedBlocks.has(qaRec.blockKey);
+
+      qaRec.expHead.hidden = !long;
+      qaRec.expBar.hidden = !long;
+      if (long) {
+        const nextExpLabel = isExp ? `${tr.collapseText} ▴` : `${tr.expandText} ▾`;
+        if (qaRec.expLabel !== nextExpLabel) {
+          qaRec.expHead.textContent = nextExpLabel;
+          qaRec.expBar.textContent = nextExpLabel;
+          qaRec.expLabel = nextExpLabel;
+        }
+      }
+
+      const copied = state.copiedKeys.has(qaRec.copyKey);
+      const copyLabel = copied ? tr.copiedInline : tr.copyText;
+      const nextCopySig = `${copied}:${copyLabel}`;
+      if (qaRec.copySig !== nextCopySig) {
+        qaRec.copySig = nextCopySig;
+        qaRec.copyBtn.dataset.copied = String(copied);
+        qaRec.copyBtn.textContent = '';
+        if (copied) {
+          qaRec.copyBtn.append(svgNode(CHECK_INLINE_SVG), el('span', '', copyLabel));
+        } else {
+          qaRec.copyBtn.appendChild(el('span', '', copyLabel));
+        }
+      }
+
+      const nextState = !long ? 'short' : isExp ? 'expanded' : 'collapsed';
+      if (qaRec.viewState !== nextState) {
+        qaRec.viewport.dataset.state = nextState;
+        qaRec.viewState = nextState;
+        if (nextState !== 'expanded') {
+          qaRec.viewport.scrollTop = 0;
+        }
+      }
+
+      if (qaRec.textSig !== safeText) {
+        const prevTop = qaRec.viewport.scrollTop || 0;
+        if (qaRec.isReply) {
+          const mdNode = renderFormattedMarkdown(safeText);
+          if (typeof qaRec.viewport.replaceChildren === 'function') {
+            qaRec.viewport.replaceChildren(mdNode);
+          } else {
+            qaRec.viewport.textContent = '';
+            qaRec.viewport.appendChild(mdNode);
+          }
+        } else {
+          qaRec.viewport.textContent = safeText;
+        }
+        if (nextState === 'expanded' && prevTop > 0) {
+          qaRec.viewport.scrollTop = prevTop;
+        }
+        qaRec.textSig = safeText;
+      }
+    }
+
+    function createDetailRecord(jobId) {
+      const wrap = el('div', 'cospan-task-detail');
+      const liveStrip = el('div', 'cospan-live-strip');
+      liveStrip.hidden = true;
+
+      const qaStack = el('div', 'cospan-qa-stack');
+      const queryCard = createQaCardRecord('query', jobId, `${jobId}:q`, false);
+      const replyCard = createQaCardRecord('reply', jobId, `${jobId}:r`, true);
+      qaStack.append(queryCard.card, replyCard.card);
+
+      const filesList = el('div', 'cospan-files-list');
+      filesList.hidden = true;
+
+      const footer = el('div', 'cospan-continue-bar');
+      const meta = el('div', 'cospan-footer-meta');
+      const footerActions = el('div', 'cospan-footer-actions');
+
+      const cancelBtn = el('button', 'cospan-cancel-btn');
+      cancelBtn.type = 'button';
+      cancelBtn.hidden = true;
+      cancelBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        void handleCancel(jobId);
+      });
+
+      const contBtn = el('button', 'cospan-continue-btn');
+      contBtn.type = 'button';
+
+      const detailRec = {
+        wrap,
+        liveStrip,
+        queryCard,
+        replyCard,
+        filesList,
+        meta,
+        cancelBtn,
+        contBtn,
+        liveSig: '',
+        filesSig: '',
+        metaSig: '',
+        cancelSig: '',
+        contSig: '',
+        contDraft: '',
+        contKey: '',
+      };
+
+      contBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        void triggerDraftOrCopy(detailRec.contDraft, detailRec.contKey);
+      });
+
+      footerActions.append(cancelBtn, contBtn);
+      footer.append(meta, footerActions);
+      wrap.append(liveStrip, qaStack, filesList, footer);
+      return detailRec;
+    }
+
+    function updateDetailRecord(detailRec, job) {
       const tr = t();
       const detail = state.details.get(job.id);
-      const wrap = el('div', 'cospan-task-detail');
       const isRunning = job.status === 'running';
 
-      const acts =
-        (detail && detail.progress && detail.progress.recent_activities) ||
-        job.recent_activities ||
-        [];
-      if (isRunning || acts.length > 0) {
-        wrap.appendChild(buildLiveStrip(job, detail));
-      }
+      updateLiveStrip(detailRec.liveStrip, detailRec, job, detail);
 
       const qText = (detail && detail.prompt) || job.prompt_preview || job.id;
       const rText = isRunning
@@ -927,47 +1060,46 @@ const CospanBoard = (function () {
           (detail && detail.log_tail) ||
           (state.detailLoading.has(job.id) ? tr.loadingDetail : tr.noReplyYet);
 
-      const qaStack = el('div', 'cospan-qa-stack');
-      qaStack.append(
-        buildQaCard('query', qText, `${job.id}:q`, false),
-        buildQaCard('reply', rText, `${job.id}:r`, true)
-      );
-      wrap.appendChild(qaStack);
+      updateQaCardRecord(detailRec.queryCard, qText);
+      updateQaCardRecord(detailRec.replyCard, rText);
 
       const files =
         (detail && detail.progress && detail.progress.touched_files) || job.touched_files || [];
-      if (files.length > 0) {
-        const filesList = el('div', 'cospan-files-list');
-        for (const f of files.slice(0, 8)) {
-          filesList.appendChild(el('span', 'cospan-file-pill cospan-mono', f));
+      const visibleFiles = files.slice(0, 8);
+      detailRec.filesList.hidden = visibleFiles.length === 0;
+      if (visibleFiles.length > 0) {
+        const nextFilesSig = JSON.stringify(visibleFiles);
+        if (detailRec.filesSig !== nextFilesSig) {
+          detailRec.filesSig = nextFilesSig;
+          detailRec.filesList.textContent = '';
+          for (const f of visibleFiles) {
+            detailRec.filesList.appendChild(el('span', 'cospan-file-pill cospan-mono', f));
+          }
         }
-        wrap.appendChild(filesList);
       }
 
-      const footer = el('div', 'cospan-continue-bar');
-      const meta = el('div', 'cospan-footer-meta');
-      meta.appendChild(el('span', 'cospan-meta-chip cospan-mono', job.id));
-      if (job.conversation_id) {
-        const convChip = el('span', 'cospan-meta-chip cospan-mono', job.conversation_id);
-        convChip.title = `Session: ${job.conversation_id}`;
-        meta.appendChild(convChip);
+      const nextMetaSig = JSON.stringify([job.id, job.conversation_id || '']);
+      if (detailRec.metaSig !== nextMetaSig) {
+        detailRec.metaSig = nextMetaSig;
+        detailRec.meta.textContent = '';
+        detailRec.meta.appendChild(el('span', 'cospan-meta-chip cospan-mono', job.id));
+        if (job.conversation_id) {
+          const convChip = el('span', 'cospan-meta-chip cospan-mono', job.conversation_id);
+          convChip.title = `Session: ${job.conversation_id}`;
+          detailRec.meta.appendChild(convChip);
+        }
       }
 
-      const footerActions = el('div', 'cospan-footer-actions');
+      detailRec.cancelBtn.hidden = !isRunning;
       if (isRunning) {
         const isCanceling = state.canceling.has(job.id);
-        const cancelBtn = el(
-          'button',
-          'cospan-cancel-btn',
-          isCanceling ? tr.cancelingBtn : tr.cancelBtn
-        );
-        cancelBtn.type = 'button';
-        cancelBtn.disabled = isCanceling;
-        cancelBtn.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          void handleCancel(job.id);
-        });
-        footerActions.appendChild(cancelBtn);
+        const cancelLabel = isCanceling ? tr.cancelingBtn : tr.cancelBtn;
+        const nextCancelSig = `${isCanceling}:${cancelLabel}`;
+        if (detailRec.cancelSig !== nextCancelSig) {
+          detailRec.cancelSig = nextCancelSig;
+          detailRec.cancelBtn.disabled = isCanceling;
+          detailRec.cancelBtn.textContent = cancelLabel;
+        }
       }
 
       const canInsert = Boolean(adapter && typeof adapter.prefillInput === 'function');
@@ -976,27 +1108,22 @@ const CospanBoard = (function () {
       const contDraft = canInsert
         ? `/cospan-${job.target || 'agy'} Continue task ${job.id}: `
         : `cospan continue --id ${job.id} --prompt "..."`;
-      const contBtn = el('button', 'cospan-continue-btn');
-      contBtn.type = 'button';
-      contBtn.dataset.copied = String(contCopied);
-      contBtn.title = contDraft;
-      if (contCopied) {
-        contBtn.append(
-          svgNode(CHECK_INLINE_SVG),
-          el('span', '', canInsert ? tr.insertedInline : tr.copiedInline)
-        );
-      } else {
-        contBtn.appendChild(el('span', '', `${canInsert ? tr.continueInsert : tr.continueCopy} ↗`));
+      const contLabel = canInsert ? tr.continueInsert : tr.continueCopy;
+      const doneLabel = canInsert ? tr.insertedInline : tr.copiedInline;
+      detailRec.contKey = contKey;
+      detailRec.contDraft = contDraft;
+      const nextContSig = JSON.stringify([contCopied, contLabel, doneLabel, contDraft]);
+      if (detailRec.contSig !== nextContSig) {
+        detailRec.contSig = nextContSig;
+        detailRec.contBtn.dataset.copied = String(contCopied);
+        detailRec.contBtn.title = contDraft;
+        detailRec.contBtn.textContent = '';
+        if (contCopied) {
+          detailRec.contBtn.append(svgNode(CHECK_INLINE_SVG), el('span', '', doneLabel));
+        } else {
+          detailRec.contBtn.appendChild(el('span', '', `${contLabel} ↗`));
+        }
       }
-      contBtn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        void triggerDraftOrCopy(contDraft, contKey);
-      });
-      footerActions.appendChild(contBtn);
-
-      footer.append(meta, footerActions);
-      wrap.appendChild(footer);
-      return wrap;
     }
 
     function createCardRecord(jobId) {
@@ -1026,8 +1153,10 @@ const CospanBoard = (function () {
       card.appendChild(summary);
 
       summary.addEventListener('click', () => {
-        if (state.expanded.has(jobId)) state.expanded.delete(jobId);
-        else {
+        if (state.expanded.has(jobId)) {
+          state.expanded.delete(jobId);
+          state.detailQueued.delete(jobId);
+        } else {
           state.expanded.add(jobId);
           void loadDetail(jobId, false);
         }
@@ -1054,8 +1183,8 @@ const CospanBoard = (function () {
         },
         iconTarget: '',
         statusSig: '',
-        detailEl: null,
-        detailSig: '',
+        pillsSig: '',
+        detail: null,
       };
     }
 
@@ -1077,32 +1206,55 @@ const CospanBoard = (function () {
         rec.iconTarget = targetId;
       }
 
-      rec.roleEl.textContent = `${targetId} · ${shortModelLabel(job.model, job.effort)}`;
-      rec.pillsWrap.textContent = '';
-      if (job.caller_match) {
-        rec.pillsWrap.appendChild(el('span', 'cospan-pill is-session', tr.thisSession));
-      }
-      if (job.worktree_name) {
-        const wtPill = el('span', 'cospan-pill is-worktree cospan-mono', `wt:${job.worktree_name}`);
-        wtPill.title = job.workspace_root || job.worktree_name;
-        rec.pillsWrap.appendChild(wtPill);
-      }
-      if (job.readonly) {
-        rec.pillsWrap.appendChild(el('span', 'cospan-pill', tr.readOnly));
+      const nextRole = `${targetId} · ${shortModelLabel(job.model, job.effort)}`;
+      if (rec.roleEl.textContent !== nextRole) rec.roleEl.textContent = nextRole;
+
+      const nextPillsSig = JSON.stringify([
+        Boolean(job.caller_match),
+        job.worktree_name || '',
+        job.workspace_root || '',
+        Boolean(job.readonly),
+        state.lang,
+      ]);
+      if (rec.pillsSig !== nextPillsSig) {
+        rec.pillsSig = nextPillsSig;
+        rec.pillsWrap.textContent = '';
+        if (job.caller_match) {
+          rec.pillsWrap.appendChild(el('span', 'cospan-pill is-session', tr.thisSession));
+        }
+        if (job.worktree_name) {
+          const wtPill = el(
+            'span',
+            'cospan-pill is-worktree cospan-mono',
+            `wt:${job.worktree_name}`
+          );
+          wtPill.title = job.workspace_root || job.worktree_name;
+          rec.pillsWrap.appendChild(wtPill);
+        }
+        if (job.readonly) {
+          rec.pillsWrap.appendChild(el('span', 'cospan-pill', tr.readOnly));
+        }
       }
 
-      rec.preview.textContent = job.prompt_preview || job.id;
+      const nextPreview = job.prompt_preview || job.id;
+      if (rec.preview.textContent !== nextPreview) rec.preview.textContent = nextPreview;
 
       if (isRunning && job.started_at) {
-        rec.timeEl.className = 'cospan-running-timer cospan-mono';
+        if (rec.timeEl.className !== 'cospan-running-timer cospan-mono') {
+          rec.timeEl.className = 'cospan-running-timer cospan-mono';
+        }
         rec.timeEl.dataset.runningStart = job.started_at;
-        rec.timeEl.textContent = formatClockDuration(Date.now() - Date.parse(job.started_at));
+        const nextClock = formatClockDuration(Date.now() - Date.parse(job.started_at));
+        if (rec.timeEl.textContent !== nextClock) rec.timeEl.textContent = nextClock;
       } else {
-        rec.timeEl.className = 'cospan-time-tag';
+        if (rec.timeEl.className !== 'cospan-time-tag') {
+          rec.timeEl.className = 'cospan-time-tag';
+        }
         delete rec.timeEl.dataset.runningStart;
         const tag = formatTimeTag(job.finished_at || job.started_at, tr);
         const dur = formatClockDuration(job.elapsed_ms);
-        rec.timeEl.textContent = tag || dur;
+        const nextTime = tag || dur;
+        if (rec.timeEl.textContent !== nextTime) rec.timeEl.textContent = nextTime;
         rec.timeEl.title = tag ? `${tag} · ${dur}` : dur;
       }
 
@@ -1112,38 +1264,18 @@ const CospanBoard = (function () {
       }
 
       if (!isExpanded) {
-        if (rec.detailEl) {
-          rec.detailEl.remove();
-          rec.detailEl = null;
-          rec.detailSig = '';
+        if (rec.detail) {
+          rec.detail.wrap.remove();
+          rec.detail = null;
         }
         return;
       }
 
-      const detail = state.details.get(job.id);
-      const sig = JSON.stringify([
-        state.lang,
-        job.status,
-        job.phase,
-        job.latest_text,
-        job.recent_activities,
-        job.touched_files,
-        job.conversation_id,
-        state.canceling.has(job.id),
-        state.detailLoading.has(job.id),
-        [...state.expandedBlocks].filter((k) => k.startsWith(`${job.id}:`)),
-        [...state.copiedKeys].filter((k) => k.includes(job.id)),
-        detail ? detail.prompt : '',
-        detail ? detail.result_text : '',
-        detail && detail.progress ? detail.progress.latest_text : '',
-        detail && detail.progress ? detail.progress.recent_activities : null,
-      ]);
-      if (rec.detailEl && rec.detailSig === sig) return;
-      const nextDetail = buildDetailDrawer(job);
-      if (rec.detailEl) rec.detailEl.replaceWith(nextDetail);
-      else rec.card.appendChild(nextDetail);
-      rec.detailEl = nextDetail;
-      rec.detailSig = sig;
+      if (!rec.detail) {
+        rec.detail = createDetailRecord(job.id);
+        rec.card.appendChild(rec.detail.wrap);
+      }
+      updateDetailRecord(rec.detail, job);
     }
 
     function renderCardById(jobId) {
@@ -1155,9 +1287,11 @@ const CospanBoard = (function () {
     function renderHeaderAndCaps() {
       const tr = t();
       const canInsert = Boolean(adapter && typeof adapter.prefillInput === 'function');
-      const nextChev = createDisclosureEl(state.capExpanded, 'md');
-      capChevron.replaceWith(nextChev);
-      capChevron = nextChev;
+      if (capChevron.dataset.open !== String(state.capExpanded)) {
+        const nextChev = createDisclosureEl(state.capExpanded, 'md');
+        capChevron.replaceWith(nextChev);
+        capChevron = nextChev;
+      }
       capToggle.setAttribute('aria-expanded', String(state.capExpanded));
       capSub.textContent = tr.capSub;
       zhOpt.dataset.active = String(state.lang === 'zh');
@@ -1165,36 +1299,44 @@ const CospanBoard = (function () {
       capBody.hidden = !state.capExpanded;
 
       if (state.capExpanded) {
-        capGrid.textContent = '';
-        const caps = [
-          { id: 'agy', cmd: '/cospan-agy' },
-          { id: 'codex', cmd: '/cospan-codex' },
-          { id: 'claude', cmd: '/cospan-claude' },
-          { id: 'dsh', cmd: '/cospan-dsh' },
-        ];
-        for (const cap of caps) {
-          const copyKey = `cap:${cap.id}`;
-          const copied = state.copiedKeys.has(copyKey);
-          const item = el('button', 'cospan-cap-item');
-          item.type = 'button';
-          item.dataset.copied = String(copied);
-          const icon = el('div', 'cospan-cap-icon');
-          icon.appendChild(svgNode(TARGET_PIXEL_SVGS[cap.id]));
-          const cmdRow = el('div', 'cospan-cap-cmd cospan-mono');
-          cmdRow.appendChild(el('span', '', cap.cmd));
-          if (copied) {
-            const doneTag = el('span', 'cospan-cap-copied');
-            doneTag.append(
-              svgNode(CHECK_INLINE_SVG),
-              el('span', '', canInsert ? tr.insertedInline : tr.copiedInline)
-            );
-            cmdRow.appendChild(doneTag);
+        const nextCapGridSig = JSON.stringify([
+          state.lang,
+          canInsert,
+          [...state.copiedKeys].filter((k) => k.startsWith('cap:')),
+        ]);
+        if (capGridSig !== nextCapGridSig) {
+          capGridSig = nextCapGridSig;
+          capGrid.textContent = '';
+          const caps = [
+            { id: 'agy', cmd: '/cospan-agy' },
+            { id: 'codex', cmd: '/cospan-codex' },
+            { id: 'claude', cmd: '/cospan-claude' },
+            { id: 'dsh', cmd: '/cospan-dsh' },
+          ];
+          for (const cap of caps) {
+            const copyKey = `cap:${cap.id}`;
+            const copied = state.copiedKeys.has(copyKey);
+            const item = el('button', 'cospan-cap-item');
+            item.type = 'button';
+            item.dataset.copied = String(copied);
+            const icon = el('div', 'cospan-cap-icon');
+            icon.appendChild(svgNode(TARGET_PIXEL_SVGS[cap.id]));
+            const cmdRow = el('div', 'cospan-cap-cmd cospan-mono');
+            cmdRow.appendChild(el('span', '', cap.cmd));
+            if (copied) {
+              const doneTag = el('span', 'cospan-cap-copied');
+              doneTag.append(
+                svgNode(CHECK_INLINE_SVG),
+                el('span', '', canInsert ? tr.insertedInline : tr.copiedInline)
+              );
+              cmdRow.appendChild(doneTag);
+            }
+            item.append(icon, cmdRow);
+            item.addEventListener('click', () => void triggerDraftOrCopy(`${cap.cmd} `, copyKey));
+            capGrid.appendChild(item);
           }
-          item.append(icon, cmdRow);
-          item.addEventListener('click', () => void triggerDraftOrCopy(`${cap.cmd} `, copyKey));
-          capGrid.appendChild(item);
+          capHintRow.textContent = canInsert ? tr.capHintInsert : tr.capHintCopy;
         }
-        capHintRow.textContent = canInsert ? tr.capHintInsert : tr.capHintCopy;
       }
 
       sectionTitleText.textContent = tr.tasksTitle;
@@ -1273,7 +1415,13 @@ const CospanBoard = (function () {
         }
         updateCardRecord(rec, job);
         if (rec.card !== cursor) {
+          const qTop = rec.detail ? rec.detail.queryCard.viewport.scrollTop || 0 : 0;
+          const rTop = rec.detail ? rec.detail.replyCard.viewport.scrollTop || 0 : 0;
           listEl.insertBefore(rec.card, cursor);
+          if (rec.detail) {
+            if (qTop > 0) rec.detail.queryCard.viewport.scrollTop = qTop;
+            if (rTop > 0) rec.detail.replyCard.viewport.scrollTop = rTop;
+          }
         } else {
           cursor = cursor.nextElementSibling;
         }
@@ -1376,9 +1524,18 @@ const CospanBoard = (function () {
 
         for (const id of state.expanded) {
           const job = state.jobs.find((j) => j.id === id);
-          if (!job) continue;
+          if (!job) {
+            state.detailQueued.delete(id);
+            continue;
+          }
           const prev = prevStatuses.get(id);
-          if (!state.details.has(id) || job.status === 'running' || prev !== job.status) {
+          if (
+            !state.details.has(id) ||
+            job.status === 'running' ||
+            prev !== job.status ||
+            state.detailQueued.has(id)
+          ) {
+            state.detailQueued.delete(id);
             void loadDetail(id, true);
           }
         }

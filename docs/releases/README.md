@@ -4,6 +4,7 @@ Versioned release notes and visual release overviews live here.
 
 ## Releases
 
+- **[v0.1.4](v0.1.4.md)** — xAI Grok Build (5th harness & host plugin), inline `--wait`, and runtime hardening: full `grok` driver + `.grok-plugin/` bundle, single-command `send`/`continue`/`restart --wait`, atomic result-before-status writes, scroll-stable silent sidebar polling, `agy` default migration to `hydrogen`, and ADLC governance (`SIMPLIFY.md`, `REVIEW.md`, domain test runner).
 - **[v0.1.3](v0.1.3.md)** — Batch WaitAll, cross-worktree `<job-id>` lookup, and future `agy` model families: `cospan wait <id1> <id2> ...` & MCP `ids`, sibling git worktree resolution for explicit job IDs, generalized Gemini/Claude effort resolution, and agent-first contributor templates.
 - **[v0.1.2](v0.1.2.md)** — First-class Windows runtime & gated CI: native `.cmd` shim unwrapping, `stdin` prompt transport for `agy`, detached worker & NTFS `state.lock` hardening, and 55/55 `windows-latest` CI.
 - **[v0.1.1](v0.1.1.md)** — Gemini 4 Neon is in: first-class `neon` shortcut and `low`/`medium`/`high`/`xhigh` effort resolution for Antigravity (`agy`).
@@ -23,7 +24,7 @@ _Header illustration generated via [`cospan-codex`](../../skills/codex/SKILL.md)
 
 ## Release Upgrade Section Convention
 
-Every release doc (and its corresponding GitHub Release body) ends with an agent-first `## Upgrade` section pointing coding agents at the raw [`docs/INSTALL_FOR_AGENTS.md`](../INSTALL_FOR_AGENTS.md) guide, followed by a collapsed `<details>` block with manual one-liners for all four hosts (`agy`, `claude`, `codex`, `dsh` pinned to `#<tag>`):
+Every release doc (and its corresponding GitHub Release body) ends with an agent-first `## Upgrade` section pointing coding agents at the raw [`docs/INSTALL_FOR_AGENTS.md`](../INSTALL_FOR_AGENTS.md) guide, followed by a collapsed `<details>` block with manual one-liners for all five hosts (`agy`, `claude`, `codex`, `dsh` pinned to `#<tag>`, `grok`):
 
 ````markdown
 ## Upgrade
@@ -38,14 +39,15 @@ Every release doc (and its corresponding GitHub Release body) ends with an agent
 > ```
 
 <details>
-<summary>Manual upgrade commands (agy / claude / codex / dsh)</summary>
+<summary>Manual upgrade commands (agy / claude / codex / dsh / grok)</summary>
 
 - **Antigravity (`agy`)**: `git -C ~/.cospan/repo pull --ff-only && node ~/.cospan/repo/bin/cospan.mjs install --host agy`
 - **Claude Code (`claude`)**: `claude plugin marketplace update cospan && claude plugin update cospan@cospan`
 - **OpenAI Codex (`codex`)**: `codex plugin marketplace upgrade && codex plugin add cospan@cospan`
 - **DeepSeek Harness (`dsh`)**: `dsh plugin --profile desktop add 'github:keli-wen/cospan#<tag>'`
+- **Grok Build (`grok`)**: `grok plugin update cospan`
 
-Restart Claude Code or Codex after upgrading, then run `node <cospan-root>/bin/cospan.mjs doctor --check` (zero tokens).
+Restart Claude Code, Codex, or Grok Build after upgrading, then run `node <cospan-root>/bin/cospan.mjs doctor --check` (zero tokens).
 
 </details>
 ````

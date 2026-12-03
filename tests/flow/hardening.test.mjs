@@ -54,7 +54,7 @@ test('lazy node:module import hook & clear error when register is unavailable', 
 
   const helpRes = runFlowCospan(['--help'], { cwd: ROOT_DIR });
   assert.equal(helpRes.code, 0, helpRes.stderr);
-  assert.match(helpRes.stdout, /--restricted.*enforces OS sandboxing/);
+  assert.match(helpRes.stdout, /--restricted.*propagates restricted target permissions/);
 });
 
 test('finishJob commit order, readFinishedTurnText guard, and 55-child retention', () => {

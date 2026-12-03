@@ -254,7 +254,7 @@ export function printHelp() {
     '  cospan status [<job-id>]',
     '  cospan flow <name|path> [--wait] [--foreground] [--restricted|--unrestricted]',
     '    [--timeout <dur>] [--config <path>] [--json] (--prompt <t> | --prompt-file <p> | --stdin)',
-    '    (`--restricted` enforces OS sandboxing across all spawned child harness executions)',
+    '    (`--restricted` propagates restricted target permissions across child harness turns)',
     '  cospan flow list [--json] | trace [<id>] [--markdown|--json]',
     '  cospan flow spawn <worker> [--timeout <dur>] [--json]',
     '    (--prompt <t> | --prompt-file <p> | --stdin)',

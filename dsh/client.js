@@ -419,10 +419,6 @@ body[data-ds-dark-theme] .cospan-board,
   background: var(--cospan-green-tint);
 }
 
-.cospan-cap-item.is-full {
-  grid-column: 1 / -1;
-}
-
 .cospan-cap-icon {
   width: 24px;
   height: 24px;

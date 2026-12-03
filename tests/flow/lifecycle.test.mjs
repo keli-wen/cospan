@@ -339,19 +339,39 @@ test('schema boolean & object additionalProperties, upfront checks, MCP guards',
   }
 });
 
-test('cospan flow --wait submits and waits in one command and rejects --json/--foreground', () => {
+test('cospan flow --wait, dirty-file turnDiff/touches, and flag rejection', () => {
   const repo = makeTempGitRepo('cospan-flow-wait-');
   const cfgDir = `${repo}-cospan-cfg`;
   try {
+    // Commit src/feature.js, then leave it dirty (` M`) before launching the flow
+    fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'src', 'feature.js'), 'export const feature = "committed";\n');
+    spawnSync('git', ['add', 'src/feature.js'], { cwd: repo });
+    spawnSync('git', ['commit', '-q', '-m', 'add feature.js'], { cwd: repo });
+    fs.writeFileSync(path.join(repo, 'src', 'feature.js'), 'export const feature = "pre-dirty";\n');
+
     const flowPath = path.join(repo, 'quick.mjs');
     fs.writeFileSync(
       flowPath,
       [
-        "import { agent } from 'cospan/flow';",
+        "import assert from 'node:assert/strict';",
+        "import { agent, refine } from 'cospan/flow';",
+        "const coder = agent('agy/gemini-4-hydrogen');",
         "const reviewer = agent('codex/gpt-6.2-sol', { readonly: true });",
-        'export default async ({ prompt }) => {',
-        "  const res = await reviewer.run(prompt, { stage: 'review' });",
-        '  return `INLINE_FLOW_OK: ${res.text.trim()}`;',
+        'export default async () => {',
+        "  let session = await coder.run('CODER_DEV_TASK', { stage: 'dev' });",
+        "  assert.equal(session.touches('src/feature.js'), true);",
+        '  assert.match(session.turnDiff, /feat-v0/);',
+        '  session = await refine(session, {',
+        '    evaluator: reviewer,',
+        "    criteria: 'SIMPLIFY_CRITERIA',",
+        '    maxRounds: 2,',
+        "    stage: 'review',",
+        '  });',
+        '  assert.equal(session.passed, true);',
+        "  assert.equal(session.touches('src/feature.js'), true);",
+        '  assert.match(session.turnDiff, /SIMPLE_V3/);',
+        '  return `INLINE_FLOW_OK: rounds=${session.rounds}`;',
         '};',
       ].join('\n')
     );
@@ -373,7 +393,7 @@ test('cospan flow --wait submits and waits in one command and rejects --json/--f
     });
     assert.equal(ok.code, 0, ok.stderr);
     assert.match(ok.stderr, /\[cospan\] flow flow-.* started/);
-    assert.match(ok.stdout, /INLINE_FLOW_OK:/);
+    assert.match(ok.stdout, /INLINE_FLOW_OK: rounds=1/);
     assert.match(ok.stdout, /\[cospan flow profile:/);
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });

@@ -12,6 +12,7 @@ import {
   repoRoot,
   resolveJob,
 } from '../job-store.mjs';
+import { DEFAULT_CANCEL_GRACE_MS } from '../worker-shared.mjs';
 import {
   cancelFlowDescendants,
   cancelJobTree,
@@ -33,7 +34,7 @@ export {
   terminateVerifiedWorker,
 };
 
-const SIGNAL_CANCEL_GRACE_MS = 10_000;
+const SIGNAL_CANCEL_GRACE_MS = DEFAULT_CANCEL_GRACE_MS + 5_000;
 
 function attachSignalCancel(jobId, getRoot) {
   const state = { triggered: false, signaledWorker: false, deadline: null };
@@ -42,13 +43,13 @@ function attachSignalCancel(jobId, getRoot) {
       process.exit(JOB_EXIT_CODES.canceled);
     }
     state.triggered = true;
-    state.deadline = Date.now() + SIGNAL_CANCEL_GRACE_MS;
     try {
       const res = cancelJobTree(jobId, getRoot());
       if (res.ok && res.changed && res.job?.worker_started_at) {
         state.signaledWorker = true;
       }
     } catch {}
+    state.deadline = Date.now() + SIGNAL_CANCEL_GRACE_MS;
   };
   process.on('SIGINT', onSignal);
   process.on('SIGTERM', onSignal);

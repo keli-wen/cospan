@@ -123,16 +123,15 @@ node ~/.cospan/repo/bin/cospan.mjs install --host agy
 **Claude Code (`claude`)**
 
 ```bash
-git clone https://github.com/keli-wen/cospan.git ~/.cospan/repo
-claude plugin marketplace add ~/.cospan/repo
+claude plugin marketplace add keli-wen/cospan
 claude plugin install cospan@cospan
 ```
 
 **OpenAI Codex (`codex`)**
 
 ```bash
-git clone https://github.com/keli-wen/cospan.git ~/.cospan/repo
-node ~/.cospan/repo/bin/cospan.mjs install --host codex
+codex plugin marketplace add https://github.com/keli-wen/cospan
+codex plugin add cospan@cospan
 ```
 
 **DeepSeek Harness (`dsh`)**

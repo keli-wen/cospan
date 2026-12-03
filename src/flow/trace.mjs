@@ -109,9 +109,11 @@ export function createFlowTrace({
       finishedAt = ts;
       if (shouldFlush) flush();
     },
-    toJSON() {
+    toJSON(overrideRoot = root) {
       const base = rawPayload();
-      const mergedSteps = root ? mergeSpawnedFlowJobs(flowId, base.steps, root) : base.steps;
+      const mergedSteps = overrideRoot
+        ? mergeSpawnedFlowJobs(flowId, base.steps, overrideRoot)
+        : base.steps;
       const enriched = { ...base, steps: mergedSteps };
       return { ...enriched, summary: summarizeTrace(enriched) };
     },
@@ -143,9 +145,8 @@ export function saveFlowTrace(trace, root = repoRoot()) {
   if (!trace?.flowId) return null;
   trace.finish(undefined, { flush: false });
   const file = traceFilePath(trace.flowId, root);
-  const diskPayload = { ...trace.toJSON() };
+  const diskPayload = { ...trace.toJSON(root) };
   delete diskPayload.summary;
-  diskPayload.steps = mergeSpawnedFlowJobs(trace.flowId, diskPayload.steps || [], root);
   atomicJSON(file, diskPayload);
   return file;
 }

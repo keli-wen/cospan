@@ -56,41 +56,43 @@ Tell the user to **reload/restart Antigravity** if skills or the `Cospan` sideba
 
 Use the `claude` CLI (humans can type `/plugin ...` in the TUI; from shell tools, run `claude plugin ...`):
 
-**Install** (or pass a user-supplied local checkout path):
+**Install** (use a local path instead of `keli-wen/cospan` if the user supplied a local checkout):
 
 ```bash
-git clone https://github.com/keli-wen/cospan.git ~/.cospan/repo
-claude plugin marketplace add ~/.cospan/repo
+claude plugin marketplace add keli-wen/cospan
 claude plugin install cospan@cospan
 ```
 
 **Upgrade** an existing install:
 
 ```bash
-git -C ~/.cospan/repo pull --ff-only
 claude plugin marketplace update cospan
 claude plugin update cospan@cospan
 ```
 
 > [!IMPORTANT]
-> `claude plugin install` does not upgrade an already-installed plugin, and `claude plugin update` skips updating if `version` in `.claude-plugin/plugin.json` has not bumped. If upgrading to an untagged commit where `version` has not changed, uninstall and reinstall (`claude plugin uninstall cospan@cospan && claude plugin marketplace remove cospan && claude plugin marketplace add ~/.cospan/repo && claude plugin install cospan@cospan`).
+> `claude plugin install` does not upgrade an already-installed plugin, and `claude plugin update` skips updating if `version` in `.claude-plugin/plugin.json` has not bumped. If the marketplace git commit moved without a version bump (check `gitCommitSha` in `~/.claude/plugins/installed_plugins.json` against `git -C ~/.claude/plugins/marketplaces/cospan log -1`), refresh explicitly:
+>
+> ```bash
+> claude plugin uninstall cospan@cospan && claude plugin install cospan@cospan
+> ```
 
 Verify with `claude plugin list` that `cospan@cospan` is enabled. **A Claude Code restart is required** before `/cospan:*` skills and the `cospan` MCP server load into the active session.
 
 ## 2c. OpenAI Codex (`codex`) — Install / Upgrade
 
-**Install** (via local marketplace installer):
+**Install** (or pass a local checkout path if the user supplied one):
 
 ```bash
-git clone https://github.com/keli-wen/cospan.git ~/.cospan/repo
-node ~/.cospan/repo/bin/cospan.mjs install --host codex
+codex plugin marketplace add https://github.com/keli-wen/cospan
+codex plugin add cospan@cospan
 ```
 
 **Upgrade** an existing install:
 
 ```bash
-git -C ~/.cospan/repo pull --ff-only
-node ~/.cospan/repo/bin/cospan.mjs install --host codex
+codex plugin marketplace upgrade
+codex plugin add cospan@cospan
 ```
 
 **Restart Codex** afterwards — Codex caches plugins per version directory.

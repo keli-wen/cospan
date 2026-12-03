@@ -40,8 +40,9 @@ export const FLOW_MCP_TOOL = {
       restricted: {
         type: 'boolean',
         description:
-          'Set true to enforce OS sandboxing across all spawned child harness executions; ' +
-          'false/omitted uses cospan config default ("unrestricted").',
+          'Set true to propagate restricted target permissions (`--restricted`) across all ' +
+          'spawned child harness executions; false/omitted uses cospan config default ' +
+          '("unrestricted").',
       },
     },
     required: ['cwd'],

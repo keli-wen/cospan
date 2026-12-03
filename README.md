@@ -89,14 +89,14 @@ Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the u
 
 ## <img src="assets/icons/cospan-flow.svg" width="22" height="22" alt=""> cospan-flow
 
-Unlike vendor-locked workflows tied to a single coding app or proprietary DSL, `cospan-flow` is an open, cross-harness workflow layer: write a routine once in `.cospan/flows/<name>/flow.mjs` (or `~/.cospan/flows/`, plain `.mjs` with native `.md` prompt imports and zero runtime dependencies), trigger it from any host, and compose across any `Model × Harness` using four primitives from `cospan/flow`:
+Unlike vendor-locked workflows tied to a single coding app or proprietary DSL, `cospan-flow` is an open, cross-harness workflow layer: write a routine once in `.cospan/flows/<name>/flow.mjs` (or `~/.cospan/flows/`, plain `.mjs` with native `.md` prompt imports and zero runtime dependencies), trigger it from any host, and compose across any `Model × Harness` using four primitives mapped to foundational [effective agent workflow patterns](https://www.anthropic.com/research/building-effective-agents):
 
-| Primitive                       | What it does                                                                                                                                                                                                                   |
-| :------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`agent(spec, opts)`**         | Stateless `Model × Harness` preset (`effort`, `readonly`, JSON `schema` self-repair, `{ cwd }`). `.run()` returns a resumable `Session` (`.continue()`, `.touches()`, `.diff`) composable with `await` / `if` / `Promise.all`. |
-| **`synthesize(prompt, opts)`**  | **Blind deliberation** — runs `agents` independently in parallel (`readonly`), then merges consensus and trade-offs via `synthesizer`.                                                                                         |
-| **`orchestrate(prompt, opts)`** | **Dynamic lead–workers** — `lead` decomposes tasks at runtime, fans out `0..N` parallel jobs from `workers`, and returns `lead`'s resumable `Session`.                                                                         |
-| **`refine(session, opts)`**     | **`Session → Session` loop** — `evaluator` (agent or JS fn) audits L0 git manifests, sends rework into the same `session` via `.continue()`, and converges on `pass` or P0 `blocked`.                                          |
+| Primitive                       | What it does                                                                                                                                                                                                                                                                   |
+| :------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`agent(spec, opts)`**         | **Prompt chaining, routing & sectioning** — stateless `Model × Harness` unit (`effort`, `readonly`, JSON `schema` self-repair, `{ cwd }`). `.run()` returns a resumable `Session` (`.continue()`, `.touches()`, `.diff`) composed with plain `await`, `if`, and `Promise.all`. |
+| **`synthesize(prompt, opts)`**  | **Parallelization (voting)** — runs diverse `agents` independently in parallel (`readonly`) without anchoring each other, then merges consensus and trade-offs via `synthesizer`.                                                                                              |
+| **`orchestrate(prompt, opts)`** | **Orchestrator-workers** — a central `lead` dynamically breaks down open-ended tasks at runtime, delegates `0..N` parallel subtasks across `workers`, and returns `lead`'s resumable `Session`.                                                                                |
+| **`refine(session, opts)`**     | **Evaluator-optimizer** — iterative loop where `evaluator` (agent or JS fn) audits L0 git manifests and feeds rework back into the generator's `session` via `.continue()` until `pass` or P0 `blocked`.                                                                       |
 
 > `/cospan-flow` _"Run `dev` to fix retry lock bounds (#20)."_
 
@@ -120,21 +120,21 @@ const moduleCoder = agent('agy/gemini-4-hydrogen', {
 });
 
 export default async ({ prompt: taskPrompt }) => {
-  // 1. Blind parallel deliberation across model families -> unified design plan
+  // 1. Parallelization (voting): unanchored multi-model analysis -> unified plan
   const plan = await synthesize(`${specPrompt}\n\n${taskPrompt}`, {
     agents: [architect, secAuditor],
     synthesizer: architect,
     stage: 'plan',
   });
 
-  // 2. Dynamic lead-worker fan-out -> returns lead's resumable Session
+  // 2. Orchestrator-workers: central lead dynamically delegates to workers -> resumable Session
   let leadSession = await orchestrate(plan.text, {
     lead: techLead,
     workers: { coder: moduleCoder, explorer: architect },
     stage: 'implement',
   });
 
-  // 3. Closed Session -> Session review/rework loop over compact L0 git manifests
+  // 3. Evaluator-optimizer: iterative audit & rework over compact L0 git manifests
   leadSession = await refine(leadSession, {
     evaluator: secAuditor,
     criteria: 'Follow REVIEW.md. Flag real bugs and race conditions only.',
@@ -143,7 +143,7 @@ export default async ({ prompt: taskPrompt }) => {
   });
   if (leadSession.blocked) return leadSession; // halt only on true P0 blockers
 
-  // 4. Resume the same lead session to run gates & summarize deliverables
+  // 4. Prompt chaining: resume the same lead session to run gates & summarize
   return await leadSession.continue('Run full test gates and summarize the changes.', {
     stage: 'verify',
   });

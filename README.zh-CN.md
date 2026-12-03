@@ -89,14 +89,14 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
 ## <img src="assets/icons/cospan-flow.svg" width="22" height="22" alt=""> cospan-flow 工作流
 
-不同于锁死在单一客户端或私有 DSL 里的封闭工作流，`cospan-flow` 不绑定任何单一宿主：在 `.cospan/flows/<name>/flow.mjs`（或全局 `~/.cospan/flows/`，纯 `.mjs` 零运行时依赖，同目录 `.md` 提示词可直接 `import`）写一次，就能从任意客户端发起，用 `cospan/flow` 的四个正交原语跨任意客户端自由混编：
+各家客户端内置的工作流一般只能调自家模型；`cospan-flow` 不绑定特定宿主或私有 DSL，在 `.cospan/flows/<name>/flow.mjs`（或全局 `~/.cospan/flows/`，纯 `.mjs` 零运行时依赖，同目录 `.md` 可直接 `import`）写好后，就能从任意客户端发起。`cospan/flow` 提供的四个原语直接对应 [_Building Effective Agents_](https://www.anthropic.com/research/building-effective-agents) 里的几类基础工作流模式：
 
-| 原语                            | 作用                                                                                                                                                                                                                      |
-| :------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **`agent(spec, opts)`**         | 声明无状态的 `Model × Harness` 预设（支持 `effort`、`readonly`、JSON `schema` 自修复、`{ cwd }`）。`.run()` 返回可续接 `Session`（`.continue()`、`.touches()`、`.diff`），可直接配合原生 `await` / `if` / `Promise.all`。 |
-| **`synthesize(prompt, opts)`**  | **独立盲评综合** — 让多个模型家族在 `readonly` 下互不锚定地并行分析，再由 `synthesizer` 汇总共识与取舍。                                                                                                                  |
-| **`orchestrate(prompt, opts)`** | **主控动态拆单** — `lead` 在运行时按需拆解任务，从 `workers` 名册动态并发拉起 `0..N` 个子任务，并返回 `lead` 的可续接 `Session`。                                                                                         |
-| **`refine(session, opts)`**     | **`Session → Session` 闭环** — `evaluator`（独立模型或 JS 校验函数）基于轻量 L0 Git 清单审查，未通过时通过 `.continue()` 打回原 `session` 返工，遇到 `pass` 或真 P0 `blocked` 收敛。                                      |
+| 原语                            | 说明                                                                                                                                                                                                                                                                                                   |
+| :------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`agent(spec, opts)`**         | **Prompt Chaining / Routing / Sectioning**：声明无状态的 `Model × Harness` 单元（支持 `effort`、`readonly`、JSON `schema` 校验重试与 `{ cwd }`）。`.run()` 返回可续接的 `Session`（含 `.continue()`、`.touches()`、`.diff`），直接配合 JS 原生 `await`、`if`、`Promise.all` 串联、分支或并行拆分任务。 |
+| **`synthesize(prompt, opts)`**  | **Parallelization (Voting)**：让多个 `agents` 在 `readonly` 下各自独立分析同一问题、互不锚定，再由 `synthesizer` 汇总共识与取舍。                                                                                                                                                                      |
+| **`orchestrate(prompt, opts)`** | **Orchestrator-Workers**：由 `lead` 在运行时按需拆解复杂任务，从 `workers` 名册动态并发派发 `0..N` 个子任务，执行完返回 `lead` 自身可继续追问的 `Session`。                                                                                                                                            |
+| **`refine(session, opts)`**     | **Evaluator-Optimizer**：由 `evaluator`（独立评审模型或 JS 校验函数）基于轻量 L0 Git 变更清单做审查，未通过时通过 `.continue()` 把修改意见带回原 `session` 迭代修复，直到 `pass` 或遇到真正的 P0 `blocked` 停下。                                                                                      |
 
 > `/cospan-flow` _“运行 `dev` 修复重试锁边界问题（#20）。”_
 
@@ -120,30 +120,30 @@ const moduleCoder = agent('agy/gemini-4-hydrogen', {
 });
 
 export default async ({ prompt: taskPrompt }) => {
-  // 1. 跨模型家族独立盲评 -> 汇总出统一设计方案
+  // 1. Parallelization (Voting)：跨模型独立分析 -> 汇总统一设计方案
   const plan = await synthesize(`${specPrompt}\n\n${taskPrompt}`, {
     agents: [architect, secAuditor],
     synthesizer: architect,
     stage: 'plan',
   });
 
-  // 2. 主控运行时动态拆单并发派发 -> 返回主控可续接的 Session
+  // 2. Orchestrator-Workers：lead 运行时动态拆单派发 -> 返回可续接的 Session
   let leadSession = await orchestrate(plan.text, {
     lead: techLead,
     workers: { coder: moduleCoder, explorer: architect },
     stage: 'implement',
   });
 
-  // 3. 基于轻量 L0 Git 清单的 Session -> Session 审查与原会话返工闭环
+  // 3. Evaluator-Optimizer：基于轻量 L0 Git 清单做审查并打回原会话迭代修复
   leadSession = await refine(leadSession, {
     evaluator: secAuditor,
     criteria: 'Follow REVIEW.md. Flag real bugs and race conditions only.',
     maxRounds: 2,
     stage: 'review',
   });
-  if (leadSession.blocked) return leadSession; // 仅在真正 P0 阻塞时提前中止
+  if (leadSession.blocked) return leadSession; // 仅在真正 P0 阻塞时提前停下
 
-  // 4. 在同一个主控会话里继续跑完验证门禁并输出总结
+  // 4. Prompt Chaining：在同一会话里跑完验证门禁并输出总结
   return await leadSession.continue('Run full test gates and summarize the changes.', {
     stage: 'verify',
   });

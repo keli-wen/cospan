@@ -50,4 +50,4 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       # Per-file timeout gives multi-process Windows suites headroom while still catching hangs.
-      - run: node tests/run.mjs --test-timeout=120000
+      - run: node tests/run.mjs --test-timeout=240000

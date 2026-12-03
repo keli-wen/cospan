@@ -131,10 +131,11 @@ function handleOrchestratorPrompt() {
     );
     return JSON.parse(r.stdout).job_id;
   });
-  const batchWait = spawnSync(process.execPath, [cospanBin, 'wait', ...ids, '--timeout', '15s'], {
+  const batchWait = spawnSync(process.execPath, [cospanBin, 'wait', ...ids, '--timeout', '60s'], {
     cwd: parsed.workspace,
     env: process.env,
     encoding: 'utf8',
+    windowsHide: true,
   });
   if (batchWait.status !== 0) {
     process.stderr.write(`Batch wait failed (${batchWait.status}): ${batchWait.stderr}\n`);

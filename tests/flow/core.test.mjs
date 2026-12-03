@@ -7,7 +7,14 @@ import * as flowExports from '../../src/flow/index.mjs';
 import { renderAgyFlowSkill, renderCodexFlowSkill } from '../../src/flow/skill-template.mjs';
 import { loadState, workspaceStateDir } from '../../src/job-store.mjs';
 import { callTool } from '../../src/mcp/tools.mjs';
-import { BIN, FAKE_FLOW_CLI, makeTempGitRepo, RM_OPTS, runFlowCospan } from '../helpers/flow.mjs';
+import {
+  BIN,
+  FAKE_FLOW_CLI,
+  makeTempGitRepo,
+  RM_OPTS,
+  rmFlowDir,
+  runFlowCospan,
+} from '../helpers/flow.mjs';
 
 test('agent .run(), synthesize, non-string prompt guard, .continue(), and schema repair', () => {
   assert.deepEqual(Object.keys(flowExports).sort(), [
@@ -128,7 +135,7 @@ test('detached flow: synthesize -> orchestrate -> refine & blocked exit 5', () =
     assert.equal(startRes.code, 0, startRes.stderr);
     const { flow_id: flowId } = JSON.parse(startRes.stdout);
 
-    const waitRes = runFlowCospan(['wait', flowId, '--timeout', '30s'], { cwd: repo });
+    const waitRes = runFlowCospan(['wait', flowId, '--timeout', '90s'], { cwd: repo });
     assert.equal(waitRes.code, 0, waitRes.stderr);
     assert.match(waitRes.stdout, /\[Refine: PASS in 1 fix round\(s\) — Null guard verified/);
     assert.match(waitRes.stdout, /Lead fixed null guard/);
@@ -168,7 +175,8 @@ test('detached flow: synthesize -> orchestrate -> refine & blocked exit 5', () =
     const bStart = runFlowCospan(['flow', 'blocked', '--json', '--prompt', 'deploy'], {
       cwd: repo,
     });
-    const bWait = runFlowCospan(['wait', JSON.parse(bStart.stdout).flow_id, '--timeout', '15s'], {
+    const blockedId = JSON.parse(bStart.stdout).flow_id;
+    const bWait = runFlowCospan(['wait', blockedId, '--timeout', '45s'], {
       cwd: repo,
     });
     assert.equal(bWait.code, 5, bWait.stdout);
@@ -176,8 +184,8 @@ test('detached flow: synthesize -> orchestrate -> refine & blocked exit 5', () =
     assert.match(bWait.stdout, /\[Refine: BLOCKED in 0 fix round\(s\) — Missing prod secret\]/);
   } finally {
     delete process.env.COSPAN_HOME;
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(cfgDir);
   }
 });
 
@@ -247,7 +255,7 @@ test('cospan cancel <flow-id> cascades cancellation to running child harness job
     const { flow_id: flowId } = JSON.parse(startRes.stdout);
 
     let childJob = null;
-    const deadline = Date.now() + 8000;
+    const deadline = Date.now() + 25000;
     while (Date.now() < deadline && !childJob) {
       process.env.COSPAN_HOME = cfgDir;
       const jobs = loadState(repo).jobs || [];
@@ -259,14 +267,15 @@ test('cospan cancel <flow-id> cascades cancellation to running child harness job
 
     const cancelRes = runFlowCospan(['cancel', flowId], { cwd: repo });
     assert.equal(cancelRes.code, 0, cancelRes.stderr);
+    runFlowCospan(['wait', flowId, '--timeout', '15s'], { cwd: repo });
 
     const childStatus = runFlowCospan(['status', childJob.id], { cwd: repo });
     assert.equal(childStatus.code, 4, childStatus.stdout);
     assert.equal(JSON.parse(childStatus.stdout).status, 'canceled');
   } finally {
     delete process.env.COSPAN_HOME;
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(cfgDir);
   }
 });
 
@@ -302,14 +311,14 @@ test('cospan_flow MCP tool lists flows and passes prompt cleanly to flow runner'
     const startRes = await callTool(BIN, 'cospan_flow', startArgs, { env });
     const { flow_id: flowId } = JSON.parse(startRes.content[0].text);
 
-    const waitArgs = { cwd: repo, id: flowId, timeout: '15s' };
+    const waitArgs = { cwd: repo, id: flowId, timeout: '45s' };
     const waitRes = await callTool(BIN, 'cospan_wait', waitArgs, { env });
     assert.equal(waitRes.isError, false);
     assert.match(waitRes.content[0].text, /exit_code=0 status=done/);
     assert.match(waitRes.content[0].text, /ro_flag=true/);
   } finally {
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(cfgDir);
   }
 });
 

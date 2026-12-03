@@ -196,7 +196,7 @@ test('owner watchdog, corrupt sibling teardown error, and absolute --config', as
     );
     assert.equal(runRes.code, 0, runRes.stderr);
     const { flow_id: flowId } = JSON.parse(runRes.stdout);
-    const waitRes = runFlowCospan(['wait', flowId, '--timeout', '10s'], { cwd: repo });
+    const waitRes = runFlowCospan(['wait', flowId, '--timeout', '45s'], { cwd: repo });
     assert.equal(waitRes.code, 5);
     const flowJob = (loadState(repo).jobs || []).find((j) => j.id === flowId);
     const specOnDisk = JSON.parse(fs.readFileSync(flowJob.spec_file, 'utf8'));

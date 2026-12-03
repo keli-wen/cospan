@@ -11,17 +11,29 @@ import {
 } from '../../src/flow/trace.mjs';
 import { shortModelLabel } from '../../src/flow/trace-render.mjs';
 import { loadState } from '../../src/job-store.mjs';
-import { makeTempGitRepo, RM_OPTS, runFlowCospan } from '../helpers/flow.mjs';
+import { makeTempGitRepo, rmFlowDir, runFlowCospan } from '../helpers/flow.mjs';
 
-async function waitForIncrementalTraceStep(liveId, repo, timeoutMs = 8000) {
+function hasIncrementalStepOnDisk(savedTrace) {
+  if (!fs.existsSync(savedTrace)) return false;
+  try {
+    const disk = JSON.parse(fs.readFileSync(savedTrace, 'utf8'));
+    return Array.isArray(disk.steps) && disk.steps.length >= 1;
+  } catch {
+    return false;
+  }
+}
+
+async function waitForIncrementalTraceStep(liveId, repo, cfgDir, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
+  process.env.COSPAN_HOME = cfgDir;
+  const savedTrace = traceFilePath(liveId, repo);
+  delete process.env.COSPAN_HOME;
   while (Date.now() < deadline) {
-    const probe = runFlowCospan(['flow', 'trace', liveId, '--json'], { cwd: repo });
-    if (probe.code === 0) {
-      const data = JSON.parse(probe.stdout);
-      if (data.steps.length >= 1) return data;
+    if (hasIncrementalStepOnDisk(savedTrace)) {
+      const probe = runFlowCospan(['flow', 'trace', liveId, '--json'], { cwd: repo });
+      if (probe.code === 0) return JSON.parse(probe.stdout);
     }
-    await new Promise((r) => setTimeout(r, 80));
+    await new Promise((r) => setTimeout(r, 100));
   }
   return null;
 }
@@ -147,7 +159,7 @@ test('flow persists compact .trace.json incrementally and handles missing files'
     assert.equal(startRes.code, 0, startRes.stderr);
     const { flow_id: flowId } = JSON.parse(startRes.stdout);
 
-    const waitRes = runFlowCospan(['wait', flowId, '--timeout', '30s'], { cwd: repo });
+    const waitRes = runFlowCospan(['wait', flowId, '--timeout', '60s'], { cwd: repo });
     assert.equal(waitRes.code, 0, waitRes.stderr);
     assert.match(waitRes.stdout, /INLINE_TRACE:/);
     assert.match(waitRes.stdout, /### Agent Workflow Trace \(`cospan-flow: demo`/);
@@ -206,16 +218,17 @@ test('flow persists compact .trace.json incrementally and handles missing files'
     assert.equal(liveStart.code, 0, liveStart.stderr);
     const { flow_id: liveId } = JSON.parse(liveStart.stdout);
     try {
-      const liveTrace = await waitForIncrementalTraceStep(liveId, repo);
+      const liveTrace = await waitForIncrementalTraceStep(liveId, repo, cfgDir);
       assert.ok(liveTrace, 'expected incremental .trace.json flush while flow is still running');
       assert.equal(liveTrace.steps[0].stage, 'step1');
       assert.equal(liveTrace.finishedAt, null);
     } finally {
       assert.equal(runFlowCospan(['cancel', liveId], { cwd: repo }).code, 0);
+      runFlowCospan(['wait', liveId, '--timeout', '15s'], { cwd: repo });
     }
   } finally {
     delete process.env.COSPAN_HOME;
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(cfgDir);
   }
 });

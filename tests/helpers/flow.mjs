@@ -9,6 +9,21 @@ export const BIN = COSPAN_BIN;
 export const FAKE_FLOW_CLI = path.join(TESTS_DIR, 'fakes', 'fake-flow-cli.mjs');
 export const RM_OPTS = { recursive: true, force: true, maxRetries: 20, retryDelay: 100 };
 
+const SLEEP_BUF = new Int32Array(new SharedArrayBuffer(4));
+
+export function rmFlowDir(dir) {
+  if (!dir) return;
+  for (let i = 0; i < 25; i++) {
+    try {
+      fs.rmSync(dir, RM_OPTS);
+      return;
+    } catch (err) {
+      if (i === 24 || !['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(err?.code)) throw err;
+      Atomics.wait(SLEEP_BUF, 0, 0, 100);
+    }
+  }
+}
+
 export function makeTempGitRepo(prefix = 'cospan-flow-test-', readme = '# flow test repo\n') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   spawnSync('git', ['init', '-q'], { cwd: dir, windowsHide: true });

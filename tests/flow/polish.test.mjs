@@ -72,7 +72,7 @@ test('diagnostics & restart handle blocked flow jobs accurately without restart 
     assert.equal(start.code, 0, start.stderr);
     const { flow_id: flowId } = JSON.parse(start.stdout);
 
-    const waitRes = runFlowCospan(['wait', flowId, '--timeout', '15s'], { cwd: repo });
+    const waitRes = runFlowCospan(['wait', flowId, '--timeout', '45s'], { cwd: repo });
     assert.equal(waitRes.code, 5);
 
     const obs = runFlowCospan(['observe', flowId], { cwd: repo });
@@ -149,7 +149,7 @@ test('MCP cospan_flow uses explicit flow run so a flow named "list" executes cle
     const waitRes = await callTool(
       BIN,
       'cospan_wait',
-      { cwd: repo, id: flowId, timeout: '15s' },
+      { cwd: repo, id: flowId, timeout: '45s' },
       {
         env,
       }

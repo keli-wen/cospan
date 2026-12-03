@@ -1,7 +1,7 @@
 {
   "name": "cospan",
   "version": "0.2.0",
-  "description": "Unified orchestration across coding agents — connect Antigravity, Codex, Claude Code, DeepSeek Harness, and Grok Build via async delegation and programmable cross-harness workflows (cospan-flow).",
+  "description": "Cross-harness coding agent orchestration CLI, plugin, and MCP server — connect Antigravity, Codex, Claude Code, DeepSeek Harness, and Grok Build via async delegation and programmable workflows (cospan-flow).",
   "type": "module",
   "exports": {
     ".": "./src/cli.mjs",
@@ -21,9 +21,15 @@
   "keywords": [
     "cospan",
     "cospan-flow",
+    "cli",
     "workflows",
+    "agentic-workflow",
+    "agent-orchestration",
+    "cross-harness",
+    "delegation",
     "claude-code-plugin",
     "codex-plugin",
+    "codex-cli",
     "antigravity-plugin",
     "dsh-plugin",
     "grok-plugin",

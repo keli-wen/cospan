@@ -9,7 +9,7 @@
 </p>
 
 **Unified orchestration across coding agents.**
-Delegate ad-hoc tasks or run programmable `.mjs` workflows across **Antigravity**, **Codex**, **Claude Code**, **DeepSeek Harness**, **Grok Build**, and more.
+Connect **Antigravity**, **Codex**, **Claude Code**, **DeepSeek Harness**, **Grok Build**, and more—from ad-hoc background tasks to programmable cross-harness workflows.
 
 [![Cospan orchestration adapter connecting Antigravity, Codex, Claude Code, and DeepSeek Harness](assets/design.png)](assets/design.svg)
 
@@ -23,7 +23,7 @@ https://github.com/user-attachments/assets/f51a33fc-486c-479c-95d5-3cf35a1aeab1
 
 Frontier coding models perform best inside the native harnesses they were co-trained with—so the real unit of orchestration is **`Model × Harness`**, and different ecosystems bring distinct strengths: **Gemini 4 Carbon** (`agy`) for architecture and planning, **GPT-6.2-Sol** (`codex`) for deep bug-hunting review, **GPT-6.1-Terra** (`codex`) for live GUI and browser computer use, and **Claude** (`claude`) for frontend craft. Combining them unlocks massive leverage; humans can bridge harnesses manually with handoff prompts today, but orchestration belongs to the agents themselves.
 
-Inspired and battle-tested by [`agy-staff`](https://github.com/keli-wen/agy-staff), Cospan turns cross-harness delegation into an **async, progressively disclosed protocol** behind one unified adapter: your host dispatches peer `Model × Harness` units in the background, stays unblocked with a clean context window, and pulls live status or full execution traces only when needed. Reach for `/cospan-<harness>` for ad-hoc dispatches, or codify recurring multi-step loops into plain `.mjs` scripts with [`cospan-flow`](#cospan-flow).
+Inspired and battle-tested by [`agy-staff`](https://github.com/keli-wen/agy-staff), Cospan turns cross-harness delegation into an **async, progressively disclosed protocol** behind one unified adapter: your host dispatches peer `Model × Harness` units in the background, stays unblocked with a clean context window, and pulls live status or full execution traces only when needed. Reach for `/cospan-<harness>` for ad-hoc dispatches, or codify recurring multi-step loops into reusable, host-agnostic workflows with [`cospan-flow`](#cospan-flow).
 
 ![Why Cospan minimalist line-art diagram: moving from manual handoff ("You are the router") to Cospan ("Agents orchestrate peers") across Model × Harness units with async progressive disclosure](assets/why.png)
 
@@ -89,7 +89,7 @@ Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the u
 
 ## <img src="assets/icons/cospan-flow.svg" width="22" height="22" alt=""> cospan-flow
 
-When a multi-step routine repeats every day (implement → independent review → simplify → PR), codify it once as a plain `.mjs` module in `.cospan/flows/<name>/flow.mjs` (or `~/.cospan/flows/`, with colocated `.md` prompts and zero runtime dependencies) using four primitives from `cospan/flow`—`agent`, `synthesize`, `orchestrate`, and `refine`:
+Unlike vendor-locked workflows tied to a single coding app or proprietary DSL, `cospan-flow` is an open, cross-harness workflow layer: write a routine once in `.cospan/flows/<name>/flow.mjs` (or `~/.cospan/flows/`, plain `.mjs` with colocated `.md` prompts and zero runtime dependencies), trigger it from any host, and orchestrate across any `Model × Harness` using four primitives from `cospan/flow`—`agent`, `synthesize`, `orchestrate`, and `refine`:
 
 > `/cospan-flow` _"Run `dev` to fix retry lock bounds (#20)."_
 

@@ -4,7 +4,7 @@ Versioned release notes and visual release overviews live here.
 
 ## Releases
 
-- **[v0.2.0](v0.2.0.md)** — Programmable `.mjs` workflows (`cospan-flow`), 4 orthogonal primitives (`agent`, `synthesize`, `orchestrate`, `refine`), stage bottleneck & Mermaid trace profiler (`cospan flow trace` & `trace.upsertIn`), transitive process-tree cancellation, and 5-harness host/MCP/sidebar integration.
+- **[v0.2.0](v0.2.0.md)** — `cospan-flow`: programmable cross-harness workflows (`agent`, `synthesize`, `orchestrate`, `refine`) with zero host/DSL lock-in, native `.md` prompt imports, structured schema self-repair, stage bottleneck & Mermaid trace profiling (`cospan flow trace` & `trace.upsertIn`), transitive process-tree cancellation, and 5-harness host/MCP/sidebar integration.
 - **[v0.1.4](v0.1.4.md)** — xAI Grok Build (5th harness & host plugin), inline `--wait`, and runtime hardening: full `grok` driver + `.grok-plugin/` bundle, single-command `send`/`continue`/`restart --wait`, atomic result-before-status writes, scroll-stable silent sidebar polling, `agy` default migration to `hydrogen`, and ADLC governance (`SIMPLIFY.md`, `REVIEW.md`, domain test runner).
 - **[v0.1.3](v0.1.3.md)** — Batch WaitAll, cross-worktree `<job-id>` lookup, and future `agy` model families: `cospan wait <id1> <id2> ...` & MCP `ids`, sibling git worktree resolution for explicit job IDs, generalized Gemini/Claude effort resolution, and agent-first contributor templates.
 - **[v0.1.2](v0.1.2.md)** — First-class Windows runtime & gated CI: native `.cmd` shim unwrapping, `stdin` prompt transport for `agy`, detached worker & NTFS `state.lock` hardening, and 55/55 `windows-latest` CI.

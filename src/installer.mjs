@@ -103,14 +103,14 @@ export function installForAgyHost({
     description:
       'Unified orchestration across coding agents — connect Antigravity (agy), OpenAI Codex, ' +
       'Claude Code, DeepSeek Harness (dsh), and Grok Build (grok) via async delegation and ' +
-      'programmable cospan-flow `.mjs` workflows.',
+      'programmable cross-harness workflows (cospan-flow).',
     ...(hasIconSvg ? { logo: 'assets/icon.svg' } : {}),
     author: 'Keli Wen',
     repository: 'https://github.com/keli-wen/cospan',
     suggestedPrompts: [
       'Use cospan-codex in --readonly mode to review our current git diff',
       'Use cospan-agy with --model hydrogen --effort xhigh to review this design',
-      'Use cospan-flow to list or run saved multi-agent workflows in this workspace',
+      'Use cospan-flow to list or run saved cross-harness workflows in this workspace',
     ],
   };
   writeCleanDirFile(path.join(pluginDir, 'plugin.json'), JSON.stringify(manifest, null, 2) + '\n');
@@ -193,7 +193,7 @@ function writeCodexBundleAtRoot({
     interface: {
       displayName: 'Cospan',
       shortDescription:
-        'Delegate tasks or run programmable `.mjs` workflows across ' +
+        'Delegate tasks or run programmable cross-harness workflows across ' +
         'Antigravity, Codex, Claude Code, DeepSeek Harness, and Grok Build.',
       developerName: 'Keli Wen',
       category: 'Developer Tools',
@@ -203,7 +203,7 @@ function writeCodexBundleAtRoot({
       defaultPrompt: [
         'Use $cospan:agy in readonly mode to analyze this module',
         'Use $cospan:codex with explicit model/effort for a detached review',
-        'Use $cospan:flow to list or run saved multi-agent workflows',
+        'Use $cospan:flow to list or run saved cross-harness workflows',
       ],
     },
   };

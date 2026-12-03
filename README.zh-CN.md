@@ -9,7 +9,7 @@
 </p>
 
 **跨 Coding Agent 的统一后台协作。**
-既能一句话跨客户端随手派活，也能把高频套路写成纯 `.mjs` 工作流（`cospan-flow`），把 **Antigravity**、**Codex**、**Claude Code**、**DeepSeek Harness** 和 **Grok Build** 串起来。
+把 **Antigravity**、**Codex**、**Claude Code**、**DeepSeek Harness** 和 **Grok Build** 连起来——既能一句话在后台随手派活，也能把高频配合写成可复用的跨客户端工作流。
 
 [![Cospan 连接 Antigravity、Codex、Claude Code 与 DeepSeek Harness](assets/design.png)](assets/design.svg)
 
@@ -23,7 +23,7 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
 各家强力编程模型，往往都是在自家配套的客户端和工具链里调教得最好——所以真正该被调用的最小单位其实是**“模型 + 它自家的原生客户端”**。不同模型各有擅长：**Gemini 4 Carbon**（`agy`）适合做架构设计和方案规划，**GPT-6.2-Sol**（`codex`）适合深挖代码漏洞做 Review，**GPT-6.1-Terra**（`codex`）适合配合 Codex 直接操作浏览器测页面，而 **Claude**（`claude`）写前端界面和交互细节很稳。以前想把它们配合起来，只能人肉在不同窗口之间来回复制粘贴“传话”；现在可以让当前对话里的 AI 直接把活派给另一家。
 
-沿用了 [`agy-staff`](https://github.com/keli-wen/agy-staff) 验证过的思路，Cospan 把跨客户端派活做成了**默认丢到后台跑、结果按需看**的模式：主对话把任务发出去之后不会卡住，也不会被对方翻文件、跑命令的过程刷屏，平时只收回总结好的结论，真要盯进度或查完整执行记录时再拉取即可。临时找帮手用 `/cospan-<工具>` 一句话派活；经常重复的多步闭环，直接用 [`cospan-flow`](#cospan-flow) 写成几行 `.mjs` 脚本反复调用。
+沿用了 [`agy-staff`](https://github.com/keli-wen/agy-staff) 验证过的思路，Cospan 把跨客户端派活做成了**默认丢到后台跑、结果按需看**的模式：主对话把任务发出去之后不会卡住，也不会被对方翻文件、跑命令的过程刷屏，平时只收回总结好的结论，真要盯进度或查完整执行记录时再拉取即可。临时找帮手用 `/cospan-<工具>` 一句话派活；经常重复的多步闭环，直接用 [`cospan-flow`](#cospan-flow) 沉淀成不挑宿主的跨客户端工作流反复调用。
 
 ![Why Cospan 极简线条插画：从人肉传话（You are the router）变成让 AI 之间直接互相派活（Agents orchestrate peers）](assets/why.png)
 
@@ -89,7 +89,7 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
 ## <img src="assets/icons/cospan-flow.svg" width="22" height="22" alt=""> cospan-flow 工作流
 
-当某套跨客户端配合每周都要重复跑（写代码 → 独立模型查硬伤 → 精简复核 → 提 PR），可以直接用 `cospan/flow` 提供的四个原语（`agent`、`synthesize`、`orchestrate`、`refine`）写成 `.cospan/flows/<name>/flow.mjs`（或全局 `~/.cospan/flows/`，零运行时依赖，同目录 `.md` 提示词可直接 `import`）：
+不同于锁死在单一客户端或私有 DSL 里的封闭工作流，`cospan-flow` 不绑定任何单一宿主：在 `.cospan/flows/<name>/flow.mjs`（或全局 `~/.cospan/flows/`，纯 `.mjs` 零运行时依赖，同目录 `.md` 提示词可直接 `import`）写一次，就能从任意客户端发起，用 `cospan/flow` 的四个原语（`agent`、`synthesize`、`orchestrate`、`refine`）跨任意客户端自由混编：
 
 > `/cospan-flow` _“运行 `dev` 修复重试锁边界问题（#20）。”_
 

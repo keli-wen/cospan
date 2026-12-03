@@ -171,7 +171,7 @@ export function renderAgyFlowSkill({
   const cmd = cliCommandPrefix(cospanBin);
   const useInlineWait = platform === 'win32';
   const desc =
-    'Programmable cross-harness multi-agent workflows (`cospan-flow`) in pure `.mjs`. ' +
+    'Programmable cross-harness workflows (`cospan-flow`). ' +
     'Orchestrate `agy`, `codex`, `claude`, `dsh`, and `grok` with `agent`, `synthesize`, ' +
     '`orchestrate`, and `refine` primitives out-of-process without bloating host context.';
   const launchSection = useInlineWait
@@ -206,7 +206,7 @@ export function renderAgyFlowSkill({
 export function renderCodexFlowSkill({ cospanBin = COSPAN_BIN_PATH } = {}) {
   const cmd = cliCommandPrefix(cospanBin);
   const desc =
-    'Programmable cross-harness multi-agent `.mjs` workflows via cospan (`cospan_flow` MCP ' +
+    'Programmable cross-harness workflows via cospan (`cospan_flow` MCP ' +
     'or `cospan flow` CLI) using `agent`, `synthesize`, `orchestrate`, and `refine` primitives.';
   return (
     `---\nname: flow\ndescription: ${desc}\n---\n\n` +

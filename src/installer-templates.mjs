@@ -315,7 +315,7 @@ export function renderAgyHostJobsSkill({ cospanBin, platform = process.platform 
     `safely.\n` +
     `- \`${cmd} status [id]\` — list recent jobs or inspect one job record.\n` +
     `- \`${cmd} flow <name|path>${useInlineWait ? ' --wait' : ''} --prompt "..."\` — launch ` +
-    `programmable \`.mjs\` workflows (inspect stage profiles via \`flow trace [<id>]\`).\n` +
+    `programmable cross-harness workflows (inspect stage profiles via \`flow trace [<id>]\`).\n` +
     `- \`${cmd} config\` — inspect effective config & model mappings (\`~/.cospan/config.json\` ` +
     `+ \`<workspace>/.cospan/config.json\`).\n`
   );
@@ -451,7 +451,8 @@ export function renderCodexHostJobsSkill() {
     `- \`cospan_result\` — read the stored output of a finished \`job_id\`.\n` +
     `- \`cospan_cancel\` — cancel a running \`job_id\`.\n` +
     `- \`cospan_status\` — list recorded jobs for \`cwd\`.\n` +
-    `- \`cospan_flow\` — launch, list, or inspect traces of programmable \`.mjs\` workflows.\n`
+    `- \`cospan_flow\` — launch, list, or inspect traces of programmable cross-harness ` +
+    `workflows.\n`
   );
 }
 

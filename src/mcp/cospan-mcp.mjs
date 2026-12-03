@@ -84,8 +84,8 @@ const RPC_METHODS = {
       instructions:
         'Use cospan_send + cospan_wait (always passing your workspace `cwd`) to delegate tasks ' +
         'to external headless harnesses (`agy`, `codex`, `claude`, `dsh`, `grok`), or ' +
-        'cospan_flow + cospan_wait to run programmable `.mjs` workflows, and collect results ' +
-        'cleanly without polling.',
+        'cospan_flow + cospan_wait to run programmable cross-harness workflows, and collect ' +
+        'results cleanly without polling.',
     };
   },
   ping() {

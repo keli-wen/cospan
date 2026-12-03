@@ -1,6 +1,6 @@
 ---
 name: flow
-description: Programmable cross-harness multi-agent `.mjs` workflows via cospan (`cospan_flow` MCP or `cospan flow` CLI) using `agent`, `synthesize`, `orchestrate`, and `refine` primitives.
+description: Programmable cross-harness workflows via cospan (`cospan_flow` MCP or `cospan flow` CLI) using `agent`, `synthesize`, `orchestrate`, and `refine` primitives.
 ---
 
 # $cospan:flow — Cross-Harness Programmable Workflows

@@ -13,4 +13,4 @@ Use the `cospan` MCP tools with `cwd` set to your active workspace root (state &
 - `cospan_result` — read the stored output of a finished `job_id`.
 - `cospan_cancel` — cancel a running `job_id`.
 - `cospan_status` — list recorded jobs for `cwd`.
-- `cospan_flow` — launch, list, or inspect traces of programmable `.mjs` workflows.
+- `cospan_flow` — launch, list, or inspect traces of programmable cross-harness workflows.

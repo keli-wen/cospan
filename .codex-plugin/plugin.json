@@ -27,7 +27,7 @@
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Cospan",
-    "shortDescription": "Delegate tasks or run programmable `.mjs` workflows across Antigravity, Codex, Claude Code, DeepSeek Harness, and Grok Build.",
+    "shortDescription": "Delegate tasks or run programmable cross-harness workflows across Antigravity, Codex, Claude Code, DeepSeek Harness, and Grok Build.",
     "developerName": "Keli Wen",
     "category": "Developer Tools",
     "capabilities": [
@@ -39,7 +39,7 @@
     "defaultPrompt": [
       "Use $cospan:agy in readonly mode to analyze this module",
       "Use $cospan:codex with explicit model/effort for a detached review",
-      "Use $cospan:flow to list or run saved multi-agent workflows"
+      "Use $cospan:flow to list or run saved cross-harness workflows"
     ]
   }
 }

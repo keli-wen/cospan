@@ -23,6 +23,20 @@ Every release doc includes an attribution line directly beneath its header image
 _Header illustration generated via [`cospan-codex`](../../skills/codex/SKILL.md)._
 ```
 
+## Release Contributors Section Convention
+
+Whenever a release includes merged PRs (or git `Co-authored-by` credits) from contributors other than the repository maintainer:
+
+1. **Audit contributors deterministically** before drafting notes so nobody is missed:
+   ```bash
+   gh api repos/keli-wen/cospan/releases/generate-notes \
+     -f tag_name=vX.Y.Z -f previous_tag_name=vPREV --jq '.body'
+   git log vPREV..HEAD --format="%h %an <%ae> %s%n%b"
+   ```
+2. **Attribute inline in `### What's New`**: append `by @<handle>` directly next to each external PR number (for example, `(#25 by @cdja390)`).
+3. **Add `## Contributors` between `## Validation` and `## Upgrade`**: list each external PR contributor once with their merged PR numbers, marking first-time contributors with `(first contribution)` so GitHub's Releases page auto-links profiles and renders contributor avatars.
+4. **Keep scope objective**: credit merged PR/commit contributors only (issue reporters are thanked in the fixing PR body rather than duplicated here), and omit `## Contributors` on maintainer-only releases. End every published GitHub Release with `**Full Changelog**: https://github.com/keli-wen/cospan/compare/vPREV...vX.Y.Z`.
+
 ## Release Upgrade Section Convention
 
 Every release doc (and its corresponding GitHub Release body) ends with an agent-first `## Upgrade` section pointing coding agents at the raw [`docs/INSTALL_FOR_AGENTS.md`](../INSTALL_FOR_AGENTS.md) guide, followed by a collapsed `<details>` block with manual one-liners for all five hosts (`agy`, `claude`, `codex`, `dsh` pinned to `#<tag>`, `grok`):

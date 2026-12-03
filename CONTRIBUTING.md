@@ -113,7 +113,7 @@ Classify every model change first so shortcuts, defaults, and compatibility stay
 
 ## 6. Release Checklist
 
-Follow this deterministic checklist when cutting a `vX.Y.Z` release (see [`docs/releases/README.md`](docs/releases/README.md) for header-image and upgrade-block conventions):
+Follow this deterministic checklist when cutting a `vX.Y.Z` release (see [`docs/releases/README.md`](docs/releases/README.md) for header-image, contributor-acknowledgment, and upgrade-block conventions):
 
 1. **Sync & branch:** Fast-forward `master` to `origin/master` and create `chore/release-vX.Y.Z`.
 2. **Bump version across all 9 locations** (enforced by `tests/hosts/update-check.test.mjs`):
@@ -122,11 +122,12 @@ Follow this deterministic checklist when cutting a `vX.Y.Z` release (see [`docs/
    - Runtime version fallback literals in `src/mcp/cospan-mcp.mjs` and `src/update-check.mjs`
 3. **Header illustration & release notes:**
    - Generate `releases/assets/cospan-X.Y.Z-overview.png` (`3:2` Pixel Blueprint, layout matched to release scope) via `cospan-codex` (`--effort low`), visually inspect the saved PNG for text and layout accuracy, and record the prompt metadata in `releases/assets/prompt.json`.
-   - Create `docs/releases/vX.Y.Z.md` (header image + `cospan-codex` attribution, `## Highlights`, `### What's New`, `## Validation`, and agent-first `## Upgrade` pinned to `vX.Y.Z`) and prepend the release to `docs/releases/README.md`.
+   - Audit external PR/commit contributors since the previous tag with `gh api repos/keli-wen/cospan/releases/generate-notes -f tag_name=vX.Y.Z -f previous_tag_name=vPREV --jq '.body'` (and cross-check `git log vPREV..HEAD` for `Co-authored-by` trailers).
+   - Create `docs/releases/vX.Y.Z.md` (header image + `cospan-codex` attribution, `## Highlights`, `### What's New` with inline `by @<handle>` credits on external PRs, `## Validation`, `## Contributors` whenever non-maintainer PRs landed, and agent-first `## Upgrade` pinned to `vX.Y.Z`) and prepend the release to `docs/releases/README.md`.
 4. **Verify & open the Release PR:**
    - Run `node bin/cospan.mjs install` (plus `npm run sync:ui` if UI assets changed), `npm run lint`, `npm run format:check`, `npm test`, and `node bin/cospan.mjs doctor --check`.
    - Open `chore(release): cospan vX.Y.Z — <headline>` with labels `chore` + affected areas (`core`, `drivers`, `hosts`, `ADLC`). Confirm `Tests (Windows)` CI passes before merging whenever the release includes runtime, lifecycle, locking, or OS-path changes.
 5. **Tag & publish GitHub Release (after merge):**
    - Squash-merge the release PR, fast-forward `master`, and push an annotated tag:
      `git tag -a vX.Y.Z -m "cospan vX.Y.Z" && git push origin vX.Y.Z`
-   - Publish the GitHub Release via `gh release create vX.Y.Z --title "cospan vX.Y.Z — <headline>" ...`, rewriting the relative header image link to `https://raw.githubusercontent.com/keli-wen/cospan/vX.Y.Z/releases/assets/cospan-X.Y.Z-overview.png` so it renders on GitHub's Releases page.
+   - Publish the GitHub Release via `gh release create vX.Y.Z --title "cospan vX.Y.Z — <headline>" ...`, rewriting relative links (`releases/assets/...` to `https://raw.githubusercontent.com/keli-wen/cospan/vX.Y.Z/releases/assets/cospan-X.Y.Z-overview.png` and repo docs to `blob/vX.Y.Z/...`) so they render on GitHub's Releases page, and ending with `**Full Changelog**: https://github.com/keli-wen/cospan/compare/vPREV...vX.Y.Z`.

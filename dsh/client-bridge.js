@@ -158,7 +158,8 @@ window.__ModuleLoader__.load({
             type: 'button',
             className: 'cospan-dsh-header-btn cospan-mono',
             onClick,
-            title: 'Cospan · Cross-harness task delegation (agy, codex, claude, dsh, grok)',
+            title:
+              'Cospan · Cross-harness delegation & workflows (agy, codex, claude, dsh, grok, flow)',
           },
           h(CospanEmblem, { size: 15 }),
           h('span', null, 'cospan')
@@ -342,7 +343,8 @@ window.__ModuleLoader__.load({
                 id: 'cospan',
                 order: 26,
                 title: () => 'cospan',
-                description: () => 'Cross-harness delegation · agy, codex, claude, dsh & grok',
+                description: () =>
+                  'Cross-harness delegation & workflows · agy, codex, claude, dsh, grok & flow',
                 icon: CospanEmblem,
               },
             ],

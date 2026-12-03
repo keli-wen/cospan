@@ -419,6 +419,10 @@ body[data-ds-dark-theme] .cospan-board,
   background: var(--cospan-green-tint);
 }
 
+.cospan-cap-item.is-full {
+  grid-column: 1 / -1;
+}
+
 .cospan-cap-icon {
   width: 24px;
   height: 24px;
@@ -754,6 +758,15 @@ body[data-ds-dark-theme] .cospan-board,
   background: var(--cospan-blue-tint);
   color: var(--cospan-blue-ink);
   max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cospan-pill.is-flow {
+  border-color: transparent;
+  background: var(--cospan-orange-tint);
+  color: var(--cospan-orange);
+  max-width: 110px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1302,7 +1315,7 @@ body[data-ds-dark-theme] .cospan-board,
           emptySessionSub: '同工作区其他会话仍有委派记录。',
           emptyWorkspaceTitle: '当前工作区暂无委派任务',
           emptyWorkspaceSub:
-            '通过 cospan 向 agy / codex / claude / dsh / grok 派发的任务会实时显示在这里。',
+            '通过 cospan 向 agy / codex / claude / dsh / grok 派发任务或运行 flow 工作流时，会实时显示在这里。',
           waitingSessionTitle: '等待打开会话',
           showWorkspaceBtn: (n) => `查看工作区全部 (${n})`,
           queryLabel: '提问',
@@ -1317,6 +1330,8 @@ body[data-ds-dark-theme] .cospan-board,
           liveWaiting: '等待首个工具调用…',
           continueCopy: '复制续接命令',
           continueInsert: '继续追问 · 填入输入框',
+          traceCopy: '复制追踪命令',
+          traceInsert: '查看追踪 · 填入输入框',
           cancelBtn: '停止任务',
           cancelingBtn: '正在停止…',
           readOnly: '只读',
@@ -1338,7 +1353,7 @@ body[data-ds-dark-theme] .cospan-board,
           emptySessionSub: 'Tasks delegated from other sessions exist in this workspace.',
           emptyWorkspaceTitle: 'No delegated tasks yet',
           emptyWorkspaceSub:
-            'Tasks dispatched via cospan to agy, codex, claude, dsh, and grok appear here.',
+            'Tasks dispatched via cospan to agy, codex, claude, dsh, grok, or flow workflows appear here.',
           waitingSessionTitle: 'Waiting for active session',
           showWorkspaceBtn: (n) => `Show workspace (${n})`,
           queryLabel: 'Query',
@@ -1353,6 +1368,8 @@ body[data-ds-dark-theme] .cospan-board,
           liveWaiting: 'Waiting for first tool call…',
           continueCopy: 'Copy continue',
           continueInsert: 'Continue in input',
+          traceCopy: 'Copy trace',
+          traceInsert: 'Inspect trace',
           cancelBtn: 'Cancel',
           cancelingBtn: 'Canceling…',
           readOnly: 'read-only',
@@ -1555,6 +1572,30 @@ body[data-ds-dark-theme] .cospan-board,
           '<rect x="12" y="13" width="3" height="1"/><rect x="4" y="14" width="2" height="1"/>' +
           '<rect x="8" y="14" width="6" height="1"/><rect x="3" y="15" width="2" height="1"/>' +
           '<rect x="8" y="15" width="4" height="1"/><rect x="3" y="16" width="1" height="1"/></g></svg>',
+        flow:
+          '<svg width="16" height="16" viewBox="0 0 20 20" shape-rendering="crispEdges" aria-hidden="true">' +
+          '<g fill="#3B35B5"><rect x="3" y="1" width="14" height="1"/><rect x="2" y="2" width="16" height="1"/>' +
+          '<rect x="0" y="3" width="20" height="14"/><rect x="1" y="17" width="18" height="1"/>' +
+          '<rect x="2" y="18" width="16" height="1"/><rect x="3" y="19" width="14" height="1"/></g>' +
+          '<g fill="#4C46CC"><rect x="3" y="0" width="14" height="1"/><rect x="2" y="1" width="1" height="1"/>' +
+          '<rect x="17" y="1" width="1" height="1"/><rect x="1" y="2" width="1" height="1"/>' +
+          '<rect x="18" y="2" width="1" height="1"/></g>' +
+          '<g fill="#9DB0FF"><rect x="4" y="8" width="1" height="1"/><rect x="5" y="7" width="1" height="1"/>' +
+          '<rect x="4" y="11" width="1" height="1"/><rect x="5" y="12" width="1" height="1"/>' +
+          '<rect x="9" y="4" width="1" height="1"/><rect x="10" y="3" width="1" height="1"/>' +
+          '<rect x="9" y="15" width="1" height="1"/><rect x="10" y="16" width="1" height="1"/>' +
+          '<rect x="9" y="7" width="1" height="1"/><rect x="10" y="8" width="1" height="1"/>' +
+          '<rect x="9" y="12" width="1" height="1"/><rect x="10" y="11" width="1" height="1"/>' +
+          '<rect x="14" y="5" width="1" height="2"/><rect x="15" y="7" width="1" height="1"/>' +
+          '<rect x="14" y="9" width="2" height="1"/><rect x="14" y="13" width="1" height="2"/>' +
+          '<rect x="15" y="12" width="1" height="1"/></g>' +
+          '<rect x="1" y="9" width="3" height="2" fill="#FFFFFF"/>' +
+          '<rect x="6" y="5" width="3" height="3" fill="#00C48C"/>' +
+          '<rect x="6" y="12" width="3" height="3" fill="#00B4FF"/>' +
+          '<rect x="11" y="2" width="3" height="3" fill="#00C48C"/>' +
+          '<rect x="11" y="9" width="3" height="2" fill="#FFFFFF"/>' +
+          '<rect x="11" y="15" width="3" height="3" fill="#00B4FF"/>' +
+          '<rect x="16" y="8" width="3" height="4" fill="#FFE03D"/></svg>',
       };
 
       const QUERY_GLYPH_SVG = pixelRowsSvg(
@@ -2410,11 +2451,22 @@ body[data-ds-dark-theme] .cospan-board,
             }
           }
 
-          const nextMetaSig = JSON.stringify([job.id, job.conversation_id || '']);
+          const nextMetaSig = JSON.stringify([
+            job.id,
+            job.flow_id || '',
+            job.flow_stage || '',
+            job.target || '',
+            job.conversation_id || '',
+          ]);
           if (detailRec.metaSig !== nextMetaSig) {
             detailRec.metaSig = nextMetaSig;
             detailRec.meta.textContent = '';
             detailRec.meta.appendChild(el('span', 'cospan-meta-chip cospan-mono', job.id));
+            if (job.flow_id && job.target !== 'flow') {
+              const flowChip = el('span', 'cospan-meta-chip cospan-mono', job.flow_id);
+              flowChip.title = `Flow: ${job.flow_id}${job.flow_stage ? ` · ${job.flow_stage}` : ''}`;
+              detailRec.meta.appendChild(flowChip);
+            }
             if (job.conversation_id) {
               const convChip = el('span', 'cospan-meta-chip cospan-mono', job.conversation_id);
               convChip.title = `Session: ${job.conversation_id}`;
@@ -2435,12 +2487,23 @@ body[data-ds-dark-theme] .cospan-board,
           }
 
           const canInsert = Boolean(adapter && typeof adapter.prefillInput === 'function');
-          const contKey = `cont:${job.id}`;
+          const isFlowJob = job.target === 'flow';
+          const contKey = `${isFlowJob ? 'trace' : 'cont'}:${job.id}`;
           const contCopied = state.copiedKeys.has(contKey);
-          const contDraft = canInsert
-            ? `/cospan-${job.target || 'agy'} Continue task ${job.id}: `
-            : `cospan continue --id ${job.id} --prompt "..."`;
-          const contLabel = canInsert ? tr.continueInsert : tr.continueCopy;
+          const contDraft = isFlowJob
+            ? canInsert
+              ? `/cospan-flow Inspect trace for ${job.id} `
+              : `cospan flow trace ${job.id} --markdown`
+            : canInsert
+              ? `/cospan-${job.target || 'agy'} Continue task ${job.id}: `
+              : `cospan continue --id ${job.id} --prompt "..."`;
+          const contLabel = isFlowJob
+            ? canInsert
+              ? tr.traceInsert
+              : tr.traceCopy
+            : canInsert
+              ? tr.continueInsert
+              : tr.continueCopy;
           const doneLabel = canInsert ? tr.insertedInline : tr.copiedInline;
           detailRec.contKey = contKey;
           detailRec.contDraft = contDraft;
@@ -2538,13 +2601,21 @@ body[data-ds-dark-theme] .cospan-board,
             rec.iconTarget = targetId;
           }
 
-          const nextRole = `${targetId} · ${shortModelLabel(job.model, job.effort)}`;
+          const modelTag =
+            targetId === 'flow'
+              ? String(job.model || '').trim() || 'flow'
+              : shortModelLabel(job.model, job.effort);
+          const nextRole = `${targetId} · ${modelTag}`;
           if (rec.roleEl.textContent !== nextRole) rec.roleEl.textContent = nextRole;
 
           const nextPillsSig = JSON.stringify([
             Boolean(job.caller_match),
             job.worktree_name || '',
             job.workspace_root || '',
+            job.target || '',
+            job.flow_stage || '',
+            job.flow_id || '',
+            job.flow_role || '',
             Boolean(job.readonly),
             state.lang,
           ]);
@@ -2562,6 +2633,11 @@ body[data-ds-dark-theme] .cospan-board,
               );
               wtPill.title = job.workspace_root || job.worktree_name;
               rec.pillsWrap.appendChild(wtPill);
+            }
+            if (job.target !== 'flow' && job.flow_stage) {
+              const stagePill = el('span', 'cospan-pill is-flow cospan-mono', job.flow_stage);
+              stagePill.title = `${job.flow_id || 'flow'}${job.flow_role ? ` · ${job.flow_role}` : ''}`;
+              rec.pillsWrap.appendChild(stagePill);
             }
             if (job.readonly) {
               rec.pillsWrap.appendChild(el('span', 'cospan-pill', tr.readOnly));
@@ -2644,6 +2720,8 @@ body[data-ds-dark-theme] .cospan-board,
                 { id: 'codex', cmd: '/cospan-codex' },
                 { id: 'claude', cmd: '/cospan-claude' },
                 { id: 'dsh', cmd: '/cospan-dsh' },
+                { id: 'grok', cmd: '/cospan-grok' },
+                { id: 'flow', cmd: '/cospan-flow' },
               ];
               for (const cap of caps) {
                 const copyKey = `cap:${cap.id}`;
@@ -2818,9 +2896,9 @@ body[data-ds-dark-theme] .cospan-board,
           }
         }
 
-        async function refresh() {
+        async function refresh(refreshOpts) {
           if (state.destroyed || !adapter || !adapter.fetchBoard) return;
-          if (!isVisible()) {
+          if (!(refreshOpts && refreshOpts.force) && !isVisible()) {
             stopTimers();
             return;
           }
@@ -2897,7 +2975,7 @@ body[data-ds-dark-theme] .cospan-board,
           renderHeaderAndCaps();
           const minSpin = new Promise((resolve) => setTimeout(resolve, 560));
           try {
-            await Promise.all([refresh(), minSpin]);
+            await Promise.all([refresh({ force: true }), minSpin]);
           } finally {
             if (!state.destroyed) {
               state.manualRefreshing = false;
@@ -2944,12 +3022,12 @@ body[data-ds-dark-theme] .cospan-board,
                   state.callerSessionId = update.sessionId || null;
                   state.userPinnedScope = false;
                 }
-                void refresh();
+                if (isVisible()) void refresh();
               })
             : null;
 
         renderAll();
-        void refresh();
+        if (isVisible()) void refresh();
 
         return {
           refresh,
@@ -3111,7 +3189,8 @@ body[data-ds-dark-theme] .cospan-board,
             type: 'button',
             className: 'cospan-dsh-header-btn cospan-mono',
             onClick,
-            title: 'Cospan · Cross-harness task delegation (agy, codex, claude, dsh, grok)',
+            title:
+              'Cospan · Cross-harness delegation & workflows (agy, codex, claude, dsh, grok, flow)',
           },
           h(CospanEmblem, { size: 15 }),
           h('span', null, 'cospan')
@@ -3295,7 +3374,8 @@ body[data-ds-dark-theme] .cospan-board,
                 id: 'cospan',
                 order: 26,
                 title: () => 'cospan',
-                description: () => 'Cross-harness delegation · agy, codex, claude, dsh & grok',
+                description: () =>
+                  'Cross-harness delegation & workflows · agy, codex, claude, dsh, grok & flow',
                 icon: CospanEmblem,
               },
             ],

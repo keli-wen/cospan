@@ -196,9 +196,32 @@ export function processIdentity(pid) {
   return processTable()?.find((row) => row.pid === pid) || null;
 }
 
+export function sameBorn(a, b) {
+  if (a === b) return true;
+  const pa = parseBorn(a);
+  const pb = parseBorn(b);
+  return pa !== null && pb !== null && pa === pb;
+}
+
+export function isProcessIdentityAlive(
+  pid,
+  identity = null,
+  { isPidAlive = pidAliveFast, getProcessIdentity = processIdentity, checkIdentity = true } = {}
+) {
+  if (!Number.isInteger(pid) || pid <= 1) return false;
+  if (!isPidAlive(pid)) return false;
+  if (checkIdentity && identity?.born) {
+    const current = getProcessIdentity(pid);
+    if (current && (current.pid !== identity.pid || !sameBorn(current.born, identity.born))) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function matchesProcessIdentity(rows, identity) {
   return Boolean(
-    identity && rows?.some((row) => row.pid === identity.pid && row.born === identity.born)
+    identity && rows?.some((row) => row.pid === identity.pid && sameBorn(row.born, identity.born))
   );
 }
 
@@ -217,7 +240,16 @@ function adoptDescendants(children, rows) {
   }
 }
 
-export async function stopExecution(root, known = [], table = processTable) {
+function pidAliveFast(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === 'EPERM';
+  }
+}
+
+export async function stopExecution(root, known = [], table = processTable, graceMs = 500) {
   if (!root) return;
   const current = table();
   if (!current) return;
@@ -247,6 +279,15 @@ export async function stopExecution(root, known = [], table = processTable) {
     }
   };
   sendSignal(current, 'SIGTERM');
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  const deadline = Date.now() + Math.max(0, graceMs);
+  const stepMs = Math.min(30, Math.max(10, graceMs));
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, stepMs));
+    if ([...children.keys()].some(pidAliveFast)) continue;
+    const probe = table();
+    if (!probe) break;
+    adoptDescendants(children, probe);
+    if (![...children.values()].some((child) => matchesProcessIdentity(probe, child))) return;
+  }
   sendSignal(table(), 'SIGKILL');
 }

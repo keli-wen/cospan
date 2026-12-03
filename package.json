@@ -1,8 +1,13 @@
 {
   "name": "cospan",
-  "version": "0.1.4",
-  "description": "Unified orchestration across coding agents — connect Antigravity, Codex, Claude Code, DeepSeek Harness, and Grok Build through one async delegation protocol.",
+  "version": "0.2.0",
+  "description": "Unified orchestration across coding agents — connect Antigravity, Codex, Claude Code, DeepSeek Harness, and Grok Build via async delegation and programmable cospan-flow .mjs workflows.",
   "type": "module",
+  "exports": {
+    ".": "./src/cli.mjs",
+    "./flow": "./src/flow/index.mjs",
+    "./*": "./*"
+  },
   "bin": {
     "cospan": "./bin/cospan.mjs"
   },
@@ -15,6 +20,8 @@
   "bugs": "https://github.com/keli-wen/cospan/issues",
   "keywords": [
     "cospan",
+    "cospan-flow",
+    "workflows",
     "claude-code-plugin",
     "codex-plugin",
     "antigravity-plugin",
@@ -74,7 +81,7 @@
     "test": "node tests/run.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.6"
   },
   "license": "MIT",
   "devDependencies": {

@@ -1,12 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { requestSafeJobCancellation, terminateVerifiedWorker } from './commands/lifecycle.mjs';
+import {
+  cancelFlowDescendants,
+  cancelJobTree,
+  hasRunningDescendants,
+} from './commands/lifecycle.mjs';
 import { diagnosticPacket, readTail } from './job-diagnostics.mjs';
-import { liveJobStatus, loadState, pidAlive, repoRoot } from './job-store.mjs';
+import { liveJobStatus, loadState, loadTrajectoryJobs, pidAlive, repoRoot } from './job-store.mjs';
 import { excerpt } from './observation.mjs';
 import { resolveFamilyTrajectories } from './repo-family.mjs';
 import { fileExistsRetry, readTextRetry } from './state-lock.mjs';
+import { DEFAULT_CANCEL_GRACE_MS } from './worker-shared.mjs';
 
 const PROMPT_PREVIEW_BYTES = 260;
 const PROMPT_DETAIL_BYTES = 4096;
@@ -154,14 +159,9 @@ function readCachedSpecMeta(specFile) {
   return meta;
 }
 
-function loadTrajectoryStateDir(trajDir) {
-  const parsed = readJsonSafe(path.join(trajDir, 'state.json'));
-  return parsed && Array.isArray(parsed.jobs) ? parsed.jobs : [];
-}
-
 function findJobInFamily(workspace, jobId) {
   for (const entry of resolveFamilyTrajectories(workspace)) {
-    const job = loadTrajectoryStateDir(entry.trajectory_dir).find((j) => j.id === jobId);
+    const job = loadTrajectoryJobs(entry.trajectory_dir).find((j) => j.id === jobId);
     if (job) return { job, entry };
   }
   return null;
@@ -177,8 +177,15 @@ function extractCallerSummary(job, specMeta, normalizedCallerSessionId) {
   };
 }
 
-function resolveWorktreeName(familyEntry) {
-  return familyEntry && !familyEntry.is_primary ? familyEntry.worktree_name : null;
+const FLOW_SUMMARY_KEYS = ['flow_id', 'parent_job_id', 'flow_stage', 'flow_role'];
+
+function extractFlowSummary(job, familyEntry) {
+  const out = {
+    workspace_root: familyEntry?.workspace_root || job.cwd || null,
+    worktree_name: familyEntry && !familyEntry.is_primary ? familyEntry.worktree_name : null,
+  };
+  for (const key of FLOW_SUMMARY_KEYS) if (job[key]) out[key] = job[key];
+  return out;
 }
 
 function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry = null) {
@@ -186,7 +193,6 @@ function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry = null) {
   const specMeta = readCachedSpecMeta(job.spec_file);
   const progress = readJsonSafe(job.progress_file);
   const { finishedAt, reason } = enrichTerminalFields(job, status);
-
   return {
     id: job.id,
     target: job.target,
@@ -199,13 +205,12 @@ function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry = null) {
     finished_at: finishedAt,
     elapsed_ms: computeElapsedMs(job.started_at, finishedAt, status),
     ...extractCallerSummary(job, specMeta, normalizedCallerSessionId),
+    ...extractFlowSummary(job, familyEntry),
     prompt_preview: specMeta?.prompt_preview || '',
     ...extractBoardProgressSummary(progress),
     conversation_id: job.conversation_id || null,
     continued_from: job.continued_from || null,
     restarted_from: job.restarted_from || null,
-    workspace_root: familyEntry?.workspace_root || job.cwd || null,
-    worktree_name: resolveWorktreeName(familyEntry),
     reason,
     has_result: fileExistsRetry(job.result_file),
   };
@@ -228,7 +233,7 @@ export function listWorkspaceBoard(workspaceInput, { callerSessionId = null } = 
   const seen = new Set();
   const jobs = [];
   for (const entry of resolveFamilyTrajectories(workspace)) {
-    for (const job of loadTrajectoryStateDir(entry.trajectory_dir)) {
+    for (const job of loadTrajectoryJobs(entry.trajectory_dir)) {
       if (!job?.id || seen.has(job.id)) continue;
       seen.add(job.id);
       jobs.push(buildBoardJobItem(job, normalizedCaller, entry));
@@ -298,68 +303,72 @@ export function readBoardJobDetail(workspaceInput, jobId) {
   };
 }
 
+const cancelFail = (id, status, message, extra) => ({
+  ok: false,
+  job_id: id,
+  status,
+  message,
+  ...extra,
+});
+
 async function awaitJobTermination(workspace, targetId, waitMs) {
   const deadline = Date.now() + Math.max(0, waitMs);
+  let lastDescError = null;
   while (Date.now() < deadline) {
+    const { failed } = cancelFlowDescendants(targetId, workspace);
+    if (failed.length) lastDescError = failed.map((e) => `${e.id}: ${e.error}`).join('; ');
     const current = (loadState(workspace).jobs || []).find((j) => j.id === targetId);
     const status = current ? liveJobStatus(current) : 'canceled';
-    if (status !== 'running' && !pidAlive(current?.pid)) {
+    const settled =
+      status !== 'running' &&
+      !pidAlive(current?.pid) &&
+      !hasRunningDescendants(targetId, workspace);
+    if (settled) {
       const msg =
         status === 'canceled' ? `Canceled job ${targetId}.` : `Job ${targetId} is ${status}.`;
       return { ok: true, job_id: targetId, status, message: msg };
     }
     await new Promise((r) => setTimeout(r, 50));
   }
-  return {
-    ok: true,
-    job_id: targetId,
-    status: 'running',
-    cancel_requested: true,
-    message: `Cancellation requested for job ${targetId}.`,
-  };
+  if (lastDescError) {
+    return cancelFail(targetId, 'running', `Failed to cancel descendant job(s): ${lastDescError}`);
+  }
+  const hasDesc = hasRunningDescendants(targetId, workspace);
+  const tail = hasDesc ? 'descendant job(s) are still running.' : 'worker has not exited yet.';
+  return cancelFail(
+    targetId,
+    'running',
+    `Cancellation requested for job ${targetId}, but ${tail}`,
+    {
+      cancel_requested: true,
+    }
+  );
 }
 
-const DEFAULT_CANCEL_WAIT_MS = process.platform === 'win32' ? 10000 : 2500;
+function tryCancelJobTree(targetId, targetWorkspace) {
+  try {
+    return cancelJobTree(targetId, targetWorkspace);
+  } catch (err) {
+    return { ok: false, status: null, error: err?.message || 'Failed to request cancellation.' };
+  }
+}
 
 export async function cancelBoardJob(
   workspaceInput,
   jobId,
-  { waitMs = DEFAULT_CANCEL_WAIT_MS } = {}
+  { waitMs = DEFAULT_CANCEL_GRACE_MS } = {}
 ) {
   const workspace = resolveBoardWorkspace(workspaceInput);
   const targetId = typeof jobId === 'string' ? jobId.trim() : '';
-  if (!targetId) {
-    return { ok: false, job_id: null, status: null, message: 'Job ID is required.' };
+  if (!targetId) return cancelFail(null, null, 'Job ID is required.');
+  const targetWorkspace = findJobInFamily(workspace, targetId)?.entry?.workspace_root || workspace;
+  const req = tryCancelJobTree(targetId, targetWorkspace);
+  if (!req.ok) return cancelFail(targetId, req.status || null, req.error || 'Unable to cancel.');
+  const hasDesc =
+    Boolean(req.descendants?.length) || hasRunningDescendants(targetId, targetWorkspace);
+  if (!req.changed && !hasDesc) {
+    const message = `Job ${targetId} is not running (status: ${req.status}).`;
+    return { ok: true, job_id: targetId, status: req.status, message };
   }
-  const found = findJobInFamily(workspace, targetId);
-  const targetWorkspace = found?.entry?.workspace_root || workspace;
-  let reqResult;
-  try {
-    reqResult = requestSafeJobCancellation(targetId, targetWorkspace);
-  } catch (err) {
-    return {
-      ok: false,
-      job_id: targetId,
-      status: null,
-      message: err?.message || 'Failed to request job cancellation.',
-    };
-  }
-  if (!reqResult.ok) {
-    return {
-      ok: false,
-      job_id: targetId,
-      status: reqResult.status || null,
-      message: reqResult.error || 'Unable to cancel job.',
-    };
-  }
-  if (!reqResult.changed) {
-    return {
-      ok: true,
-      job_id: targetId,
-      status: reqResult.status,
-      message: `Job ${targetId} is not running (status: ${reqResult.status}).`,
-    };
-  }
-  terminateVerifiedWorker(reqResult.job);
   return awaitJobTermination(targetWorkspace, targetId, waitMs);
 }

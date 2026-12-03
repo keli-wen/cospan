@@ -448,6 +448,14 @@ export async function cmdRestart(opts) {
   if (!prevId) die('`restart` requires `<job-id>`');
   const root = repoRoot();
   const { job: prev, root: jobRoot } = resolveJob(prevId, root);
+  if (prev.target === 'flow') {
+    const rawTarget = String(prev.flow_specifier || prev.model || '<flow-name>');
+    const flowTarget = /\s/u.test(rawTarget) ? JSON.stringify(rawTarget) : rawTarget;
+    die(
+      `cannot \`restart\` flow job ${prev.id}; ` +
+        `rerun with \`cospan flow ${flowTarget} --prompt "..."\``
+    );
+  }
   if (liveJobStatus(prev) === 'running') {
     die(`job ${prev.id} is still running — cancel it before restarting`);
   }

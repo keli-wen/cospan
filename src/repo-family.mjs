@@ -19,17 +19,31 @@ function canonicalizeExistingPath(targetPath) {
   }
 }
 
-export function gitCommonDir(cwd = process.cwd()) {
+export function gitCommonDir(cwd = process.cwd(), { fresh = false } = {}) {
   const key = path.resolve(cwd);
-  const cached = commonDirCache.get(key);
-  if (cached && Date.now() - cached.at < WORKTREE_CACHE_TTL_MS) {
-    return cached.value;
+  if (!fresh) {
+    const cached = commonDirCache.get(key);
+    if (cached && Date.now() - cached.at < WORKTREE_CACHE_TTL_MS) {
+      return cached.value;
+    }
   }
-  const r = sh('git', ['rev-parse', '--git-common-dir'], { cwd: key });
+  let r = sh('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: key });
+  if (r.code !== 0 || !r.out) {
+    r = sh('git', ['rev-parse', '--git-common-dir'], { cwd: key });
+  }
   const raw = r.code === 0 && r.out ? r.out.trim() : '';
   const value = raw ? canonicalizeExistingPath(path.resolve(key, raw)) : null;
   commonDirCache.set(key, { value, at: Date.now() });
   return value;
+}
+
+export function isInSameRepoFamily(currentCwd, currentRoot, targetRoot, { fresh = true } = {}) {
+  if (!targetRoot) return true;
+  const cwdCommon = gitCommonDir(currentCwd, { fresh });
+  const targetCommon = gitCommonDir(targetRoot, { fresh });
+  if (cwdCommon && targetCommon) return cwdCommon === targetCommon;
+  if (cwdCommon || targetCommon) return false;
+  return canonicalizeExistingPath(currentRoot) === canonicalizeExistingPath(targetRoot);
 }
 
 export function repoIndexFilePath(commonDir) {

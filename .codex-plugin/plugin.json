@@ -1,9 +1,11 @@
 {
   "name": "cospan",
-  "version": "0.1.4",
-  "description": "Persona-free point-to-point headless delegation primitive for Codex ($cospan:agy, $cospan:codex, $cospan:claude, $cospan:dsh, $cospan:grok + cospan MCP).",
+  "version": "0.2.0",
+  "description": "Persona-free cross-harness delegation & programmable workflows for Codex ($cospan:agy, $cospan:codex, $cospan:claude, $cospan:dsh, $cospan:grok, $cospan:flow + cospan MCP).",
   "keywords": [
     "cospan",
+    "cospan-flow",
+    "workflows",
     "orchestration",
     "multi-agent",
     "coding-agent",
@@ -25,7 +27,7 @@
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Cospan",
-    "shortDescription": "Delegate tasks point-to-point to headless harnesses across Antigravity, Codex, Claude Code, DeepSeek Harness, and Grok Build.",
+    "shortDescription": "Delegate tasks or run programmable `.mjs` workflows across Antigravity, Codex, Claude Code, DeepSeek Harness, and Grok Build.",
     "developerName": "Keli Wen",
     "category": "Developer Tools",
     "capabilities": [
@@ -36,7 +38,8 @@
     "logo": "./assets/icon-128.png",
     "defaultPrompt": [
       "Use $cospan:agy in readonly mode to analyze this module",
-      "Use $cospan:codex with explicit model/effort for a detached review"
+      "Use $cospan:codex with explicit model/effort for a detached review",
+      "Use $cospan:flow to list or run saved multi-agent workflows"
     ]
   }
 }

@@ -223,6 +223,13 @@ export function createActivityTracker() {
     });
   };
 
+  const setPhase = (phase) => {
+    if (typeof phase === 'string' && phase) {
+      data.phase = phase;
+      touch();
+    }
+  };
+
   const snapshot = () => {
     const out = structuredClone(data);
     out.recent_activities.forEach((item) => delete item.key);
@@ -230,7 +237,7 @@ export function createActivityTracker() {
     return out;
   };
 
-  return { touch, warn, recordTouchedFile, upsertActivity, updateText, snapshot };
+  return { touch, warn, setPhase, recordTouchedFile, upsertActivity, updateText, snapshot };
 }
 
 /** Stream NDJSON line parser with bounded record memory. */

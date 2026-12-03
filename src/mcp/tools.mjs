@@ -1,6 +1,7 @@
-import fs from 'node:fs';
-import { spawn } from 'node:child_process';
+import { formatTextOutcome, runCliAsync, validateToolCwd } from './exec.mjs';
+import { FLOW_MCP_TOOL, runFlowMcpTool } from './flow-tool.mjs';
 
+// Standalone copy (installer.mjs copies src/mcp/ verbatim into Codex plugins); revisit if bundled.
 const TARGET_ENUM = ['agy', 'codex', 'claude', 'dsh', 'grok'];
 const EFFORT_ENUM = ['low', 'medium', 'high', 'xhigh', 'max'];
 const CWD_PROP = {
@@ -69,7 +70,8 @@ export const TOOLS = [
         cwd: CWD_PROP,
         id: {
           type: 'string',
-          description: 'Single job ID returned by `cospan_send` or `cospan_continue`.',
+          description:
+            'Single job ID returned by `cospan_send`, `cospan_continue`, or `cospan_flow`.',
         },
         ids: {
           type: 'array',
@@ -192,6 +194,7 @@ export const TOOLS = [
       required: ['cwd', 'to', 'prompt'],
     },
   },
+  FLOW_MCP_TOOL,
 ];
 
 const EXIT_STATUS_LABELS = {
@@ -202,53 +205,12 @@ const EXIT_STATUS_LABELS = {
   5: 'attention',
 };
 
-function runCliAsync(cospanBin, cliArgs, { cwd, stdinText = null, env = null }) {
-  return new Promise((resolve) => {
-    const workdir = cwd && fs.existsSync(cwd) ? cwd : process.cwd();
-    const child = spawn(process.execPath, [cospanBin, ...cliArgs], {
-      cwd: workdir,
-      env: env ? { ...process.env, ...env } : process.env,
-      windowsHide: true,
-      stdio: [stdinText !== null ? 'pipe' : 'ignore', 'pipe', 'pipe'],
-    });
-    let stdout = '';
-    let stderr = '';
-    if (stdinText !== null && child.stdin) {
-      child.stdin.on('error', () => {});
-      child.stdin.end(stdinText, 'utf8');
-    }
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk.toString('utf8');
-    });
-    child.stderr.on('data', (chunk) => {
-      stderr += chunk.toString('utf8');
-    });
-    child.once('error', (err) => {
-      resolve({ exitCode: 1, stdout, stderr: `${stderr}\n${err.message}`.trim() });
-    });
-    child.once('close', (code) => {
-      resolve({ exitCode: code ?? 1, stdout, stderr });
-    });
-  });
-}
-
 function appendCommonExecFlags(cliArgs, args) {
   if (args.restricted === true) cliArgs.push('--restricted');
   else if (args.restricted === false) cliArgs.push('--unrestricted');
   if (args.model) cliArgs.push('--model', String(args.model));
   if (args.effort) cliArgs.push('--effort', String(args.effort));
   if (args.timeout) cliArgs.push('--timeout', String(args.timeout));
-}
-
-function formatTextOutcome(res, isError) {
-  const content = [{ type: 'text', text: (res.stdout || res.stderr).trim() }];
-  if (res.stdout && res.stderr) {
-    const notice = res.stderr
-      .split('\n')
-      .find((line) => line.startsWith('[cospan] update available:'));
-    if (notice) content.push({ type: 'text', text: notice.trim() });
-  }
-  return { isError, content };
 }
 
 function parseWaitIds(args) {
@@ -349,6 +311,10 @@ const TOOL_HANDLERS = {
     });
     return formatTextOutcome(res, res.exitCode !== 0);
   },
+
+  async cospan_flow(cospanBin, args, cwd, env) {
+    return runFlowMcpTool(runCliAsync, formatTextOutcome, cospanBin, args, cwd, env);
+  },
 };
 
 export async function callTool(cospanBin, name, args = {}, options = {}) {
@@ -358,5 +324,9 @@ export async function callTool(cospanBin, name, args = {}, options = {}) {
   if (!handler) {
     throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32601 });
   }
-  return handler(cospanBin, args, args.cwd || process.cwd(), options.env || null);
+  const cwdCheck = validateToolCwd(args?.cwd);
+  if (!cwdCheck.ok) {
+    return { isError: true, content: [{ type: 'text', text: cwdCheck.error }] };
+  }
+  return handler(cospanBin, args, cwdCheck.cwd, options.env || null);
 }

@@ -18,11 +18,13 @@ const SUBCOMMAND_HANDLERS = {
   cancel: cmdCancel,
   restart: cmdRestart,
   status: cmdStatus,
+  flow: async (opts) => (await import('./commands/flow.mjs')).cmdFlow(opts),
   config: cmdConfig,
   doctor: cmdDoctor,
   install: cmdInstall,
   _update_check: () => checkForUpdate(),
   _worker: (opts) => cmdWorker(opts._[0]),
+  _flow_worker: async (opts) => (await import('./commands/flow.mjs')).cmdFlowWorker(opts._[0]),
 };
 
 export async function main(argv = process.argv.slice(2)) {

@@ -7,7 +7,7 @@ You are a coding agent asked to install, upgrade, or verify **Cospan**. Follow t
 
 ## 0. Prerequisites
 
-1. **Node.js `>= 20` and `git`** — verify `node --version` and `git --version`. Cospan uses pure ESM with zero runtime dependencies.
+1. **Node.js `>= 20.6` and `git`** — verify `node --version` and `git --version`. Cospan uses pure ESM with zero runtime dependencies.
 2. **Target harness CLIs (`agy`, `claude`, `codex`, `dsh`, `grok`)** — check which CLIs are installed and authenticated on this machine (`command -v agy claude codex dsh grok` on macOS/Linux, or `Get-Command agy, claude, codex, dsh, grok` in PowerShell). Cospan only needs the host you run in plus whichever peer harnesses the user wants to delegate to.
    - **Never install or authenticate missing target CLIs yourself.** If a target CLI the user wants is missing or unauthenticated, tell them how to install/sign in to that CLI and let them handle it.
 
@@ -39,7 +39,7 @@ Follow the section matching the host harness you are currently running inside (o
   node "$HOME\.cospan\repo\bin\cospan.mjs" install --host agy
   ```
 
-`install --host agy` detects installed peer CLIs (`agy`, `codex`, `claude`, `dsh`, `grok`), writes `~/.gemini/config/plugins/cospan/` (skills `cospan-<target>` + `cospan-jobs` + sidecar `cospan_board`), and initializes `~/.cospan/config.json` and `~/.cospan/targets.json`. Pass `--force` if the user wants skills mounted even for targets not yet installed.
+`install --host agy` detects installed peer CLIs (`agy`, `codex`, `claude`, `dsh`, `grok`), writes `~/.gemini/config/plugins/cospan/` (skills `cospan-<target>` + `cospan-flow` + `cospan-jobs` + sidecar `cospan_board`), and initializes `~/.cospan/config.json` and `~/.cospan/targets.json`. Pass `--force` if the user wants skills mounted even for targets not yet installed.
 
 **Upgrade** an existing `~/.cospan/repo` install:
 
@@ -56,49 +56,47 @@ Tell the user to **reload/restart Antigravity** if skills or the `Cospan` sideba
 
 Use the `claude` CLI (humans can type `/plugin ...` in the TUI; from shell tools, run `claude plugin ...`):
 
-**Install** (use a local path instead of `keli-wen/cospan` if the user supplied a local checkout):
+**Install** (or pass a user-supplied local checkout path):
 
 ```bash
-claude plugin marketplace add keli-wen/cospan
+git clone https://github.com/keli-wen/cospan.git ~/.cospan/repo
+claude plugin marketplace add ~/.cospan/repo
 claude plugin install cospan@cospan
 ```
 
 **Upgrade** an existing install:
 
 ```bash
+git -C ~/.cospan/repo pull --ff-only
 claude plugin marketplace update cospan
 claude plugin update cospan@cospan
 ```
 
 > [!IMPORTANT]
-> `claude plugin install` does not upgrade an already-installed plugin, and `claude plugin update` skips updating if `version` in `.claude-plugin/plugin.json` has not bumped. If the marketplace git commit moved without a version bump (check `gitCommitSha` in `~/.claude/plugins/installed_plugins.json` against `git -C ~/.claude/plugins/marketplaces/cospan log -1`), refresh explicitly:
->
-> ```bash
-> claude plugin uninstall cospan@cospan && claude plugin install cospan@cospan
-> ```
+> `claude plugin install` does not upgrade an already-installed plugin, and `claude plugin update` skips updating if `version` in `.claude-plugin/plugin.json` has not bumped. If upgrading to an untagged commit where `version` has not changed, uninstall and reinstall (`claude plugin uninstall cospan@cospan && claude plugin marketplace remove cospan && claude plugin marketplace add ~/.cospan/repo && claude plugin install cospan@cospan`).
 
 Verify with `claude plugin list` that `cospan@cospan` is enabled. **A Claude Code restart is required** before `/cospan:*` skills and the `cospan` MCP server load into the active session.
 
 ## 2c. OpenAI Codex (`codex`) — Install / Upgrade
 
-**Install** (or pass a local checkout path if the user supplied one):
+**Install** (via local marketplace installer):
 
 ```bash
-codex plugin marketplace add https://github.com/keli-wen/cospan
-codex plugin add cospan@cospan
+git clone https://github.com/keli-wen/cospan.git ~/.cospan/repo
+node ~/.cospan/repo/bin/cospan.mjs install --host codex
 ```
 
 **Upgrade** an existing install:
 
 ```bash
-codex plugin marketplace upgrade
-codex plugin add cospan@cospan
+git -C ~/.cospan/repo pull --ff-only
+node ~/.cospan/repo/bin/cospan.mjs install --host codex
 ```
 
 **Restart Codex** afterwards — Codex caches plugins per version directory.
 
 > [!NOTE]
-> Once loaded, always prefer the bundled **`cospan_*` MCP tools** (`cospan_send`, `cospan_wait`, `cospan_continue`, `cospan_observe`, `cospan_ask`, `cospan_cancel`) over raw shell fallback calls, because the MCP server runs outside Codex's command sandbox where peer CLIs need network/keychain/local socket access.
+> Once loaded, always prefer the bundled **`cospan_*` MCP tools** (`cospan_send`, `cospan_wait`, `cospan_continue`, `cospan_observe`, `cospan_ask`, `cospan_cancel`, `cospan_flow`) over raw shell fallback calls, because the MCP server runs outside Codex's command sandbox where peer CLIs need network/keychain/local socket access.
 
 ## 2d. DeepSeek Harness (`dsh`) — Install / Upgrade
 
@@ -128,7 +126,7 @@ Requires `pnpm` on `PATH` when installing via CLI.
 dsh plugin --profile desktop add 'github:keli-wen/cospan#<tag-or-commit>'
 ```
 
-Once enabled, the Cordis bundle (`dsh/index.mjs` + `dsh/client.js`) registers `/cospan-*` skills, native `cospan_*` tools, `/cospan-ctl`, and the right-sidebar task panel.
+Once enabled, the Cordis bundle (`dsh/index.mjs` + `dsh/client.js`) registers `/cospan-*` skills (including `/cospan-flow`), native `cospan_*` tools (including `cospan_flow`), `/cospan-ctl`, and the right-sidebar task panel.
 
 ## 2e. Grok Build (`grok`) — Install / Upgrade
 
@@ -169,6 +167,7 @@ Restart Grok Build afterwards so the bundled `skills/` and `cospan` MCP server l
 - **Permissions**: Tool-using `send` runs `unrestricted` by default so builds, tests, and local sockets do not stall. Pass `--readonly` (or `readonly: true`) for inspection/review, and `--restricted` (or `"permissions": "restricted"` in `config.json`) when OS sandboxing is wanted.
 - **Layered config**: Effective settings merge built-ins → `~/.cospan/config.json` → `~/.cospan/trajectories/<repo-hash>/config.json` → `<workspace>/.cospan/config.json`. Run `cospan config` to inspect active defaults and override provenance, or `cospan config --init --global` to create a starter override file.
 - **Out-of-tree state**: Job logs, diffs, and trajectories live under `~/.cospan/trajectories/` so the target repository's `git status` stays clean.
+- **Programmable workflows (`cospan-flow`)**: Store multi-step `.mjs` workflows in `<workspace>/.cospan/flows/<name>/flow.mjs` (or `<name>.mjs`) or `~/.cospan/flows/`; invoke via `/cospan-flow` / `/cospan:flow` / `$cospan:flow` (`cospan_flow` MCP or `cospan flow` CLI) and inspect stage profiles with `cospan flow trace`.
 
 ## 5. Report Back
 

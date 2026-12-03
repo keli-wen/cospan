@@ -29,6 +29,13 @@ export function isAgyEffortFamily(name) {
   return EFFORT_FAMILIES.has(name.toLowerCase()) || VERSIONED_EFFORT_FAMILY_RE.test(name);
 }
 
+export function stripAgyEffortSuffix(model) {
+  const raw = String(model || '').trim();
+  const match = EFFORT_SUFFIX_RE.exec(raw);
+  if (match && isAgyEffortFamily(match[1])) return match[1];
+  return raw;
+}
+
 function allowsAgyXhigh(family) {
   const lower = family.toLowerCase();
   if (XHIGH_EFFORT_FAMILIES.has(lower)) return true;

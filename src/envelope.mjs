@@ -2,6 +2,25 @@ import { spawnSync } from 'node:child_process';
 
 const MAX_DIRTY_STATUS_LINES = 100;
 const MAX_DIRTY_STATUS_BYTES = 16 * 1024;
+export const FOOTER_WARNING_HEADER = '[cospan warning]';
+export const FOOTER_DELTA_HEADER = '[cospan workspace delta]';
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+const DELIVERABLE_FOOTER_RE = new RegExp(
+  `\\n\\n---\\n(?:${escapeRegex(FOOTER_DELTA_HEADER)}|` +
+    `${escapeRegex(FOOTER_WARNING_HEADER)})[\\s\\S]*$`,
+  'u'
+);
+
+export function stripDeliverableFooter(rawText) {
+  return String(rawText || '')
+    .replace(DELIVERABLE_FOOTER_RE, '')
+    .trim();
+}
+
+export function formatStandingInstructions(instructions) {
+  const trimmed = String(instructions || '').trim();
+  return trimmed ? `[Standing Instructions]\n${trimmed}` : '';
+}
 
 export function sh(cmd, args, opts = {}) {
   const r = spawnSync(cmd, args, {
@@ -13,9 +32,15 @@ export function sh(cmd, args, opts = {}) {
   return { code: r.status ?? -1, out: (r.stdout || '').trim(), err: (r.stderr || '').trim() };
 }
 
+// Uses -uall so nested untracked files appear; revisit if huge untracked dirs stall status.
 export function gitPorcelain(cwd) {
-  const r = sh('git', ['status', '--porcelain=v1', '-uall'], { cwd });
-  return r.code === 0 ? r.out : null;
+  const r = spawnSync('git', ['--no-optional-locks', 'status', '--porcelain=v1', '-uall'], {
+    cwd,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    windowsHide: true,
+  });
+  return (r.status ?? -1) === 0 ? (r.stdout || '').trimEnd() : null;
 }
 
 export function gitBranch(cwd) {

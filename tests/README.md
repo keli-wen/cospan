@@ -4,10 +4,11 @@ Single source of truth for Cospan's offline test suite, shared fixtures, verific
 
 ## 1. Running Tests
 
-[`tests/run.mjs`](run.mjs) discovers every `*.test.mjs` recursively across Node `>= 20` with zero runtime dependencies and zero token burn:
+[`tests/run.mjs`](run.mjs) discovers every `*.test.mjs` recursively across Node `>= 20.6` with zero runtime dependencies and zero token burn:
 
 ```bash
 npm test                                    # full offline suite
+npm test -- flow                            # programmable workflow suite
 npm test -- hosts                           # one domain directory
 npm test -- hosts/sidebar-ui.test.mjs       # one test file
 node tests/run.mjs --test-timeout=60000     # pass node --test flags directly
@@ -20,6 +21,7 @@ Keep `tests/` root limited to `run.mjs` and this README. Append new regression c
 | Directory        | Owns                                                                                                                                     |
 | :--------------- | :--------------------------------------------------------------------------------------------------------------------------------------- |
 | `tests/drivers/` | Target harness drivers (`agy`, `codex`, `claude`, `dsh`, `grok`), flag mapping, error propagation, model/effort resolution               |
+| `tests/flow/`    | Programmable `.mjs` workflows (`cospan/flow` primitives `agent`/`synthesize`/`orchestrate`/`refine`, loader, git-delta, trace, MCP/CLI)  |
 | `tests/hosts/`   | Host bundles & sidebars (`dsh/index.mjs`, `dsh/client.js`, Antigravity sidecar, `cospan-board.js` polling, installer, MCP, version sync) |
 | `tests/runtime/` | CLI commands, detached workers, job store, `wait` / `observe` / `cancel`, `repo-family`, `state-lock`                                    |
 | `tests/windows/` | Windows `.cmd` shim unwrapping, `windowsHide: true` invariants, Windows process/runtime behavior                                         |
@@ -29,9 +31,10 @@ Keep `tests/` root limited to `run.mjs` and this README. Append new regression c
 Reuse existing helpers and fakes before writing new harnesses:
 
 - [`tests/helpers/paths.mjs`](helpers/paths.mjs): canonical `ROOT_DIR`, `SRC_DIR`, `TESTS_DIR`, `COSPAN_BIN`, `MCP_SERVER`, and `FAKE_FILES` (`agy`, `codex`, `claude`, `dsh`, `grok`).
+- [`tests/helpers/flow.mjs`](helpers/flow.mjs): `BIN`, `FAKE_FLOW_CLI`, `makeTempGitRepo`, and isolated `runFlowCospan` runner for `cospan-flow` tests.
 - [`tests/helpers/sidebar.mjs`](helpers/sidebar.mjs): `withTempWorkspaces`, `withTempWorkspace`, `runCospanInHome`, and `loadDshClientModule` (`window.__ModuleLoader__` + minimal React stub).
 - [`tests/helpers/windows.mjs`](helpers/windows.mjs): `WIN_ONLY`, `rmTree`, `buildChildEnv`, `makeTempGitRepo`, `createCmdShimFixture`, `runCospan`, and `spawnTracked`.
-- [`tests/fakes/`](fakes/): deterministic fake target CLIs (`fake-agy.mjs`, `fake-codex.mjs`, `fake-claude.mjs`, `fake-dsh.mjs`, `fake-grok.mjs`) mirroring real upstream flag/NDJSON contracts.
+- [`tests/fakes/`](fakes/): deterministic fake target CLIs (`fake-{agy,codex,claude,dsh,grok}.mjs` and `fake-flow-cli.mjs`) mirroring real upstream flag/NDJSON contracts.
 
 ## 4. Verification Tiers, Cost & Blind Spots
 

@@ -402,6 +402,10 @@ body[data-ds-dark-theme] .cospan-board,
   background: var(--cospan-green-tint);
 }
 
+.cospan-cap-item.is-full {
+  grid-column: 1 / -1;
+}
+
 .cospan-cap-icon {
   width: 24px;
   height: 24px;
@@ -737,6 +741,15 @@ body[data-ds-dark-theme] .cospan-board,
   background: var(--cospan-blue-tint);
   color: var(--cospan-blue-ink);
   max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cospan-pill.is-flow {
+  border-color: transparent;
+  background: var(--cospan-orange-tint);
+  color: var(--cospan-orange);
+  max-width: 110px;
   overflow: hidden;
   text-overflow: ellipsis;
 }

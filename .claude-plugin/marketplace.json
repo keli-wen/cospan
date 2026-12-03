@@ -9,9 +9,11 @@
     {
       "name": "cospan",
       "source": "./",
-      "description": "Point-to-point cross-harness async delegation adapter connecting Antigravity (agy), OpenAI Codex (codex), Claude Code (claude), DeepSeek Harness (dsh), and Grok Build (grok).",
+      "description": "Cross-harness async delegation and programmable cospan-flow `.mjs` workflows connecting Antigravity (agy), OpenAI Codex (codex), Claude Code (claude), DeepSeek Harness (dsh), and Grok Build (grok).",
       "tags": [
         "cospan",
+        "cospan-flow",
+        "workflows",
         "orchestration",
         "multi-agent",
         "coding-agent",

@@ -16,6 +16,7 @@ import {
 import { COSPAN_BIN, FAKE_FILES, MCP_SERVER, ROOT_DIR } from '../helpers/paths.mjs';
 
 const FAKE_AGY = FAKE_FILES.agy;
+const NEWER_VERSION = '99.0.0';
 
 function makeTempEnv() {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-upd-'));
@@ -66,14 +67,14 @@ test('checkForUpdate uses HTTP server, respects TTL cache, and handles opt-out',
   const { server, url } = await startJsonServer((_req, res) => {
     hits += 1;
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ name: 'cospan', version: '0.2.0' }));
+    res.end(JSON.stringify({ name: 'cospan', version: NEWER_VERSION }));
   });
   const cachePath = path.join(home, 'update-check.json');
   try {
     const first = await checkForUpdate({ url, cachePath, ttlMs: 60_000 });
     assert.equal(first.ok, true);
     assert.equal(first.cached, false);
-    assert.equal(first.latest_version, '0.2.0');
+    assert.equal(first.latest_version, NEWER_VERSION);
     assert.equal(first.update_available, true);
     assert.equal(hits, 1);
 
@@ -88,7 +89,7 @@ test('checkForUpdate uses HTTP server, respects TTL cache, and handles opt-out',
     assert.equal(disabled.reason, 'disabled');
 
     const notice1 = consumeCachedUpdateNotice({ cachePath, cooldownMs: 60_000 });
-    assert.ok(notice1.includes(`update available: ${PACKAGE_VERSION} -> 0.2.0`));
+    assert.ok(notice1.includes(`update available: ${PACKAGE_VERSION} -> ${NEWER_VERSION}`));
     const notice2 = consumeCachedUpdateNotice({ cachePath, cooldownMs: 60_000 });
     assert.equal(notice2, null);
   } finally {
@@ -117,7 +118,7 @@ test('doctor, send, and MCP surface update notices and stale legacy config overr
   const { base, home, repo } = makeTempEnv();
   const { server, url } = await startJsonServer((_req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ name: 'cospan', version: '0.2.0' }));
+    res.end(JSON.stringify({ name: 'cospan', version: NEWER_VERSION }));
   });
 
   try {
@@ -145,7 +146,7 @@ test('doctor, send, and MCP surface update notices and stale legacy config overr
     assert.equal(docRes.status, 0, docRes.stderr);
     const docJson = JSON.parse(docRes.stdout);
     assert.equal(docJson.update.update_available, true);
-    assert.equal(docJson.update.latest_version, '0.2.0');
+    assert.equal(docJson.update.latest_version, NEWER_VERSION);
     assert.equal(docJson.stale_overrides.length, 2);
 
     const cfgText = await runCospanAsync(['config'], { cwd: repo, env });
@@ -159,7 +160,9 @@ test('doctor, send, and MCP surface update notices and stale legacy config overr
     assert.equal(send1.status, 0, send1.stderr);
     const send1Id = JSON.parse(send1.stdout).job_id;
     assert.ok(send1Id);
-    assert.ok(send1.stderr.includes(`[cospan] update available: ${PACKAGE_VERSION} -> 0.2.0`));
+    assert.ok(
+      send1.stderr.includes(`[cospan] update available: ${PACKAGE_VERSION} -> ${NEWER_VERSION}`)
+    );
 
     const send2 = await runCospanAsync(
       ['send', '--to', 'agy', '--readonly', '--prompt', 'hello again', '--json'],
@@ -212,7 +215,7 @@ test('doctor, send, and MCP surface update notices and stale legacy config overr
       assert.ok(mcpJobId);
       assert.ok(
         (call.result.content[1]?.text || '').includes(
-          `update available: ${PACKAGE_VERSION} -> 0.2.0`
+          `update available: ${PACKAGE_VERSION} -> ${NEWER_VERSION}`
         )
       );
     } finally {

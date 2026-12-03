@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import { PACKAGE_VERSION } from './update-check.mjs';
 
 export const MAX_INLINE_BYTES = 512 * 1024;
-export const MAX_BACKGROUND_MS = 120 * 60 * 1000; // 120m ceiling
+export const MAX_BACKGROUND_TIMEOUT = '120m';
+export const DEFAULT_FLOW_TIMEOUT = MAX_BACKGROUND_TIMEOUT;
 export const MAX_RETAINED_JOBS = 50;
 export const DEFAULT_SEND_TIMEOUT = '60m';
 export const DEFAULT_ASK_TIMEOUT = '2m';
@@ -45,6 +46,8 @@ export function durationToMs(raw) {
   return Math.round(Number(m[1]) * DURATION_UNITS_MS[unit]);
 }
 
+export const MAX_BACKGROUND_MS = durationToMs(MAX_BACKGROUND_TIMEOUT);
+
 const VALUE_FLAGS = new Set([
   '--to',
   '--id',
@@ -60,6 +63,7 @@ const VALUE_FLAGS = new Set([
 
 const BOOL_FLAGS = new Set([
   '--readonly',
+  '--foreground',
   '--restricted',
   '--unrestricted',
   '--full-access',
@@ -68,6 +72,7 @@ const BOOL_FLAGS = new Set([
   '--stdin',
   '--json',
   '--wait',
+  '--markdown',
   '--force',
   '--init',
   '--global',
@@ -197,13 +202,27 @@ export function readTaskPrompt(opts) {
   return text;
 }
 
-export function validateSendTimeout(rawTimeout) {
-  const timeout = rawTimeout || DEFAULT_SEND_TIMEOUT;
+export function parseValidSendTimeout(rawTimeout, fallback = DEFAULT_SEND_TIMEOUT) {
+  const timeout = rawTimeout === undefined || rawTimeout === null ? fallback : rawTimeout;
   const ms = durationToMs(timeout);
-  if (!Number.isFinite(ms) || ms <= 0)
-    die(`invalid --timeout "${timeout}" (examples: 10m, 60m, 300s)`);
-  if (ms > MAX_BACKGROUND_MS) die(`--timeout "${timeout}" exceeds maximum 120m ceiling`);
-  return timeout;
+  if (!Number.isFinite(ms) || ms <= 0) {
+    throw new Error(`invalid timeout "${timeout}" (examples: 10m, 60m, 300s)`);
+  }
+  if (ms > MAX_BACKGROUND_MS) {
+    throw new Error(`timeout "${timeout}" exceeds maximum ${MAX_BACKGROUND_TIMEOUT} ceiling`);
+  }
+  return typeof timeout === 'number' ? `${timeout}ms` : String(timeout).trim();
+}
+
+export function validateSendTimeout(rawTimeout, fallback = DEFAULT_SEND_TIMEOUT) {
+  try {
+    return parseValidSendTimeout(rawTimeout, fallback);
+  } catch (err) {
+    const cliMsg = err.message
+      .replace(/^invalid timeout /u, 'invalid --timeout ')
+      .replace(/^timeout /u, '--timeout ');
+    die(cliMsg);
+  }
 }
 
 export function pickExplicitPermission(opts, fallback = null) {
@@ -233,6 +252,12 @@ export function printHelp() {
     '  cospan cancel <job-id>',
     '  cospan restart <job-id> [--wait] [--timeout <dur>]',
     '  cospan status [<job-id>]',
+    '  cospan flow <name|path> [--wait] [--foreground] [--restricted|--unrestricted]',
+    '    [--timeout <dur>] [--config <path>] [--json] (--prompt <t> | --prompt-file <p> | --stdin)',
+    '    (`--restricted` enforces OS sandboxing across all spawned child harness executions)',
+    '  cospan flow list [--json] | trace [<id>] [--markdown|--json]',
+    '  cospan flow spawn <worker> [--timeout <dur>] [--json]',
+    '    (--prompt <t> | --prompt-file <p> | --stdin)',
     '  cospan config [--init [--global | --workspace | --trajectory] [--force]]',
     '    [--config <path>] [--json]',
     '  cospan doctor [--check] [--ping] [--offline] [--json]',

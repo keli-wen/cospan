@@ -34,16 +34,61 @@ export function readTail(file, limit = 8192) {
   }
 }
 
-export function timeoutRecovery(job) {
+function computeSuggestedTimeout(job) {
   const previous = durationToMs(job.timeout) || durationToMs(DEFAULT_SEND_TIMEOUT);
   const next = Math.min(previous * 2, MAX_BACKGROUND_MS);
   const suggested = next % 60000 === 0 ? `${next / 60000}m` : `${Math.round(next / 1000)}s`;
+  return { suggested, atCeiling: next <= previous };
+}
+
+function formatFlowRerunTarget(job) {
+  const raw = String(job.flow_specifier || job.model || '<flow-name>');
+  return /\s/u.test(raw) ? JSON.stringify(raw) : raw;
+}
+
+function buildFlowRecoveryHint(job) {
+  const flowTarget = formatFlowRerunTarget(job);
+  if (isTimeoutReason(job.reason)) {
+    const { suggested, atCeiling } = computeSuggestedTimeout(job);
+    return {
+      inspect: `git status --short; git diff; cospan flow trace ${job.id}`,
+      requires_user_confirmation: true,
+      suggested_timeout: suggested,
+      at_timeout_ceiling: atCeiling,
+      continue: null,
+      restart: null,
+      rerun: `cospan flow ${flowTarget} --timeout ${suggested} --prompt "..."`,
+      note:
+        `Flow timed out; inspect workspace changes and \`cospan flow trace ${job.id}\` ` +
+        `before rerunning with a larger timeout (suggested: ${suggested}).`,
+    };
+  }
+  if (job.reason === 'blocked') {
+    return {
+      inspect: `cospan result ${job.id}; cospan flow trace ${job.id}`,
+      continue: null,
+      restart: null,
+      rerun: `cospan flow ${flowTarget} --prompt "..."`,
+      note: 'Inspect the blocker report and resolve the blocker before rerunning the flow.',
+    };
+  }
+  return {
+    inspect: `git status --short; git diff; cospan flow trace ${job.id}`,
+    continue: null,
+    restart: null,
+    rerun: `cospan flow ${flowTarget} --prompt "..."`,
+  };
+}
+
+export function timeoutRecovery(job) {
+  if (job.target === 'flow') return buildFlowRecoveryHint(job);
+  const { suggested, atCeiling } = computeSuggestedTimeout(job);
   const hasConv = Boolean(job.conversation_id);
   return {
     inspect: 'git status --short; git diff; git diff --cached',
     requires_user_confirmation: true,
     suggested_timeout: suggested,
-    at_timeout_ceiling: next <= previous,
+    at_timeout_ceiling: atCeiling,
     continue: hasConv
       ? `cospan continue --id ${job.id} --timeout ${suggested} ` +
         '--prompt "Continue after inspecting partial workspace changes"'
@@ -63,6 +108,7 @@ function computeLogState(logBytes) {
 }
 
 function buildRecoveryHint(job) {
+  if (job.target === 'flow') return buildFlowRecoveryHint(job);
   if (isTimeoutReason(job.reason)) return timeoutRecovery(job);
   return {
     inspect: 'git status --short; git diff',
@@ -136,15 +182,22 @@ function defaultFailureReason(status) {
   return 'job_error';
 }
 
+function nonDoneSummary(status, reason) {
+  if (status === 'attention' && reason === 'blocked') {
+    return 'Flow halted on a blocker; inspect the blocker report before rerunning.';
+  }
+  if (status === 'attention') {
+    return 'Timeout with a resumable conversation; ask the user whether to continue.';
+  }
+  return `Job ${status}; inspect the retained report and diagnostics.`;
+}
+
 function attachNonDoneObservationFields(snapshot, job, final, status) {
   const reason = job.reason || final.reason || defaultFailureReason(status);
   const packet = diagnosticPacket({ ...job, ...final, reason });
   Object.assign(snapshot, {
     reason,
-    summary:
-      status === 'attention'
-        ? 'Timeout with a resumable conversation; ask the user whether to continue.'
-        : `Job ${status}; inspect the retained report and diagnostics.`,
+    summary: nonDoneSummary(status, reason),
     conversation_id: job.conversation_id || null,
     model: job.model || null,
     effort: job.effort || null,

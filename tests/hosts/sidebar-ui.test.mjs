@@ -118,6 +118,9 @@ test('dsh client bundle has zero drift, exposes ./client, and runs /cospan-ctl',
     assert.equal(diskClient, buildDshClientBundle());
     assert.equal(syncCheck.changed, false);
     assert.doesNotMatch(diskClient, /^\s*(?:import|export)\s/m);
+    assert.match(diskClient, /\/cospan-flow/);
+    assert.match(diskClient, /cospan flow trace/);
+    assert.match(diskClient, /targetId === 'flow'/);
 
     // 2. Verify dsh/package.json manifest
     const dshPkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'dsh', 'package.json'), 'utf8'));

@@ -1,3 +1,4 @@
 node_modules/
-.cospan/
+.cospan/*
+!.cospan/flows/
 .DS_Store

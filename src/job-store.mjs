@@ -63,20 +63,40 @@ export function pidAlive(pid) {
   }
 }
 
+function readFinalStatusMeta(job) {
+  if (!job?.result_file) return null;
+  try {
+    return JSON.parse(readTextRetry(job.result_file + '.status.json'));
+  } catch {
+    return null;
+  }
+}
+
 export function liveJobStatus(job) {
   if (TERMINAL_STATUSES.has(job.status)) return job.status;
-  if (job.result_file) {
-    try {
-      const final = JSON.parse(readTextRetry(job.result_file + '.status.json'));
-      if (TERMINAL_STATUSES.has(final.status)) return final.status;
-    } catch {}
-  }
+  const final = readFinalStatusMeta(job);
+  if (final && TERMINAL_STATUSES.has(final.status)) return final.status;
   if (pidAlive(job.pid)) return 'running';
   return !job.spec_file && fileExistsRetry(job.result_file) ? 'done' : 'crashed';
 }
 
 export function refreshJobs(state) {
   for (const job of state.jobs || []) job.status = liveJobStatus(job);
+}
+
+function unlinkFlowRosterArtifacts(old) {
+  if (old.target !== 'flow' || !old.spec_file || !old.id) return;
+  const jobsDir = path.dirname(old.spec_file);
+  const prefix = `${old.id}-`;
+  try {
+    for (const name of fs.readdirSync(jobsDir)) {
+      if (name.startsWith(prefix) && name.endsWith('.roster.json')) {
+        try {
+          fs.unlinkSync(path.join(jobsDir, name));
+        } catch {}
+      }
+    }
+  } catch {}
 }
 
 function unlinkJobArtifacts(old) {
@@ -87,6 +107,7 @@ function unlinkJobArtifacts(old) {
     old.progress_file,
     old.result_file,
     old.result_file ? `${old.result_file}.status.json` : null,
+    old.spec_file ? old.spec_file.replace(/\.spec\.json$/u, '.trace.json') : null,
     old.log_file,
   ];
   for (const f of artifacts) {
@@ -95,14 +116,43 @@ function unlinkJobArtifacts(old) {
       fs.unlinkSync(f);
     } catch {}
   }
+  unlinkFlowRosterArtifacts(old);
+}
+
+function terminalCompletedMs(job) {
+  const direct = Date.parse(job.finished_at || '');
+  if (Number.isFinite(direct)) return direct;
+  const final = readFinalStatusMeta(job);
+  const fromStatus = Date.parse(final?.finished_at || '');
+  if (Number.isFinite(fromStatus)) return fromStatus;
+  const start = Date.parse(job.started_at || '');
+  return Number.isFinite(start) ? start : 0;
+}
+
+function terminalCompletedSeq(job) {
+  if (Number.isInteger(job.completed_seq)) return job.completed_seq;
+  if (!TERMINAL_STATUSES.has(job.status) && readFinalStatusMeta(job)) {
+    return Number.MAX_SAFE_INTEGER;
+  }
+  return 0;
 }
 
 function pruneOldJobs(jobs) {
-  if (!Array.isArray(jobs) || jobs.length <= MAX_RETAINED_JOBS) return jobs || [];
-  const evictable = [];
-  for (let i = 0; i < jobs.length - MAX_RETAINED_JOBS; i++) {
-    if (liveJobStatus(jobs[i]) !== 'running') evictable.push(jobs[i]);
+  if (!Array.isArray(jobs)) return [];
+  const terminal = [];
+  for (let i = 0; i < jobs.length; i++) {
+    if (liveJobStatus(jobs[i]) !== 'running') {
+      terminal.push({
+        job: jobs[i],
+        idx: i,
+        completedMs: terminalCompletedMs(jobs[i]),
+        seq: terminalCompletedSeq(jobs[i]),
+      });
+    }
   }
+  if (terminal.length <= MAX_RETAINED_JOBS) return jobs;
+  terminal.sort((a, b) => a.completedMs - b.completedMs || a.seq - b.seq || a.idx - b.idx);
+  const evictable = terminal.slice(0, terminal.length - MAX_RETAINED_JOBS).map((e) => e.job);
   const evictedIds = new Set(evictable.map((j) => j.id));
   for (const old of evictable) unlinkJobArtifacts(old);
   return jobs.filter((j) => !evictedIds.has(j.id));
@@ -135,11 +185,18 @@ export function makeJobId(target) {
   return `${target}-${stamp}-${randomUUID().slice(0, 6)}`;
 }
 
-function loadTrajectoryJobs(trajDir) {
+export function loadTrajectoryJobs(trajDir, { strict = false } = {}) {
+  const file = path.join(trajDir, 'state.json');
+  if (!fs.existsSync(file)) return [];
   try {
-    const parsed = JSON.parse(readTextRetry(path.join(trajDir, 'state.json')));
-    return parsed && Array.isArray(parsed.jobs) ? parsed.jobs : [];
-  } catch {
+    const parsed = JSON.parse(readTextRetry(file));
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.jobs)) {
+      throw new Error(`Invalid state file structure: ${file}`);
+    }
+    return parsed.jobs;
+  } catch (err) {
+    if (err?.code === 'ENOENT') return [];
+    if (strict) throw err;
     return [];
   }
 }
@@ -203,5 +260,12 @@ export function finishJob(jobId, bodyOrBuilder, fieldsOrBuilder, root) {
     ...(preview.native ? { native: preview.native } : {}),
   });
 
-  return updateJob(jobId, { ...extra, finished_at: finishedAt }, root);
+  return updateState((state) => {
+    const job = state.jobs.find((j) => j.id === jobId);
+    if (!job) return null;
+    const seq = (Number.isInteger(state.completed_seq) ? state.completed_seq : 0) + 1;
+    state.completed_seq = seq;
+    Object.assign(job, extra, { finished_at: finishedAt, completed_seq: seq });
+    return job;
+  }, root);
 }

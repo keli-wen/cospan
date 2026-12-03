@@ -7,15 +7,16 @@ import { COSPAN_BIN, ROOT_DIR, TESTS_DIR } from './paths.mjs';
 export { ROOT_DIR };
 export const BIN = COSPAN_BIN;
 export const FAKE_FLOW_CLI = path.join(TESTS_DIR, 'fakes', 'fake-flow-cli.mjs');
+export const RM_OPTS = { recursive: true, force: true, maxRetries: 20, retryDelay: 100 };
 
 export function makeTempGitRepo(prefix = 'cospan-flow-test-', readme = '# flow test repo\n') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  spawnSync('git', ['init', '-q'], { cwd: dir });
-  spawnSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir });
-  spawnSync('git', ['config', 'user.name', 'Test'], { cwd: dir });
+  spawnSync('git', ['init', '-q'], { cwd: dir, windowsHide: true });
+  spawnSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir, windowsHide: true });
+  spawnSync('git', ['config', 'user.name', 'Test'], { cwd: dir, windowsHide: true });
   fs.writeFileSync(path.join(dir, 'README.md'), readme);
-  spawnSync('git', ['add', 'README.md'], { cwd: dir });
-  spawnSync('git', ['commit', '-q', '-m', 'init'], { cwd: dir });
+  spawnSync('git', ['add', 'README.md'], { cwd: dir, windowsHide: true });
+  spawnSync('git', ['commit', '-q', '-m', 'init'], { cwd: dir, windowsHide: true });
   return dir;
 }
 
@@ -25,6 +26,7 @@ export function runFlowCospan(args, { cwd, env = {}, input } = {}) {
     cwd,
     input,
     encoding: 'utf8',
+    windowsHide: true,
     env: {
       ...process.env,
       COSPAN_BIN: BIN,
@@ -32,6 +34,7 @@ export function runFlowCospan(args, { cwd, env = {}, input } = {}) {
       CODEX_BIN: FAKE_FLOW_CLI,
       COSPAN_HOME: cfgDir,
       COSPAN_CONFIG_DIR: cfgDir,
+      COSPAN_NO_UPDATE_CHECK: '1',
       ...env,
     },
   });

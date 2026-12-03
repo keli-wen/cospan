@@ -11,7 +11,7 @@ import {
 } from '../../src/flow/trace.mjs';
 import { shortModelLabel } from '../../src/flow/trace-render.mjs';
 import { loadState } from '../../src/job-store.mjs';
-import { makeTempGitRepo, runFlowCospan } from '../helpers/flow.mjs';
+import { makeTempGitRepo, RM_OPTS, runFlowCospan } from '../helpers/flow.mjs';
 
 async function waitForIncrementalTraceStep(liveId, repo, timeoutMs = 8000) {
   const deadline = Date.now() + timeoutMs;
@@ -215,7 +215,7 @@ test('flow persists compact .trace.json incrementally and handles missing files'
     }
   } finally {
     delete process.env.COSPAN_HOME;
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(cfgDir, { recursive: true, force: true });
+    fs.rmSync(repo, RM_OPTS);
+    fs.rmSync(cfgDir, RM_OPTS);
   }
 });

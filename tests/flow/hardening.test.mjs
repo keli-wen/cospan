@@ -13,7 +13,7 @@ import { readFinishedTurnText, runWithFlowContext } from '../../src/flow/runtime
 import { createFlowTrace, traceFilePath } from '../../src/flow/trace.mjs';
 import { finishJob, loadState, updateState, workspaceStateDir } from '../../src/job-store.mjs';
 import { cancelBoardJob } from '../../src/sidebar-state.mjs';
-import { makeTempGitRepo, ROOT_DIR, runFlowCospan } from '../helpers/flow.mjs';
+import { makeTempGitRepo, RM_OPTS, ROOT_DIR, runFlowCospan } from '../helpers/flow.mjs';
 
 test('lazy node:module import hook & clear error when register is unavailable', async () => {
   const loaderSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'flow', 'loader.mjs'), 'utf8');
@@ -49,7 +49,7 @@ test('lazy node:module import hook & clear error when register is unavailable', 
     const fn = await loadFlowRunner(entry);
     assert.equal(await fn(), "function:Don't break apostrophes.:NATIVE_TXT_TEXT");
   } finally {
-    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(repo, RM_OPTS);
   }
 
   const helpRes = runFlowCospan(['--help'], { cwd: ROOT_DIR });
@@ -125,8 +125,8 @@ test('finishJob commit order, readFinishedTurnText guard, and 55-child retention
   } finally {
     if (prevHome === undefined) delete process.env.COSPAN_HOME;
     else process.env.COSPAN_HOME = prevHome;
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(cfgDir, { recursive: true, force: true });
+    fs.rmSync(repo, RM_OPTS);
+    fs.rmSync(cfgDir, RM_OPTS);
   }
 });
 
@@ -202,8 +202,8 @@ test('flow timeout covers import, closes admission, and cleans stray children', 
   } finally {
     if (prevHome === undefined) delete process.env.COSPAN_HOME;
     else process.env.COSPAN_HOME = prevHome;
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(cfgDir, { recursive: true, force: true });
+    fs.rmSync(repo, RM_OPTS);
+    fs.rmSync(cfgDir, RM_OPTS);
   }
 });
 
@@ -272,7 +272,7 @@ test('transitive descendant cancellation & honest refusal on descendant PID mism
   } finally {
     if (prevHome === undefined) delete process.env.COSPAN_HOME;
     else process.env.COSPAN_HOME = prevHome;
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(cfgDir, { recursive: true, force: true });
+    fs.rmSync(repo, RM_OPTS);
+    fs.rmSync(cfgDir, RM_OPTS);
   }
 });

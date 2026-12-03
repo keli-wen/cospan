@@ -7,7 +7,7 @@ import * as flowExports from '../../src/flow/index.mjs';
 import { renderAgyFlowSkill, renderCodexFlowSkill } from '../../src/flow/skill-template.mjs';
 import { loadState, workspaceStateDir } from '../../src/job-store.mjs';
 import { callTool } from '../../src/mcp/tools.mjs';
-import { BIN, FAKE_FLOW_CLI, makeTempGitRepo, runFlowCospan } from '../helpers/flow.mjs';
+import { BIN, FAKE_FLOW_CLI, makeTempGitRepo, RM_OPTS, runFlowCospan } from '../helpers/flow.mjs';
 
 test('agent .run(), synthesize, non-string prompt guard, .continue(), and schema repair', () => {
   assert.deepEqual(Object.keys(flowExports).sort(), [
@@ -85,8 +85,8 @@ test('agent .run(), synthesize, non-string prompt guard, .continue(), and schema
     assert.equal(fgRes.code, 0, fgRes.stderr);
     assert.match(fgRes.stdout, /ALL_UNIT_OK modelB=gpt-6\.0-astra items=repaired/);
   } finally {
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(`${repo}-cospan-cfg`, { recursive: true, force: true });
+    fs.rmSync(repo, RM_OPTS);
+    fs.rmSync(`${repo}-cospan-cfg`, RM_OPTS);
   }
 });
 
@@ -176,8 +176,8 @@ test('detached flow: synthesize -> orchestrate -> refine & blocked exit 5', () =
     assert.match(bWait.stdout, /\[Refine: BLOCKED in 0 fix round\(s\) — Missing prod secret\]/);
   } finally {
     delete process.env.COSPAN_HOME;
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(cfgDir, { recursive: true, force: true });
+    fs.rmSync(repo, RM_OPTS);
+    fs.rmSync(cfgDir, RM_OPTS);
   }
 });
 
@@ -222,8 +222,8 @@ test('caught synthesize() failure cancels slow sibling without killing unrelated
     assert.equal(hungJob?.status, 'canceled');
   } finally {
     delete process.env.COSPAN_HOME;
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(cfgDir, { recursive: true, force: true });
+    fs.rmSync(repo, RM_OPTS);
+    fs.rmSync(cfgDir, RM_OPTS);
   }
 });
 
@@ -265,8 +265,8 @@ test('cospan cancel <flow-id> cascades cancellation to running child harness job
     assert.equal(JSON.parse(childStatus.stdout).status, 'canceled');
   } finally {
     delete process.env.COSPAN_HOME;
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(cfgDir, { recursive: true, force: true });
+    fs.rmSync(repo, RM_OPTS);
+    fs.rmSync(cfgDir, RM_OPTS);
   }
 });
 
@@ -308,8 +308,8 @@ test('cospan_flow MCP tool lists flows and passes prompt cleanly to flow runner'
     assert.match(waitRes.content[0].text, /exit_code=0 status=done/);
     assert.match(waitRes.content[0].text, /ro_flag=true/);
   } finally {
-    fs.rmSync(repo, { recursive: true, force: true });
-    fs.rmSync(cfgDir, { recursive: true, force: true });
+    fs.rmSync(repo, RM_OPTS);
+    fs.rmSync(cfgDir, RM_OPTS);
   }
 });
 

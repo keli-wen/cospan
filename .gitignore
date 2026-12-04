@@ -2,3 +2,4 @@ node_modules/
 .cospan/*
 !.cospan/flows/
 .DS_Store
+.idea/

@@ -1,6 +1,6 @@
 ---
 name: grok
-description: Point-to-point headless delegation to xAI Grok Build (`grok`) via cospan ($cospan:grok). Delegate repository research, fast code review, real-time web/X research and verification, second-opinion debugging, or scoped implementation tasks to Grok Build CLI. Model shortcuts include `build`, `fast`.
+description: Point-to-point headless delegation to xAI Grok Build (`grok`) via AxisCrossWeave ($cospan:grok). Delegate repository research, fast code review, real-time web/X research and verification, second-opinion debugging, or scoped implementation tasks to Grok Build CLI. Model shortcuts include `build`, `fast`.
 ---
 
 # $cospan:grok — Delegate to xAI Grok Build (`grok`)

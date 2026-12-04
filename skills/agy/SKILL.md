@@ -1,6 +1,6 @@
 ---
 name: agy
-description: Point-to-point headless delegation to Google Antigravity (`agy`) via cospan ($cospan:agy). Delegate repository-wide research, multimodal/large-context analysis, code review, or implementation tasks to Google Antigravity CLI. Model shortcuts include `neon`, `carbon`, `hydrogen`, `opus`, `sonnet`.
+description: Point-to-point headless delegation to Google Antigravity (`agy`) via AxisCrossWeave ($cospan:agy). Delegate repository-wide research, multimodal/large-context analysis, code review, or implementation tasks to Google Antigravity CLI. Model shortcuts include `neon`, `carbon`, `hydrogen`, `opus`, `sonnet`.
 ---
 
 # $cospan:agy — Delegate to Google Antigravity (`agy`)

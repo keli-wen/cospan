@@ -11,7 +11,7 @@ Before writing custom code—or while trimming a diff—walk this ladder from to
 
 1. **Skip (YAGNI)** — Does this need to exist at all? Drop speculative options, future-proofing layers, and unrequested compatibility paths.
 2. **Reuse in-repo** — Does an existing canonical module (`observation.mjs`, `worker-shared.mjs`, `sidebar-state.mjs`, `repo-family.mjs`, `targets.mjs`, `state-lock.mjs`, `src/config.mjs`, `src/flow/git-delta.mjs`, `sync:ui`) already own this?
-3. **Use `node:` stdlib** — Can Node `>=20.6` built-ins (`URL`, `AbortController`, `node:fs`, `node:http`, `node:crypto`, `node:util`) handle it directly? _(Cospan has zero runtime `dependencies`—never add a package.)_
+3. **Use `node:` stdlib** — Can Node `>=20.6` built-ins (`URL`, `AbortController`, `node:fs`, `node:http`, `node:crypto`, `node:util`) handle it directly? _(AxisCrossWeave has zero runtime `dependencies`—never add a package.)_
 4. **Use native host/platform features** — Can the host do it natively (e.g., `document.visibilitychange`, DSH native `webServer` routes, native CSS/DOM) instead of a custom bridge or polling loop?
 5. **Inline / one-liner** — Can a single-use helper be expressed cleanly inline without obscuring control flow or hiding a test seam?
 6. **Minimum custom code** — Only as a last resort, write the smallest explicit implementation that satisfies the exact requirement.

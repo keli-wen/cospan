@@ -159,7 +159,7 @@ window.__ModuleLoader__.load({
             className: 'cospan-dsh-header-btn cospan-mono',
             onClick,
             title:
-              'Cospan · Cross-harness delegation & workflows (agy, codex, claude, dsh, grok, flow)',
+              'AxisCrossWeave · Cross-harness delegation & workflows (agy, codex, claude, dsh, grok, flow)',
           },
           h(CospanEmblem, { size: 15 }),
           h('span', null, 'cospan')
@@ -185,7 +185,7 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { style: { fontWeight: 600, color: 'var(--cospan-error-ink)' } },
-              'Cospan sidebar error'
+              'AxisCrossWeave sidebar error'
             ),
             h(
               'div',
@@ -227,11 +227,11 @@ window.__ModuleLoader__.load({
       if (!res.ok) {
         const msg =
           (parsed && typeof parsed === 'object' && (parsed.error || parsed.message)) ||
-          `Cospan API request failed (HTTP ${res.status})`;
+          `AxisCrossWeave API request failed (HTTP ${res.status})`;
         throw new Error(msg);
       }
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        throw new Error('Unexpected non-JSON response from Cospan API');
+        throw new Error('Unexpected non-JSON response from AxisCrossWeave API');
       }
       return parsed;
     }

@@ -207,7 +207,7 @@ export function renderAgyFlowSkill({
 export function renderCodexFlowSkill({ cospanBin = COSPAN_BIN_PATH } = {}) {
   const cmd = cliCommandPrefix(cospanBin);
   const desc =
-    'Programmable cross-harness workflows via cospan (`cospan_flow` MCP ' +
+    'Programmable cross-harness workflows via AxisCrossWeave (`cospan_flow` MCP ' +
     'or `cospan flow` CLI) using `agent`, `synthesize`, `orchestrate`, and `refine` primitives.';
   return (
     `---\nname: flow\ndescription: ${desc}\n---\n\n` +

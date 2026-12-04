@@ -31,7 +31,7 @@ const INDEX_HTML =
   '<head>\n' +
   '  <meta charset="utf-8" />\n' +
   '  <meta name="viewport" content="width=device-width, initial-scale=1" />\n' +
-  '  <title>Cospan</title>\n' +
+  '  <title>AxisCrossWeave</title>\n' +
   '  <link rel="stylesheet" href="/board.css" />\n' +
   '</head>\n' +
   '<body>\n' +

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 264" fill="#202124" role="img" aria-label="Cospan connects Antigravity, Codex, Claude Code, and DeepSeek Harness so coding agents can assign tasks and discuss across turns on one shared project.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 264" fill="#202124" role="img" aria-label="AxisCrossWeave connects Antigravity, Codex, Claude Code, and DeepSeek Harness so coding agents can assign tasks and discuss across turns on one shared project.">
   <style>
     text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -176,18 +176,18 @@
   <g fill="#3A4354" shape-rendering="crispEdges"><rect x="605" y="179" width="2" height="2"/><rect x="607" y="177" width="2" height="6"/><rect x="609" y="175" width="2" height="10"/></g>
   <g fill="#3A4354" shape-rendering="crispEdges"><rect x="656" y="179" width="2" height="2"/><rect x="654" y="177" width="2" height="6"/><rect x="652" y="175" width="2" height="10"/></g>
 
-  <!-- ==================== CENTRAL PIXEL COSPAN UNIT (x=318..602, y=26..238) ==================== -->
+  <!-- ==================== CENTRAL PIXEL AXISCROSSWEAVE UNIT (x=318..602, y=26..238) ==================== -->
   <g shape-rendering="crispEdges">
     <path fill="#BDC1C6" d="M332,30 H596 V35 H601 V40 H606 V232 H601 V237 H596 V242 H332 V237 H327 V232 H322 V40 H327 V35 H332 Z"/>
     <path fill="#202124" d="M328,26 H592 V31 H597 V36 H602 V228 H597 V233 H592 V238 H328 V233 H323 V228 H318 V36 H323 V31 H328 Z"/>
     <path fill="#FFFFFF" d="M330,28 H590 V33 H595 V38 H600 V226 H595 V231 H590 V236 H330 V231 H325 V226 H320 V38 H325 V33 H330 Z"/>
 
-    <!-- Top Cospan Pixel Color Bar -->
+    <!-- Top AxisCrossWeave Pixel Color Bar -->
     <rect x="330" y="36" width="130" height="8" fill="#00C48C"/>
     <rect x="460" y="36" width="130" height="8" fill="#00B4FF"/>
     <rect x="448" y="36" width="24" height="8" fill="#FFE03D"/>
 
-    <!-- Cospan Pixel Icon Socket (52x52) -->
+    <!-- AxisCrossWeave Pixel Icon Socket (52x52) -->
     <path fill="#C7CEFF" d="M340,56 H384 V58 H386 V60 H388 V104 H386 V106 H384 V108 H340 V106 H338 V104 H336 V60 H338 V58 H340 Z"/>
     <path fill="#EEF0FF" d="M342,58 H382 V60 H384 V62 H386 V102 H384 V104 H382 V106 H342 V104 H340 V102 H338 V62 H340 V60 H342 Z"/>
     <g transform="translate(342, 62) scale(2)"><g shape-rendering="crispEdges">
@@ -252,7 +252,7 @@
     </g>
   </g></g>
 
-    <!-- Pixel COSPAN Wordmark inside Adapter -->
+    <!-- Pixel AXISCROSSWEAVE Wordmark inside Adapter -->
     <g fill="#BDC1C6"><rect x="407" y="64" width="9" height="3"/><rect x="404" y="67" width="3" height="3"/><rect x="416" y="67" width="3" height="3"/><rect x="404" y="70" width="3" height="3"/><rect x="404" y="73" width="3" height="3"/><rect x="404" y="76" width="3" height="3"/><rect x="404" y="79" width="3" height="3"/><rect x="416" y="79" width="3" height="3"/><rect x="407" y="82" width="9" height="3"/><rect x="425" y="64" width="9" height="3"/><rect x="422" y="67" width="3" height="3"/><rect x="434" y="67" width="3" height="3"/><rect x="422" y="70" width="3" height="3"/><rect x="434" y="70" width="3" height="3"/><rect x="422" y="73" width="3" height="3"/><rect x="434" y="73" width="3" height="3"/><rect x="422" y="76" width="3" height="3"/><rect x="434" y="76" width="3" height="3"/><rect x="422" y="79" width="3" height="3"/><rect x="434" y="79" width="3" height="3"/><rect x="425" y="82" width="9" height="3"/><rect x="443" y="64" width="12" height="3"/><rect x="440" y="67" width="3" height="3"/><rect x="440" y="70" width="3" height="3"/><rect x="443" y="73" width="9" height="3"/><rect x="452" y="76" width="3" height="3"/><rect x="452" y="79" width="3" height="3"/><rect x="440" y="82" width="12" height="3"/><rect x="458" y="64" width="12" height="3"/><rect x="458" y="67" width="3" height="3"/><rect x="470" y="67" width="3" height="3"/><rect x="458" y="70" width="3" height="3"/><rect x="470" y="70" width="3" height="3"/><rect x="458" y="73" width="12" height="3"/><rect x="458" y="76" width="3" height="3"/><rect x="458" y="79" width="3" height="3"/><rect x="458" y="82" width="3" height="3"/><rect x="479" y="64" width="9" height="3"/><rect x="476" y="67" width="3" height="3"/><rect x="488" y="67" width="3" height="3"/><rect x="476" y="70" width="3" height="3"/><rect x="488" y="70" width="3" height="3"/><rect x="476" y="73" width="15" height="3"/><rect x="476" y="76" width="3" height="3"/><rect x="488" y="76" width="3" height="3"/><rect x="476" y="79" width="3" height="3"/><rect x="488" y="79" width="3" height="3"/><rect x="476" y="82" width="3" height="3"/><rect x="488" y="82" width="3" height="3"/><rect x="494" y="64" width="3" height="3"/><rect x="506" y="64" width="3" height="3"/><rect x="494" y="67" width="6" height="3"/><rect x="506" y="67" width="3" height="3"/><rect x="494" y="70" width="3" height="3"/><rect x="500" y="70" width="3" height="3"/><rect x="506" y="70" width="3" height="3"/><rect x="494" y="73" width="3" height="3"/><rect x="503" y="73" width="6" height="3"/><rect x="494" y="76" width="3" height="3"/><rect x="506" y="76" width="3" height="3"/><rect x="494" y="79" width="3" height="3"/><rect x="506" y="79" width="3" height="3"/><rect x="494" y="82" width="3" height="3"/><rect x="506" y="82" width="3" height="3"/></g>
     <g fill="#00C48C"><rect x="405" y="62" width="9" height="3"/><rect x="402" y="65" width="3" height="3"/><rect x="414" y="65" width="3" height="3"/><rect x="402" y="68" width="3" height="3"/><rect x="402" y="71" width="3" height="3"/><rect x="402" y="74" width="3" height="3"/><rect x="402" y="77" width="3" height="3"/><rect x="414" y="77" width="3" height="3"/><rect x="405" y="80" width="9" height="3"/></g>
     <g fill="#00B4FF"><rect x="423" y="62" width="9" height="3"/><rect x="420" y="65" width="3" height="3"/><rect x="432" y="65" width="3" height="3"/><rect x="420" y="68" width="3" height="3"/><rect x="432" y="68" width="3" height="3"/><rect x="420" y="71" width="3" height="3"/><rect x="432" y="71" width="3" height="3"/><rect x="420" y="74" width="3" height="3"/><rect x="432" y="74" width="3" height="3"/><rect x="420" y="77" width="3" height="3"/><rect x="432" y="77" width="3" height="3"/><rect x="423" y="80" width="9" height="3"/></g>

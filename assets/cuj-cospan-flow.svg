@@ -295,7 +295,7 @@
   </g>
 
   <!-- ===================================================================== -->
-  <!-- TOP-CENTER BRIDGE: Cospan-Flow Switch (x=368..428, y=119)             -->
+  <!-- TOP-CENTER BRIDGE: AxisCrossWeave-Flow Switch (x=368..428, y=119)             -->
   <!-- ===================================================================== -->
   <line x1="368" y1="119" x2="428" y2="119" stroke="#C9C4B8" stroke-width="2" stroke-dasharray="3 3"/>
   <g shape-rendering="crispEdges">

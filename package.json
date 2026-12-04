@@ -1,7 +1,7 @@
 {
-  "name": "cospan",
+  "name": "axis-cross-weave",
   "version": "0.2.0",
-  "description": "Cross-harness coding agent orchestration CLI, plugin, and MCP server — connect Antigravity, Codex, Claude Code, DeepSeek Harness, and Grok Build via async delegation and programmable workflows (cospan-flow).",
+  "description": "Cross-harness coding agent orchestration CLI, plugin, and MCP server — connect Antigravity, Codex, Claude Code, DeepSeek Harness, Grok Build, and Cursor Agent CLI via async delegation and programmable workflows (cospan-flow).",
   "type": "module",
   "exports": {
     ".": "./src/cli.mjs",
@@ -14,11 +14,15 @@
   "icon": "./assets/icon.svg",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/keli-wen/cospan.git"
+    "url": "git+https://github.com/maplebluewei/cospan.git"
   },
-  "homepage": "https://github.com/keli-wen/cospan",
-  "bugs": "https://github.com/keli-wen/cospan/issues",
+  "homepage": "https://github.com/maplebluewei/cospan",
+  "bugs": "https://github.com/maplebluewei/cospan/issues",
   "keywords": [
+    "cursor-cli",
+    "cursor-agent",
+    "axiscrossweave",
+    "axis-cross-weave",
     "cospan",
     "cospan-flow",
     "cli",

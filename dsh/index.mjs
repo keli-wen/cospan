@@ -16,7 +16,7 @@ export const name = 'cospan';
 function parseSkillMarkdown(raw, fallbackName) {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/u.exec(raw);
   if (!match) {
-    return { name: fallbackName, description: `Cospan skill (${fallbackName})`, body: raw };
+    return { name: fallbackName, description: `AxisCrossWeave skill (${fallbackName})`, body: raw };
   }
   const [, frontmatter, body] = match;
   const descMatch = /^description:\s*(.+)$/mu.exec(frontmatter);
@@ -25,7 +25,7 @@ function parseSkillMarkdown(raw, fallbackName) {
     name: fallbackName,
     description: descMatch
       ? descMatch[1].trim().replace(/^["']|["']$/gu, '')
-      : `Cospan skill (${fallbackName})`,
+      : `AxisCrossWeave skill (${fallbackName})`,
     userInvocable,
     body,
   };
@@ -257,7 +257,7 @@ function registerCospanCtlApi(connCtx) {
 function registerCospanCtlCommand(cmdCtx) {
   cmdCtx.commands.register({
     name: 'cospan-ctl',
-    description: 'Query or cancel Cospan workspace delegation jobs for the sidebar UI',
+    description: 'Query or cancel AxisCrossWeave workspace delegation jobs for the sidebar UI',
     input: {
       hint: '{"action":"list"}',
     },

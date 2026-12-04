@@ -1311,7 +1311,7 @@ body[data-ds-dark-theme] .cospan-board,
           emptySessionSub: '同工作区其他会话仍有委派记录。',
           emptyWorkspaceTitle: '当前工作区暂无委派任务',
           emptyWorkspaceSub:
-            '通过 cospan 向 agy / codex / claude / dsh / grok 派发任务或运行 flow 工作流时，会实时显示在这里。',
+            '通过 AxisCrossWeave 向 agy / codex / claude / dsh / grok 派发任务或运行 flow 工作流时，会实时显示在这里。',
           waitingSessionTitle: '等待打开会话',
           showWorkspaceBtn: (n) => `查看工作区全部 (${n})`,
           queryLabel: '提问',
@@ -1349,7 +1349,7 @@ body[data-ds-dark-theme] .cospan-board,
           emptySessionSub: 'Tasks delegated from other sessions exist in this workspace.',
           emptyWorkspaceTitle: 'No delegated tasks yet',
           emptyWorkspaceSub:
-            'Tasks dispatched via cospan to agy, codex, claude, dsh, grok, or flow workflows appear here.',
+            'Tasks dispatched via AxisCrossWeave to agy, codex, claude, dsh, grok, or flow workflows appear here.',
           waitingSessionTitle: 'Waiting for active session',
           showWorkspaceBtn: (n) => `Show workspace (${n})`,
           queryLabel: 'Query',
@@ -3186,7 +3186,7 @@ body[data-ds-dark-theme] .cospan-board,
             className: 'cospan-dsh-header-btn cospan-mono',
             onClick,
             title:
-              'Cospan · Cross-harness delegation & workflows (agy, codex, claude, dsh, grok, flow)',
+              'AxisCrossWeave · Cross-harness delegation & workflows (agy, codex, claude, dsh, grok, flow)',
           },
           h(CospanEmblem, { size: 15 }),
           h('span', null, 'cospan')
@@ -3212,7 +3212,7 @@ body[data-ds-dark-theme] .cospan-board,
             h(
               'div',
               { style: { fontWeight: 600, color: 'var(--cospan-error-ink)' } },
-              'Cospan sidebar error'
+              'AxisCrossWeave sidebar error'
             ),
             h(
               'div',
@@ -3254,11 +3254,11 @@ body[data-ds-dark-theme] .cospan-board,
       if (!res.ok) {
         const msg =
           (parsed && typeof parsed === 'object' && (parsed.error || parsed.message)) ||
-          `Cospan API request failed (HTTP ${res.status})`;
+          `AxisCrossWeave API request failed (HTTP ${res.status})`;
         throw new Error(msg);
       }
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        throw new Error('Unexpected non-JSON response from Cospan API');
+        throw new Error('Unexpected non-JSON response from AxisCrossWeave API');
       }
       return parsed;
     }

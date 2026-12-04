@@ -1,6 +1,6 @@
 # Verification & Test Guide (`tests/README.md`)
 
-Single source of truth for Cospan's offline test suite, shared fixtures, verification tiers, and known blind spots. For setup, change-surface checks, and releases, see [`CONTRIBUTING.md`](../CONTRIBUTING.md).
+Single source of truth for AxisCrossWeave's offline test suite, shared fixtures, verification tiers, and known blind spots. For setup, change-surface checks, and releases, see [`CONTRIBUTING.md`](../CONTRIBUTING.md).
 
 ## 1. Running Tests
 

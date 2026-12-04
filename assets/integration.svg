@@ -78,9 +78,9 @@
   <text x="780" y="238" font-size="10" text-anchor="start" class="mono" style="fill:#202124">report + diff</text>
   <g shape-rendering="crispEdges"><rect x="119" y="202" width="18" height="8" fill="#F8F9FA"/><rect x="119" y="202" width="5" height="8" fill="#202124"/><rect x="132" y="202" width="5" height="8" fill="#202124"/></g><g shape-rendering="crispEdges"><rect x="159" y="202" width="18" height="8" fill="#F8F9FA"/><rect x="159" y="202" width="5" height="8" fill="#202124"/><rect x="172" y="202" width="5" height="8" fill="#202124"/></g><g shape-rendering="crispEdges"><rect x="295" y="202" width="18" height="8" fill="#F8F9FA"/><rect x="295" y="202" width="5" height="8" fill="#202124"/><rect x="308" y="202" width="5" height="8" fill="#202124"/></g><g shape-rendering="crispEdges"><rect x="587" y="202" width="18" height="8" fill="#F8F9FA"/><rect x="587" y="202" width="5" height="8" fill="#202124"/><rect x="600" y="202" width="5" height="8" fill="#202124"/></g><g shape-rendering="crispEdges"><rect x="627" y="202" width="18" height="8" fill="#F8F9FA"/><rect x="627" y="202" width="5" height="8" fill="#202124"/><rect x="640" y="202" width="5" height="8" fill="#202124"/></g><g shape-rendering="crispEdges"><rect x="763" y="202" width="18" height="8" fill="#F8F9FA"/><rect x="763" y="202" width="5" height="8" fill="#202124"/><rect x="776" y="202" width="5" height="8" fill="#202124"/></g>
 
-  <!-- ===== 02 · COSPAN: skills + CLI / MCP (blue) ===== -->
+  <!-- ===== 02 · AXISCROSSWEAVE: skills + CLI / MCP (blue) ===== -->
   <rect x="48" y="260" width="824" height="112" rx="10" fill="#FFFFFF" stroke="#4285F4" stroke-width="1.5"/>
-  <text x="62" y="285" class="label" style="fill:#1A73E8">02 · COSPAN<tspan class="sub" dx="7">· skills guide the agent; CLI / MCP manage the job</tspan></text>
+  <text x="62" y="285" class="label" style="fill:#1A73E8">02 · AXISCROSSWEAVE<tspan class="sub" dx="7">· skills guide the agent; CLI / MCP manage the job</tspan></text>
   <rect x="236" y="312" width="604" height="28" rx="6" fill="#FEF7E0" stroke="#F29900" stroke-width="1.5"/>
   <text x="246" y="330" font-size="11" font-weight="700" class="mono" style="fill:#B06000">wait &lt;id&gt; --timeout 20m</text>
   <text x="414" y="330" font-size="10" class="mono" style="fill:#B06000">silent until ready</text>

@@ -1,8 +1,10 @@
-<p align="center"><img src="assets/logo/cospan.svg" width="330" alt="COSPAN"></p>
+<p align="center"><img src="assets/logo/cospan.svg" width="330" alt="AXISCROSSWEAVE"></p>
 
-<h1 align="center">Cospan: Cross-Harness Coding Agent CLI, Plugin &amp; MCP</h1>
+<h1 align="center">AxisCrossWeave: Cross-Harness Coding Agent CLI, Plugin &amp; MCP</h1>
 
 <p align="center"><a href="README.md">English</a> | <a href="README.zh-CN.md">Simplified Chinese</a></p>
+
+> **About the name** — **AxisCrossWeave** is the English rendering of 合纵连横 (_Vertical and Horizontal Alliances_): **axis** + **cross** + **weave**, for weaving peer coding-agent CLIs across both axes. This project is a fork of [keli-wen/cospan](https://github.com/keli-wen/cospan) with an added Cursor harness driver. To stay compatible with the upstream ecosystem, the CLI binary (`cospan`), config directory (`~/.cospan/`), MCP tool names (`cospan_*`), slash commands (`/cospan:*`), and plugin IDs (`cospan@cospan`) deliberately keep their original identifiers.
 
 <p align="center">
   <a href="https://antigravity.google/product/antigravity-cli"><img src="assets/badges/antigravity-plugin.svg" height="20" alt="Antigravity: plugin"></a> <a href="https://developers.openai.com/codex/"><img src="assets/badges/codex-plugin.svg" height="20" alt="Codex: plugin"></a> <a href="#install"><img src="assets/badges/dsh-plugin.svg" height="20" alt="DeepSeek Harness: plugin"></a><br>
@@ -13,21 +15,21 @@
 **Unified orchestration across coding agents — call Codex, Claude Code, Antigravity, DeepSeek Harness, and Grok Build from one another.**
 A zero-dependency CLI, native host plugin, and stdio MCP server for background async delegation and programmable cross-harness workflows ([`cospan-flow`](#cospan-flow)).
 
-[![Cospan orchestration adapter connecting Antigravity, Codex, Claude Code, and DeepSeek Harness](assets/design.png)](assets/design.svg)
+[![AxisCrossWeave orchestration adapter connecting Antigravity, Codex, Claude Code, and DeepSeek Harness](assets/design.png)](assets/design.svg)
 
-<p align="center"><a href="#install"><b>Install</b></a> · <a href="#core-cujs"><b>Core CUJs</b></a> · <a href="#cospan-flow"><b>cospan-flow</b></a> · <a href="#how-it-works"><b>How It Works</b></a> · <a href="#how-cospan-compares"><b>Compare</b></a> · <a href="#faq"><b>FAQ</b></a></p>
+<p align="center"><a href="#install"><b>Install</b></a> · <a href="#core-cujs"><b>Core CUJs</b></a> · <a href="#cospan-flow"><b>cospan-flow</b></a> · <a href="#how-it-works"><b>How It Works</b></a> · <a href="#how-axiscrossweave-compares"><b>Compare</b></a> · <a href="#faq"><b>FAQ</b></a></p>
 
 ## 40s Demo
 
 https://github.com/user-attachments/assets/f51a33fc-486c-479c-95d5-3cf35a1aeab1
 
-## Why Cospan
+## Why AxisCrossWeave
 
 Frontier coding models perform best inside the native harnesses they were co-trained with—so the real unit of orchestration is **`Model × Harness`**, and different ecosystems bring distinct strengths: **Gemini 4 Carbon** (`agy`) for architecture and planning, **GPT-6.2-Sol** (`codex`) for deep bug-hunting review, **GPT-6.1-Terra** (`codex`) for live GUI and browser computer use, and **Claude** (`claude`) for frontend craft. Combining them unlocks massive leverage; humans can bridge harnesses manually with handoff prompts today, but orchestration belongs to the agents themselves.
 
-Inspired and battle-tested by [`agy-staff`](https://github.com/keli-wen/agy-staff), Cospan turns cross-harness delegation into an **async, progressively disclosed protocol** behind one unified adapter: your host dispatches peer `Model × Harness` units in the background, stays unblocked with a clean context window, and pulls live status or full execution traces only when needed. Reach for `/cospan-<harness>` for ad-hoc dispatches, or codify recurring multi-step loops into reusable, host-agnostic workflows with [`cospan-flow`](#cospan-flow).
+Inspired and battle-tested by [`agy-staff`](https://github.com/keli-wen/agy-staff), AxisCrossWeave turns cross-harness delegation into an **async, progressively disclosed protocol** behind one unified adapter: your host dispatches peer `Model × Harness` units in the background, stays unblocked with a clean context window, and pulls live status or full execution traces only when needed. Reach for `/cospan-<harness>` for ad-hoc dispatches, or codify recurring multi-step loops into reusable, host-agnostic workflows with [`cospan-flow`](#cospan-flow).
 
-![Why Cospan minimalist line-art diagram: moving from manual handoff ("You are the router") to Cospan ("Agents orchestrate peers") across Model × Harness units with async progressive disclosure](assets/why.png)
+![Why AxisCrossWeave minimalist line-art diagram: moving from manual handoff ("You are the router") to AxisCrossWeave ("Agents orchestrate peers") across Model × Harness units with async progressive disclosure](assets/why.png)
 
 ## Core CUJs
 
@@ -44,10 +46,10 @@ Invoke `/cospan-<harness>` (or `/cospan:<harness>` in Claude Code, `$cospan:<har
 
 ### Unified live sidebar (`agy` & `dsh`)
 
-Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the unified Cospan sidebar panel—tracking live background runs across all connected harnesses, inspecting Q&A outputs, and aggregating sibling Git worktrees (`wt:*`) in one view ([Install ↓](#install)):
+Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the unified AxisCrossWeave sidebar panel—tracking live background runs across all connected harnesses, inspecting Q&A outputs, and aggregating sibling Git worktrees (`wt:*`) in one view ([Install ↓](#install)):
 
 <p align="center">
-  <img src="assets/sidebar-extension.png" width="420" alt="Unified Cospan sidebar panel inside Antigravity (agy) and DeepSeek Harness (dsh) tracking Codex, Claude Code, Antigravity worktree, and DeepSeek Harness tasks">
+  <img src="assets/sidebar-extension.png" width="420" alt="Unified AxisCrossWeave sidebar panel inside Antigravity (agy) and DeepSeek Harness (dsh) tracking Codex, Claude Code, Antigravity worktree, and DeepSeek Harness tasks">
 </p>
 
 ### Cross-ecosystem workflows
@@ -159,11 +161,11 @@ export default async ({ prompt: taskPrompt }) => {
 Requires **Node.js `>= 20.6`** plus whichever coding agent CLIs you want to connect (`agy`, `claude`, `codex`, `dsh`, `grok`, `cursor-agent`).
 
 > [!TIP]
-> <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **Recommended — For agents:** Paste this into any coding agent to let it detect your environment, install Cospan, and verify CLI contracts automatically:
+> <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **Recommended — For agents:** Paste this into any coding agent to let it detect your environment, install AxisCrossWeave, and verify CLI contracts automatically:
 >
 > ```text
 > Read the raw text of https://raw.githubusercontent.com/keli-wen/cospan/master/docs/INSTALL_FOR_AGENTS.md
-> (curl it — do not work from a summary) and follow it to install and verify Cospan for the harness you are running in.
+> (curl it — do not work from a summary) and follow it to install and verify AxisCrossWeave for the harness you are running in.
 > Respond in the user's language.
 > ```
 
@@ -214,7 +216,7 @@ agent login            # or export CURSOR_API_KEY=...
 agent --version
 ```
 
-Any installed cospan host (Claude Code, Codex, Antigravity, DeepSeek Harness, Grok Build, or the stdio MCP server) can then dispatch to it with `send --to cursor`. Restart Claude Code, Codex, or Grok Build afterwards so the plugin loads.
+Any installed AxisCrossWeave host (Claude Code, Codex, Antigravity, DeepSeek Harness, Grok Build, or the stdio MCP server) can then dispatch to it with `send --to cursor`. Restart Claude Code, Codex, or Grok Build afterwards so the plugin loads.
 
 </details>
 
@@ -244,24 +246,24 @@ Claude Code and Codex cache plugins by version and require a restart after upgra
 
 Cursor has no built-in model aliases and no `--effort` flag: `auto` keeps the account default (no `--model` emitted), full IDs come from `agent models`, and custom aliases can be added under `mappings.cursor` in `~/.cospan/config.json`. Read-only delegation uses `--mode ask` (plain `-p` can still write files).
 
-_More harnesses are on the way—Cospan's driver layer is designed to plug in additional coding agent CLIs cleanly._
+_More harnesses are on the way—AxisCrossWeave's driver layer is designed to plug in additional coding agent CLIs cleanly._
 
 ## How It Works
 
 The timeline below follows a background task from dispatch to completion. Your host agent delegates a peer `Model × Harness` unit via `send`, waits non-blockingly (`wait` / batch `WaitAll`), inspects a bounded `<= 8 KiB` activity snapshot via `observe` only when needed, collects the clean report and diff, and can resume the exact same native session via `continue`:
 
-[![Cospan async delegation and progressive disclosure lifecycle: host dispatches a peer Model x Harness via send, waits non-blockingly, observes bounded <= 8 KiB snapshots on demand, and resumes via continue](assets/integration.png)](assets/integration.svg)
+[![AxisCrossWeave async delegation and progressive disclosure lifecycle: host dispatches a peer Model x Harness via send, waits non-blockingly, observes bounded <= 8 KiB snapshots on demand, and resumes via continue](assets/integration.png)](assets/integration.svg)
 
 Full peer stream logs live out-of-tree under `~/.cospan/trajectories/` so your repo stays clean. Wait expiry leaves the detached worker running; `cancel <id>` terminates the job and its descendant process group cleanly.
 
-## How Cospan Compares
+## How AxisCrossWeave Compares
 
-| Approach                                       | Representative Tools                         | Core Difference from Cospan                                                                                                                                                                                   |
-| :--------------------------------------------- | :------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **One-way bridge plugins**                     | `openai/codex-plugin-cc`, `agy-staff`        | Scoped to calling a single peer from one host (e.g., Claude Code → Codex). Cospan is **symmetric across all 5 harnesses**, adding batch `WaitAll`, unified worktree sidebars, and programmable `cospan-flow`. |
-| **Centralized agent workbenches**              | T3 Code, Orca, Multica, AgentsRoom           | Standalone desktop ADEs or web boards where humans switch sessions in a new UI. Cospan is a **decentralized plugin & CLI**: stay in your primary client and let your host agent dispatch peers on demand.     |
-| **API proxies & model routers**                | `claude-code-router`, `9router`, CLIProxyAPI | Swap raw model APIs behind one client shell, losing native tool loops and client-only capabilities. Cospan invokes official native headless CLIs locally, preserving full **`Model × Harness`** co-training.  |
-| **Manual Git worktrees & copy-paste handoffs** | Shell scripts, manual terminal tabs          | Humans manually copy prompts, watch runs, and relay diffs. Cospan automates non-blocking background runs (`send`/`wait`), bounded `<= 8 KiB` snapshots (`observe`), and multi-stage `cospan-flow` pipelines.  |
+| Approach                                       | Representative Tools                         | Core Difference from AxisCrossWeave                                                                                                                                                                                   |
+| :--------------------------------------------- | :------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **One-way bridge plugins**                     | `openai/codex-plugin-cc`, `agy-staff`        | Scoped to calling a single peer from one host (e.g., Claude Code → Codex). AxisCrossWeave is **symmetric across all 5 harnesses**, adding batch `WaitAll`, unified worktree sidebars, and programmable `cospan-flow`. |
+| **Centralized agent workbenches**              | T3 Code, Orca, Multica, AgentsRoom           | Standalone desktop ADEs or web boards where humans switch sessions in a new UI. AxisCrossWeave is a **decentralized plugin & CLI**: stay in your primary client and let your host agent dispatch peers on demand.     |
+| **API proxies & model routers**                | `claude-code-router`, `9router`, CLIProxyAPI | Swap raw model APIs behind one client shell, losing native tool loops and client-only capabilities. AxisCrossWeave invokes official native headless CLIs locally, preserving full **`Model × Harness`** co-training.  |
+| **Manual Git worktrees & copy-paste handoffs** | Shell scripts, manual terminal tabs          | Humans manually copy prompts, watch runs, and relay diffs. AxisCrossWeave automates non-blocking background runs (`send`/`wait`), bounded `<= 8 KiB` snapshots (`observe`), and multi-stage `cospan-flow` pipelines.  |
 
 _For a deeper trade-off breakdown, see [Appendix: Comparison with Related Approaches](https://lastwhisper.dev/en/zen-of-harness-engineering/cospan-intro/#appendix-comparison-with-related-approaches)._
 
@@ -269,17 +271,17 @@ _For a deeper trade-off breakdown, see [Appendix: Comparison with Related Approa
 
 ### Can I call OpenAI Codex from Claude Code (and vice versa)?
 
-Yes. Cospan supports bidirectional, peer-to-peer delegation across **Antigravity (`agy`)**, **OpenAI Codex (`codex`)**, **Claude Code (`claude`)**, **DeepSeek Harness (`dsh`)**, **Grok Build (`grok`)**, and **Cursor Agent CLI (`cursor`)** via native host slash commands (`/cospan:codex` in Claude Code, `$cospan:claude` or `$cospan:agy` in Codex, `/cospan-*` in Antigravity and DSH) and its stdio MCP server.
+Yes. AxisCrossWeave supports bidirectional, peer-to-peer delegation across **Antigravity (`agy`)**, **OpenAI Codex (`codex`)**, **Claude Code (`claude`)**, **DeepSeek Harness (`dsh`)**, **Grok Build (`grok`)**, and **Cursor Agent CLI (`cursor`)** via native host slash commands (`/cospan:codex` in Claude Code, `$cospan:claude` or `$cospan:agy` in Codex, `/cospan-*` in Antigravity and DSH) and its stdio MCP server.
 
 ### How do I orchestrate Claude Code, Codex, and Antigravity together in one workflow?
 
 Use `/cospan-<harness>` for ad-hoc background dispatches, or save recurring multi-step pipelines in `.cospan/flows/<name>/flow.mjs` with `cospan/flow` (`agent`, `synthesize`, `orchestrate`, `refine`) and trigger them from any host via `/cospan-flow`.
 
-### Does Cospan require a new IDE, API keys, or reverse proxies?
+### Does AxisCrossWeave require a new IDE, API keys, or reverse proxies?
 
-No. Cospan runs locally as a pure ESM Node.js CLI, native plugin, and MCP server on top of the official CLIs you already authenticate (`agy`, `codex`, `claude`, `dsh`, `grok`, `cursor-agent`), reusing your existing subscriptions without proxying credentials.
+No. AxisCrossWeave runs locally as a pure ESM Node.js CLI, native plugin, and MCP server on top of the official CLIs you already authenticate (`agy`, `codex`, `claude`, `dsh`, `grok`, `cursor-agent`), reusing your existing subscriptions without proxying credentials.
 
-### How does Cospan avoid bloating my main context window?
+### How does AxisCrossWeave avoid bloating my main context window?
 
 Detached background workers write raw event streams out-of-tree under `~/.cospan/trajectories/`. Your host agent stays unblocked, pulls bounded `<= 8 KiB` `observe` snapshots only when needed, and receives concise final deliverables—or compact L0 git change manifests during `refine()` loops.
 
@@ -290,6 +292,6 @@ Detached background workers write raw event streams out-of-tree under `~/.cospan
 ## References and License
 
 - **Deep Dive** — [cospan: Unified Orchestration Across Coding Agents](https://lastwhisper.dev/en/zen-of-harness-engineering/cospan-intro/) ([中文版](https://lastwhisper.dev/zen-of-harness-engineering/cospan-intro/)) · Design rationale behind `Model × Harness`, async progressive disclosure, real-world multi-harness workflows, and reflections toward `cospan-flow`.
-- **[`agy-staff`](https://github.com/keli-wen/agy-staff)** — Hire Google's Antigravity CLI (`agy`) as a fast worker and second brain across Claude Code, Codex, DeepSeek Harness, Pi, and OpenCode. Cospan generalizes the async `jobs` protocol and progressive disclosure architecture first pioneered and benchmarked in `agy-staff` ([Bench v1 Tech Report](https://lastwhisper.dev/en/zen-of-harness-engineering/agy-staff-bench-v1/)).
+- **[`agy-staff`](https://github.com/keli-wen/agy-staff)** — Hire Google's Antigravity CLI (`agy`) as a fast worker and second brain across Claude Code, Codex, DeepSeek Harness, Pi, and OpenCode. AxisCrossWeave generalizes the async `jobs` protocol and progressive disclosure architecture first pioneered and benchmarked in `agy-staff` ([Bench v1 Tech Report](https://lastwhisper.dev/en/zen-of-harness-engineering/agy-staff-bench-v1/)).
 - **Community** — [LINUX DO](https://linux.do/) (_Where possible begins_, a developer & AI community).
 - **License** — [MIT](LICENSE) © 2026 Keli Wen · Release notes in [`docs/releases/`](docs/releases/) · Architecture & contributor guide in [`AGENTS.md`](AGENTS.md).

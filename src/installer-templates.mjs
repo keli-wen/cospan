@@ -251,7 +251,7 @@ export function renderAgyHostTargetSkill({ targetId, cospanBin, platform = proce
         'built-in subagents, or a detached cospan session.'
       : '';
   const desc =
-    `Point-to-point headless delegation to ${doc.title} via cospan. ` +
+    `Point-to-point headless delegation to ${doc.title} via AxisCrossWeave. ` +
     `${doc.strengths} Model shortcuts include ${formatTargetModelShortcuts(targetId)}.${selfNote}`;
   const extraSection = renderAgyTargetExtraSection(targetId);
   const continueNote = useInlineWait
@@ -339,26 +339,26 @@ export function renderAgySidecarManifest({ sidecarServerPath = SIDECAR_SERVER_PA
     command: process.execPath,
     args: [sidecarServerPath],
     restart_policy: 'always',
-    display_name: 'Cospan',
+    display_name: 'AxisCrossWeave',
     description:
-      'Live workspace delegation board for Cospan tasks across Antigravity, Codex, ' +
+      'Live workspace delegation board for AxisCrossWeave tasks across Antigravity, Codex, ' +
       'Claude Code, DeepSeek Harness, and Grok Build.',
     has_web_ui: true,
     agent_permissions: {
       allows_user_interactions: false,
     },
     ui_config: {
-      display_name: 'Cospan',
+      display_name: 'AxisCrossWeave',
       views: [
         {
           path: '/',
           entrypoint: 'SIDECAR_UI_ENTRYPOINT_AUX_PANE',
-          title: 'Cospan',
+          title: 'AxisCrossWeave',
         },
         {
           path: '/',
           entrypoint: 'SIDECAR_UI_ENTRYPOINT_SIDEBAR',
-          title: 'Cospan',
+          title: 'AxisCrossWeave',
         },
       ],
     },
@@ -420,7 +420,8 @@ export function renderCodexHostTargetSkill({ targetId, cospanBin }) {
         'cospan session.'
       : '';
   const desc =
-    `Point-to-point headless delegation to ${doc.title} via cospan ($cospan:${targetId}). ` +
+    `Point-to-point headless delegation to ${doc.title} via AxisCrossWeave ` +
+    `($cospan:${targetId}). ` +
     `${doc.strengths} Model shortcuts include ${formatTargetModelShortcuts(targetId)}.${selfNote}`;
   const extraSection = renderCodexTargetExtraSection(targetId);
   return (
@@ -449,7 +450,7 @@ export function renderCodexHostTargetSkill({ targetId, cospanBin }) {
 
 export function renderCodexHostJobsSkill() {
   return (
-    `---\nname: jobs\ndescription: Internal lifecycle reference for cospan detached jobs ` +
+    `---\nname: jobs\ndescription: Internal lifecycle reference for AxisCrossWeave detached jobs ` +
     `inside Codex.\nuser-invocable: false\n---\n\n` +
     `# cospan:jobs (Codex Host Protocol)\n\n` +
     `Use the \`cospan\` MCP tools with \`cwd\` set to your active workspace root ` +

@@ -26,7 +26,7 @@
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
-    "displayName": "Cospan",
+    "displayName": "AxisCrossWeave",
     "shortDescription": "Delegate tasks or run programmable cross-harness workflows across Antigravity, Codex, Claude Code, DeepSeek Harness, and Grok Build.",
     "developerName": "Keli Wen",
     "category": "Developer Tools",

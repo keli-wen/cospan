@@ -1,8 +1,10 @@
-<p align="center"><img src="assets/logo/cospan.svg" width="330" alt="COSPAN"></p>
+<p align="center"><img src="assets/logo/cospan.svg" width="330" alt="AXISCROSSWEAVE"></p>
 
-<h1 align="center">Cospan：跨 Coding Agent 统一编排 CLI、插件与 MCP</h1>
+<h1 align="center">AxisCrossWeave：跨 Coding Agent 统一编排 CLI、插件与 MCP</h1>
 
 <p align="center"><a href="README.md">English</a> | <a href="README.zh-CN.md">简体中文</a></p>
+
+> **关于名称** —— **AxisCrossWeave** 是「合纵连横」的英文构词：axis（轴）+ cross（纵横）+ weave（交织），取「把各家 Coding Agent CLI 沿纵横两轴编织互联」之意。本项目 fork 自 [keli-wen/cospan](https://github.com/keli-wen/cospan)，并新增了 Cursor 驱动。为保持与上游生态兼容，CLI 命令（`cospan`）、配置目录（`~/.cospan/`）、MCP 工具名（`cospan_*`）、slash 命令（`/cospan:*`）与插件 ID（`cospan@cospan`）沿用原有标识符，不随品牌名改动。
 
 <p align="center">
   <a href="https://antigravity.google/product/antigravity-cli"><img src="assets/badges/antigravity-plugin.svg" height="20" alt="Antigravity: plugin"></a> <a href="https://developers.openai.com/codex/"><img src="assets/badges/codex-plugin.svg" height="20" alt="Codex: plugin"></a> <a href="#安装"><img src="assets/badges/dsh-plugin.svg" height="20" alt="DeepSeek Harness: plugin"></a><br>
@@ -13,7 +15,7 @@
 **跨 Coding Agent 的统一后台协作——让 Claude Code、Codex、Antigravity、DeepSeek Harness 和 Grok Build 互相调用。**
 零运行时依赖的本地 CLI、原生宿主插件与 stdio MCP Server，既能一句话在后台随手派活，也能把高频配合写成可复用的跨客户端工作流（[`cospan-flow`](#cospan-flow)）。
 
-[![Cospan 连接 Antigravity、Codex、Claude Code 与 DeepSeek Harness](assets/design.png)](assets/design.svg)
+[![AxisCrossWeave 连接 Antigravity、Codex、Claude Code 与 DeepSeek Harness](assets/design.png)](assets/design.svg)
 
 <p align="center"><a href="#安装"><b>安装</b></a> · <a href="#常见用法"><b>常见用法</b></a> · <a href="#cospan-flow"><b>cospan-flow</b></a> · <a href="#底层机制"><b>底层机制</b></a> · <a href="#与同类方案对比"><b>方案对比</b></a> · <a href="#faq"><b>FAQ</b></a></p>
 
@@ -21,13 +23,13 @@
 
 https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
-## 为什么做 Cospan
+## 为什么做 AxisCrossWeave
 
 各家强力编程模型，往往都是在自家配套的客户端和工具链里调教得最好——所以真正该被调用的最小单位其实是**“模型 + 它自家的原生客户端”**。不同模型各有擅长：**Gemini 4 Carbon**（`agy`）适合做架构设计和方案规划，**GPT-6.2-Sol**（`codex`）适合深挖代码漏洞做 Review，**GPT-6.1-Terra**（`codex`）适合配合 Codex 直接操作浏览器测页面，而 **Claude**（`claude`）写前端界面和交互细节很稳。以前想把它们配合起来，只能人肉在不同窗口之间来回复制粘贴“传话”；现在可以让当前对话里的 AI 直接把活派给另一家。
 
-沿用了 [`agy-staff`](https://github.com/keli-wen/agy-staff) 验证过的思路，Cospan 把跨客户端派活做成了**默认丢到后台跑、结果按需看**的模式：主对话把任务发出去之后不会卡住，也不会被对方翻文件、跑命令的过程刷屏，平时只收回总结好的结论，真要盯进度或查完整执行记录时再拉取即可。临时找帮手用 `/cospan-<工具>` 一句话派活；经常重复的多步闭环，直接用 [`cospan-flow`](#cospan-flow) 沉淀成不挑宿主的跨客户端工作流反复调用。
+沿用了 [`agy-staff`](https://github.com/keli-wen/agy-staff) 验证过的思路，AxisCrossWeave 把跨客户端派活做成了**默认丢到后台跑、结果按需看**的模式：主对话把任务发出去之后不会卡住，也不会被对方翻文件、跑命令的过程刷屏，平时只收回总结好的结论，真要盯进度或查完整执行记录时再拉取即可。临时找帮手用 `/cospan-<工具>` 一句话派活；经常重复的多步闭环，直接用 [`cospan-flow`](#cospan-flow) 沉淀成不挑宿主的跨客户端工作流反复调用。
 
-![Why Cospan 极简线条插画：从人肉传话（You are the router）变成让 AI 之间直接互相派活（Agents orchestrate peers）](assets/why.png)
+![Why AxisCrossWeave 极简线条插画：从人肉传话（You are the router）变成让 AI 之间直接互相派活（Agents orchestrate peers）](assets/why.png)
 
 ## 常见用法
 
@@ -44,10 +46,10 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
 ### 统一任务侧边栏（`agy` 和 `dsh`）
 
-装在 **Antigravity (`agy`)** 或 **DeepSeek Harness (`dsh`)** 里时，还会多出一个统一的 Cospan 侧边栏——各家的后台任务走到哪一步、你问了什么、对方答了什么都能点开看，同一个仓库下不同 Git worktree（`wt:*`）的任务也会自动归到一起（[安装方式 ↓](#安装)）：
+装在 **Antigravity (`agy`)** 或 **DeepSeek Harness (`dsh`)** 里时，还会多出一个统一的 AxisCrossWeave 侧边栏——各家的后台任务走到哪一步、你问了什么、对方答了什么都能点开看，同一个仓库下不同 Git worktree（`wt:*`）的任务也会自动归到一起（[安装方式 ↓](#安装)）：
 
 <p align="center">
-  <img src="assets/sidebar-extension.png" width="420" alt="Antigravity (agy) 与 DeepSeek Harness (dsh) 中的 Cospan 统一侧边栏面板截图，展示 Codex、Claude Code、Antigravity worktree 与 DeepSeek Harness 并行任务">
+  <img src="assets/sidebar-extension.png" width="420" alt="Antigravity (agy) 与 DeepSeek Harness (dsh) 中的 AxisCrossWeave 统一侧边栏面板截图，展示 Codex、Claude Code、Antigravity worktree 与 DeepSeek Harness 并行任务">
 </p>
 
 ### 跨工具配合的几个常见场景
@@ -163,7 +165,7 @@ export default async ({ prompt: taskPrompt }) => {
 >
 > ```text
 > 请读取 https://raw.githubusercontent.com/keli-wen/cospan/master/docs/INSTALL_FOR_AGENTS.md 的原始内容
-> （用 curl 拉取原文，不要只看摘要），按里面的步骤为当前客户端安装并验证 Cospan，最后用中文告诉我结果。
+> （用 curl 拉取原文，不要只看摘要），按里面的步骤为当前客户端安装并验证 AxisCrossWeave，最后用中文告诉我结果。
 > ```
 
 <details>
@@ -243,24 +245,24 @@ Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端�
 
 Cursor CLI 没有内置模型别名，也没有 `--effort` 参数：`auto` 表示沿用账号默认模型（不传 `--model`），完整 ID 用 `agent models` 查看，自定义别名可写在 `~/.cospan/config.json` 的 `mappings.cursor` 里。只读委派用 `--mode ask`（普通 `-p` 仍可能写文件）。
 
-_后续还会陆续接入更多工具——Cospan 的驱动层设计得比较轻量，接入新的编程 Agent CLI 很方便。_
+_后续还会陆续接入更多工具——AxisCrossWeave 的驱动层设计得比较轻量，接入新的编程 Agent CLI 很方便。_
 
 ## 底层机制
 
 下面这张时序图展示了一个跨客户端后台任务的完整生命周期：主 Agent 通过 `send` 将任务交给目标 `Model × Harness` 在后台独立运行，随后通过 `wait`（含多任务批量 `WaitAll`）非阻塞等待结果；需要了解进展时通过 `observe` 按需拉取不超过 `8 KiB` 的活动快照，回收干净的结论与改动摘要，必要时直接用 `continue` 恢复同一段原生会话：
 
-[![Cospan 异步委派与渐进式披露生命周期：主 Agent 通过 send 派发后台任务，非阻塞等待，按需 observe 限长快照，并可通过 continue 恢复原会话](assets/integration.png)](assets/integration.svg)
+[![AxisCrossWeave 异步委派与渐进式披露生命周期：主 Agent 通过 send 派发后台任务，非阻塞等待，按需 observe 限长快照，并可通过 continue 恢复原会话](assets/integration.png)](assets/integration.svg)
 
 子进程完整的原始事件日志保存在仓库目录外的 `~/.cospan/trajectories/`，避免污染当前工作区。单次等待到期不会中断后台执行，需要停止时通过 `cancel <id>` 清理任务及整个子进程组。
 
 ## 与同类方案对比
 
-| 方案类别                   | 代表项目                                     | 与 Cospan 的核心区别                                                                                                                                                          |
-| :------------------------- | :------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **单向 / 点对点桥接插件**  | `openai/codex-plugin-cc`、`agy-staff`        | 聚焦于单一宿主调用单一目标（如仅 Claude Code → Codex）。Cospan 支持**多端对称互调**，补齐了多任务批量 `WaitAll`、跨 worktree 侧边栏与可编程工作流 `cospan-flow`。             |
-| **中心化多端工作台**       | T3 Code、Orca、Multica、AgentsRoom           | 提供独立的桌面 IDE 或任务看板，由人类在新界面里切分支和建会话。Cospan 是**去中心化插件与 CLI**：留在你原本的主力客户端里，由当前主 Agent 按需在后台自主派活。                 |
-| **API 反代与模型路由**     | `claude-code-router`、`9router`、CLIProxyAPI | 在同一个外壳里替换底层模型 API，容易损失原生工具链调教与独占能力。Cospan 直接本地调用官方原生无头 CLI，始终保留完整的 **`Model × Harness`**（如 Codex Terra 浏览器控制）。    |
-| **手动 Git Worktree 切换** | Shell 脚本、多终端窗口手动复制               | 需要人工来回传话、盯进度与搬运 Diff。Cospan 自动处理非阻塞派发（`send`/`wait`）、限长 `<= 8 KiB` 进度查看（`observe`）以及多阶段闭环（`synthesize`/`orchestrate`/`refine`）。 |
+| 方案类别                   | 代表项目                                     | 与 AxisCrossWeave 的核心区别                                                                                                                                                          |
+| :------------------------- | :------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **单向 / 点对点桥接插件**  | `openai/codex-plugin-cc`、`agy-staff`        | 聚焦于单一宿主调用单一目标（如仅 Claude Code → Codex）。AxisCrossWeave 支持**多端对称互调**，补齐了多任务批量 `WaitAll`、跨 worktree 侧边栏与可编程工作流 `cospan-flow`。             |
+| **中心化多端工作台**       | T3 Code、Orca、Multica、AgentsRoom           | 提供独立的桌面 IDE 或任务看板，由人类在新界面里切分支和建会话。AxisCrossWeave 是**去中心化插件与 CLI**：留在你原本的主力客户端里，由当前主 Agent 按需在后台自主派活。                 |
+| **API 反代与模型路由**     | `claude-code-router`、`9router`、CLIProxyAPI | 在同一个外壳里替换底层模型 API，容易损失原生工具链调教与独占能力。AxisCrossWeave 直接本地调用官方原生无头 CLI，始终保留完整的 **`Model × Harness`**（如 Codex Terra 浏览器控制）。    |
+| **手动 Git Worktree 切换** | Shell 脚本、多终端窗口手动复制               | 需要人工来回传话、盯进度与搬运 Diff。AxisCrossWeave 自动处理非阻塞派发（`send`/`wait`）、限长 `<= 8 KiB` 进度查看（`observe`）以及多阶段闭环（`synthesize`/`orchestrate`/`refine`）。 |
 
 _更详细的架构取舍对比可参考深度介绍文中的 [Appendix：与常见邻近方案的对比](https://lastwhisper.dev/zen-of-harness-engineering/cospan-intro/#appendix)。_
 
@@ -270,7 +272,7 @@ _更详细的架构取舍对比可参考深度介绍文中的 [Appendix：与常
 
 ### Claude Code 和 Codex 可以互相调用吗？
 
-可以。Cospan 支持 **Antigravity (`agy`)**、**OpenAI Codex (`codex`)**、**Claude Code (`claude`)**、**DeepSeek Harness (`dsh`)**、**Grok Build (`grok`)** 与 **Cursor Agent CLI (`cursor`)** 多端双向互调（例如在 Claude Code 里用 `/cospan:codex`，在 Codex 里用 `$cospan:claude` 或 `$cospan:agy`），同时也提供标准 stdio MCP 工具。
+可以。AxisCrossWeave 支持 **Antigravity (`agy`)**、**OpenAI Codex (`codex`)**、**Claude Code (`claude`)**、**DeepSeek Harness (`dsh`)**、**Grok Build (`grok`)** 与 **Cursor Agent CLI (`cursor`)** 多端双向互调（例如在 Claude Code 里用 `/cospan:codex`，在 Codex 里用 `$cospan:claude` 或 `$cospan:agy`），同时也提供标准 stdio MCP 工具。
 
 ### 怎么把 Claude Code、Codex、Antigravity 串成一个工作流？
 
@@ -278,7 +280,7 @@ _更详细的架构取舍对比可参考深度介绍文中的 [Appendix：与常
 
 ### 需要换 IDE、额外配 API Key 或搭反向代理吗？
 
-不需要。Cospan 是零运行时依赖的本地 Node.js CLI、原生插件和 MCP Server，直接驱动你本机已登录的官方 CLI，复用现有订阅配额，不代理也不中转账号凭据。
+不需要。AxisCrossWeave 是零运行时依赖的本地 Node.js CLI、原生插件和 MCP Server，直接驱动你本机已登录的官方 CLI，复用现有订阅配额，不代理也不中转账号凭据。
 
 ### 后台同时跑多个 Agent 会不会撑爆主对话上下文？
 
@@ -291,6 +293,6 @@ _更详细的架构取舍对比可参考深度介绍文中的 [Appendix：与常
 ## 参考与许可
 
 - **深度介绍** — [cospan: 跨 Coding Agent 的统一编排](https://lastwhisper.dev/zen-of-harness-engineering/cospan-intro/)（[English](https://lastwhisper.dev/en/zen-of-harness-engineering/cospan-intro/)）· 介绍为什么以完整的 `Model × Harness` 为最小编排单位、异步委派与渐进式披露接口设计、日常跨端协作场景及走向 `cospan-flow` 的思考。
-- **[`agy-staff`](https://github.com/keli-wen/agy-staff)** — 把 Google Antigravity CLI（`agy`）作为快速帮手和第二大脑接入 Claude Code、Codex、DeepSeek Harness、Pi 与 OpenCode。Cospan 把 `agy-staff` 里率先跑通并做过评测（[Bench v1 技术报告](https://lastwhisper.dev/zen-of-harness-engineering/agy-staff-bench-v1/)）的后台任务与按需查看结果这套机制，进一步推广成了各家工具之间互相派活的通用插件。
+- **[`agy-staff`](https://github.com/keli-wen/agy-staff)** — 把 Google Antigravity CLI（`agy`）作为快速帮手和第二大脑接入 Claude Code、Codex、DeepSeek Harness、Pi 与 OpenCode。AxisCrossWeave 把 `agy-staff` 里率先跑通并做过评测（[Bench v1 技术报告](https://lastwhisper.dev/zen-of-harness-engineering/agy-staff-bench-v1/)）的后台任务与按需查看结果这套机制，进一步推广成了各家工具之间互相派活的通用插件。
 - **社区** — [LINUX DO](https://linux.do/)（新的理想型社区，_Where possible begins_），欢迎交流使用经验。
 - **许可证** — [MIT](LICENSE) © 2026 Keli Wen · 发布说明见 [`docs/releases/`](docs/releases/) · 架构与工程规范见 [`AGENTS.md`](AGENTS.md)。

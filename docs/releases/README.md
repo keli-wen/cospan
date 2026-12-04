@@ -1,4 +1,4 @@
-# Cospan Release Notes
+# AxisCrossWeave Release Notes
 
 Versioned release notes and visual release overviews live here.
 
@@ -13,7 +13,7 @@ Versioned release notes and visual release overviews live here.
 
 ## Release Header Image Convention
 
-Cospan release headers use the **Pixel Blueprint** style (`3:2` landscape, `#F8F9FA` drafting dot-grid, stepped-pixel chamfered cards, `#3B35B5` / `#00C48C` / `#00B4FF` / `#D97757` palette) and are generated via **`cospan-codex`** (`codex` built-in `image_gen`), with prompts and style references tracked in [`../../releases/assets/prompt.json`](../../releases/assets/prompt.json).
+AxisCrossWeave release headers use the **Pixel Blueprint** style (`3:2` landscape, `#F8F9FA` drafting dot-grid, stepped-pixel chamfered cards, `#3B35B5` / `#00C48C` / `#00B4FF` / `#D97757` palette) and are generated via **`cospan-codex`** (`codex` built-in `image_gen`), with prompts and style references tracked in [`../../releases/assets/prompt.json`](../../releases/assets/prompt.json).
 
 **Layout follows the release, not a fixed 2×2 grid**: Pixel Blueprint locks the visual language (grid, pixel-chamfer frames, palette, typography), while each release picks the layout that fits its actual scope—`1×1` hero schematic for a single flagship capability, `1×2` split for two pillars or before/after, `1×3` / `1+2` bento for three highlights, or `2×2` when a release genuinely has four equal pillars.
 
@@ -45,11 +45,11 @@ Every release doc (and its corresponding GitHub Release body) ends with an agent
 ## Upgrade
 
 > [!TIP]
-> **Recommended — For coding agents:** Paste this into any coding agent to upgrade Cospan to `<tag>` and verify CLI contracts for your current harness automatically:
+> **Recommended — For coding agents:** Paste this into any coding agent to upgrade AxisCrossWeave to `<tag>` and verify CLI contracts for your current harness automatically:
 >
 > ```text
 > Read the raw text of https://raw.githubusercontent.com/keli-wen/cospan/master/docs/INSTALL_FOR_AGENTS.md
-> (curl it — do not work from a summary) and follow it to upgrade Cospan to <tag> and verify it for the harness you are running in.
+> (curl it — do not work from a summary) and follow it to upgrade AxisCrossWeave to <tag> and verify it for the harness you are running in.
 > Respond in the user's language.
 > ```
 

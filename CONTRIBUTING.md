@@ -1,6 +1,6 @@
-# Contributing to Cospan
+# Contributing to AxisCrossWeave
 
-Cospan is designed to be developed and verified cleanly by **both human contributors and coding agents**. This guide defines the concrete engineering rules, offline test setup, and verification matrix required before opening a pull request.
+AxisCrossWeave is designed to be developed and verified cleanly by **both human contributors and coding agents**. This guide defines the concrete engineering rules, offline test setup, and verification matrix required before opening a pull request.
 
 > **For coding agents & reviewers:** Read [`AGENTS.md`](AGENTS.md) and this file before editing code, run a pre-review cleanup pass using [`SIMPLIFY.md`](SIMPLIFY.md), and apply [`REVIEW.md`](REVIEW.md) when reviewing or preparing high-risk changes. Follow the [Verification Matrix](#verification-matrix-for-agents--humans) for every surface you touch, and report actual observed outputs—never fabricated checkmarks—in the pull request body.
 

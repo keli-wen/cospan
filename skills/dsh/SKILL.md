@@ -1,6 +1,6 @@
 ---
 name: dsh
-description: Point-to-point headless delegation to DeepSeek Harness (`dsh`) via cospan ($cospan:dsh). Delegate repository research, verification, second-opinion debugging, or implementation tasks to DeepSeek Harness CLI. Model shortcuts include `flash`, `pro`, `v4.1-flash`, `v4-pro`.
+description: Point-to-point headless delegation to DeepSeek Harness (`dsh`) via AxisCrossWeave ($cospan:dsh). Delegate repository research, verification, second-opinion debugging, or implementation tasks to DeepSeek Harness CLI. Model shortcuts include `flash`, `pro`, `v4.1-flash`, `v4-pro`.
 ---
 
 # $cospan:dsh — Delegate to DeepSeek Harness (`dsh`)

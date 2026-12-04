@@ -18,7 +18,7 @@ const CospanBoard = (function () {
       emptySessionSub: '同工作区其他会话仍有委派记录。',
       emptyWorkspaceTitle: '当前工作区暂无委派任务',
       emptyWorkspaceSub:
-        '通过 cospan 向 agy / codex / claude / dsh / grok / cursor 派发任务或运行 flow 工作流时，会实时显示在这里。',
+        '通过 AxisCrossWeave 向 agy / codex / claude / dsh / grok / cursor 派发任务或运行 flow 工作流时，会实时显示在这里。',
       waitingSessionTitle: '等待打开会话',
       showWorkspaceBtn: (n) => `查看工作区全部 (${n})`,
       queryLabel: '提问',
@@ -56,7 +56,7 @@ const CospanBoard = (function () {
       emptySessionSub: 'Tasks delegated from other sessions exist in this workspace.',
       emptyWorkspaceTitle: 'No delegated tasks yet',
       emptyWorkspaceSub:
-        'Tasks dispatched via cospan to agy, codex, claude, dsh, grok, cursor, or flow workflows appear here.',
+        'Tasks dispatched via AxisCrossWeave to agy, codex, claude, dsh, grok, cursor, or flow workflows appear here.',
       waitingSessionTitle: 'Waiting for active session',
       showWorkspaceBtn: (n) => `Show workspace (${n})`,
       queryLabel: 'Query',

@@ -2,7 +2,7 @@
   "name": "cospan-dsh",
   "version": "0.2.0",
   "private": true,
-  "description": "DeepSeek Harness Cordis plugin bundle for Cospan cross-harness async orchestration.",
+  "description": "DeepSeek Harness Cordis plugin bundle for AxisCrossWeave cross-harness async orchestration.",
   "type": "module",
   "main": "./index.mjs",
   "icon": "./icon.svg",

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 434" width="920" height="434" role="img" aria-label="Screen Studio style animated computer-use demo: camera zooms into Claude Code dispatching GPT-6.1-Terra via Cospan, pans and zooms as Codex Terra controls the macOS cursor to apply coupon SAVE20 and toggle 375px mobile view, catches a sticky banner blocking Pay CTA, and pulls back as Claude receives the async bug report">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 434" width="920" height="434" role="img" aria-label="Screen Studio style animated computer-use demo: camera zooms into Claude Code dispatching GPT-6.1-Terra via AxisCrossWeave, pans and zooms as Codex Terra controls the macOS cursor to apply coupon SAVE20 and toggle 375px mobile view, catches a sticky banner blocking Pay CTA, and pulls back as Claude receives the async bug report">
   <style>
     /* ===================================================================
        16s Screen Studio Choreography
@@ -260,7 +260,7 @@
       60.5%, 100% { opacity: 0; transform: scale(2.4); }
     }
 
-    /* Async Cospan return pulse across windows at 67.5% - 70.5% */
+    /* Async AxisCrossWeave return pulse across windows at 67.5% - 70.5% */
     .cospan-beam { animation: beam-ret 16s infinite; }
     @keyframes beam-ret {
       0%, 67.0% { opacity: 0; transform: translateX(0px); }

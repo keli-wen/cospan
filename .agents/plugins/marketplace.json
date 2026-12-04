@@ -1,7 +1,7 @@
 {
   "name": "cospan",
   "interface": {
-    "displayName": "Cospan"
+    "displayName": "AxisCrossWeave"
   },
   "plugins": [
     {

@@ -1,6 +1,6 @@
 ---
 name: claude
-description: Point-to-point headless delegation to Anthropic Claude Code (`claude`) via cospan ($cospan:claude). Delegate code review, architectural analysis, repository debugging, or scoped implementation tasks to Anthropic Claude Code CLI. Model shortcuts include `sonnet`, `opus`, `haiku`, `fable`.
+description: Point-to-point headless delegation to Anthropic Claude Code (`claude`) via AxisCrossWeave ($cospan:claude). Delegate code review, architectural analysis, repository debugging, or scoped implementation tasks to Anthropic Claude Code CLI. Model shortcuts include `sonnet`, `opus`, `haiku`, `fable`.
 ---
 
 # $cospan:claude — Delegate to Anthropic Claude Code (`claude`)

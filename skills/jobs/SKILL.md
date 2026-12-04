@@ -1,6 +1,6 @@
 ---
 name: jobs
-description: Internal lifecycle reference for cospan detached jobs inside Codex.
+description: Internal lifecycle reference for AxisCrossWeave detached jobs inside Codex.
 user-invocable: false
 ---
 

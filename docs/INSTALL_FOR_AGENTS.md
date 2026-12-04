@@ -1,14 +1,14 @@
-# Installing & Upgrading Cospan — A Guide for Coding Agents
+# Installing & Upgrading AxisCrossWeave — A Guide for Coding Agents
 
-You are a coding agent asked to install, upgrade, or verify **Cospan**. Follow this guide top to bottom. When you finish (or get blocked), report the outcome to the user **in the user's own language** — the language they have been using with you, not necessarily English.
+You are a coding agent asked to install, upgrade, or verify **AxisCrossWeave**. Follow this guide top to bottom. When you finish (or get blocked), report the outcome to the user **in the user's own language** — the language they have been using with you, not necessarily English.
 
 > [!IMPORTANT]
 > If you reached this file through a URL, read its **raw** text — `curl -fsSL https://raw.githubusercontent.com/keli-wen/cospan/master/docs/INSTALL_FOR_AGENTS.md` — or clone the repo. Fetching a rendered HTML page through a web-summarizing tool can paraphrase commands and break installation.
 
 ## 0. Prerequisites
 
-1. **Node.js `>= 20.6` and `git`** — verify `node --version` and `git --version`. Cospan uses pure ESM with zero runtime dependencies.
-2. **Target harness CLIs (`agy`, `claude`, `codex`, `dsh`, `grok`, `cursor-agent`)** — check which CLIs are installed and authenticated on this machine (`command -v agy claude codex dsh grok cursor-agent` on macOS/Linux, or `Get-Command agy, claude, codex, dsh, grok, cursor-agent` in PowerShell). Cospan only needs the host you run in plus whichever peer harnesses the user wants to delegate to.
+1. **Node.js `>= 20.6` and `git`** — verify `node --version` and `git --version`. AxisCrossWeave uses pure ESM with zero runtime dependencies.
+2. **Target harness CLIs (`agy`, `claude`, `codex`, `dsh`, `grok`, `cursor-agent`)** — check which CLIs are installed and authenticated on this machine (`command -v agy claude codex dsh grok cursor-agent` on macOS/Linux, or `Get-Command agy, claude, codex, dsh, grok, cursor-agent` in PowerShell). AxisCrossWeave only needs the host you run in plus whichever peer harnesses the user wants to delegate to.
    - **Never install or authenticate missing target CLIs yourself.** If a target CLI the user wants is missing or unauthenticated, tell them how to install/sign in to that CLI and let them handle it.
 
 ## 1. Detect Which Host Harness You Are Running In
@@ -50,7 +50,7 @@ node ~/.cospan/repo/bin/cospan.mjs install --host agy
 
 _(On Windows PowerShell, replace `~/.cospan/repo` with `"$HOME\.cospan\repo"`.)_
 
-Tell the user to **reload/restart Antigravity** if skills or the `Cospan` sidebar panel do not appear immediately.
+Tell the user to **reload/restart Antigravity** if skills or the `AxisCrossWeave` sidebar panel do not appear immediately.
 
 ## 2b. Claude Code (`claude`) — Install / Upgrade
 

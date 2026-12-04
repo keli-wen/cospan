@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Cospan stays intentionally lean: pure ESM `.mjs`, Node `>= 20`, zero runtime dependencies, and strict contract stability.
+        AxisCrossWeave stays intentionally lean: pure ESM `.mjs`, Node `>= 20`, zero runtime dependencies, and strict contract stability.
 
   - type: dropdown
     id: area

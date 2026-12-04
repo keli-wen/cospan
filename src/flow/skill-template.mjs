@@ -12,7 +12,6 @@ const GROK_BUILD_MODEL = BUILTIN_CONFIG.mappings.grok?.build || 'grok-4.7';
 const FLOW_EXAMPLE_SNIPPET = [
   '```js',
   "import { agent, refine } from 'cospan/flow';",
-  "import devPrompt from './dev.md'; // colocated .md/.txt prompts import directly as strings",
   '',
   '// Prefer globally unique `<harness>/<exact-model-id>` identifiers for version determinism:',
   `const coderAgent = agent('agy/${AGY_NEON_MODEL}', {`,
@@ -23,9 +22,7 @@ const FLOW_EXAMPLE_SNIPPET = [
   `const diffSimplifier = agent('agy/${AGY_NEON_MODEL}', { effort: 'high', readonly: true });`,
   '',
   'export default async ({ prompt: issuePrompt, cwd, trace }) => {',
-  '  let coderSession = await coderAgent.run(`${devPrompt}\\n\\n${issuePrompt}`, {',
-  "    stage: 'dev',",
-  '  });',
+  "  let coderSession = await coderAgent.run(issuePrompt, { stage: 'dev' });",
   '  const unresolvedBlockers = [];',
   '  const simplificationNotes = [];',
   '',
@@ -100,13 +97,12 @@ const CORE_FLOW_PRINCIPLES =
   `prominently as **Unresolved Review Blockers requiring human/host sign-off**—never relabel ` +
   `them as \`non-blocking\`. Reserve non-blocking \`FYI\` downgrades strictly for optional ` +
   `polish passes such as \`simplify\` (capped at \`maxRounds: 1\`).\n` +
-  `7. **Parallelize orthogonal work and read-only evaluators**: Fan out independent ` +
-  `read-only review or verification lenses together (via \`Promise.all\` or \`synthesize\`) ` +
-  `and consolidate their findings into a single fix pass rather than chaining separate ` +
-  `review-fix loops back to back. Partition parallel writers by core conflict domain ` +
-  `rather than strict zero-file overlap—assign a single owner or final merge step for ` +
-  `shared hotspot files (locales, registries, route tables, shared headers) instead of ` +
-  `serializing otherwise independent work.\n` +
+  `7. **Parallelize independent work; chain dependent passes**: Fan out genuinely ` +
+  `independent read-only lenses (via \`Promise.all\` or \`synthesize\`, e.g. a standalone ` +
+  `multi-lens review report) and partition parallel writers by core conflict domain ` +
+  `instead of serializing unrelated work. Keep dependent review-fix passes (e.g. ` +
+  `correctness \`review\` -> post-fix \`simplify\`) cleanly chained with native ` +
+  `\`refine()\` instead of hand-rolling custom JS evaluators around LLM agents.\n` +
   `8. **Verify locally before external side effects**: Run fast targeted checks during ` +
   `iteration, then complete full gates and isolated interactive/smoke verification ` +
   `*before* preview deployments, PR publication, or external notifications so defects ` +
@@ -160,10 +156,10 @@ function renderPrimitivesBody() {
     `\`.evaluations\`. \`evaluator\` accepts an \`agent(...)\` preset (\`readonly: true\`, ` +
     `L0 git workspace pointer with \`baseHead\` and evaluator session reuse via \`.continue()\`) ` +
     `or a JS function \`(session, { round, stage, criteria }) => { pass, summary?, feedback? }\` ` +
-    `(e.g. shell checks or \`synthesize()\` panels). Set \`maxRounds: 0\` for one-shot ` +
+    `for deterministic shell/test checks. Set \`maxRounds: 0\` for one-shot ` +
     `evaluation without rework.\n\n` +
     CORE_FLOW_PRINCIPLES +
-    `## Chainable Example (\`.cospan/flows/dev/flow.mjs\` + colocated \`./dev.md\`)\n\n` +
+    `## Chainable Example (\`.cospan/flows/dev/flow.mjs\`)\n\n` +
     `${FLOW_EXAMPLE_SNIPPET}\n`
   );
 }

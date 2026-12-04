@@ -17,7 +17,7 @@ Mapped directly to Anthropic's effective agent workflow patterns:
 1. **`agent('<harness>/<model-id>', options)` (Chaining / Routing / Parallelism)**: Stateless preset using globally unique `<harness>/<exact-model-id>` (e.g. `codex/gpt-6.2-sol`, `agy/gemini-4-neon`, `claude/claude-sonnet-5-5`, `dsh/<provider>/<model>`, `grok/grok-4.7`), with optional `{ effort, readonly, timeout, cwd, instructions, description, schema, role }`. Compose with plain JS `await`, `if`, `Promise.all`, and `session.touches(globs)`. Calling `await coderAgent.run(prompt, turnOpts?)` (optionally passing `{ cwd }` for worktree-isolated parallelism) returns a resumable `Session` (`{ text, data, resumable, cwd, baseHead, touchedFiles, touches(globs), diff, turnDiff, continue(nextPrompt, turnOpts?) }`).
 2. **`synthesize(prompt, { agents, synthesizer, stage? })` (Blind Parallel Analysis & Synthesis)**: Runs `agents` independently in parallel under `readonly: true`, then synthesizes consensus and trade-offs via `synthesizer`.
 3. **`orchestrate(prompt, { lead, workers, isolation?, stage? })` (Dynamic Orchestrator-Workers)**: Pass `workers: { explorer: explorerAgent, coder: coderAgent }` (or `{ agent, description }` entries to populate the lead's Worker Selection Table); `lead` dynamically spawns `0..N` parallel workers via `cospan flow spawn` and collects batches via `cospan wait <id1> <id2> ...`, returning `lead`'s resumable `Session` (`leadSession`) so subsequent `refine()` or `.continue()` talks directly to `lead` while retaining access to the worker roster. `isolation` (`"auto"` default | `"shared"` | `"worktree"`) is a prompt-level coordination suggestion injected into `lead` (not runtime-enforced).
-4. **`refine(session, { evaluator, criteria?, maxRounds = 2, stage? })` (General `Session -> Session` Evaluator-Optimizer)**: Accepts any `Session` handle (`agent.run`, `orchestrate`, or prior `refine`) and returns a chainable `Session` with `.passed`, `.blocked`, `.verdict` (`'pass' | 'revise' | 'blocked'`), `.rounds` (fix cycles executed, `0..=maxRounds`), `.summary`, `.feedback`, and `.evaluations`. `evaluator` accepts an `agent(...)` preset (`readonly: true`, L0 git workspace pointer with `baseHead` and evaluator session reuse via `.continue()`) or a JS function `(session, { round, stage, criteria }) => { pass, summary?, feedback? }` (e.g. shell checks or `synthesize()` panels). Set `maxRounds: 0` for one-shot evaluation without rework.
+4. **`refine(session, { evaluator, criteria?, maxRounds = 2, stage? })` (General `Session -> Session` Evaluator-Optimizer)**: Accepts any `Session` handle (`agent.run`, `orchestrate`, or prior `refine`) and returns a chainable `Session` with `.passed`, `.blocked`, `.verdict` (`'pass' | 'revise' | 'blocked'`), `.rounds` (fix cycles executed, `0..=maxRounds`), `.summary`, `.feedback`, and `.evaluations`. `evaluator` accepts an `agent(...)` preset (`readonly: true`, L0 git workspace pointer with `baseHead` and evaluator session reuse via `.continue()`) or a JS function `(session, { round, stage, criteria }) => { pass, summary?, feedback? }` for deterministic shell/test checks. Set `maxRounds: 0` for one-shot evaluation without rework.
 
 ## Core Flow Principles
 
@@ -27,16 +27,15 @@ Mapped directly to Anthropic's effective agent workflow patterns:
 4. **Closed session pipelines**: Chain `let coderSession = await coderAgent.run(...); coderSession = await refine(coderSession, ...); return await coderSession.continue(...)` directly with zero wrapper unwrapping.
 5. **Occam's Razor on primitives**: Use plain JS `await` / `if` / `Promise.all` for simple chaining, branching, and fan-out; reach for `synthesize`, `orchestrate`, or `refine` only when blind deliberation, dynamic fan-out, or stateful evaluation-optimization loops add real value.
 6. **Progress-first resilience — never downgrade unresolved review blockers**: Reserve early aborts for `session.blocked` (true P0 hazards: broken invariants, security/data-loss risk, or missing human decision). When a correctness `review` loop exhausts `maxRounds` with real `revise` blockers still open, keep the deliverable moving but surface them prominently as **Unresolved Review Blockers requiring human/host sign-off**—never relabel them as `non-blocking`. Reserve non-blocking `FYI` downgrades strictly for optional polish passes such as `simplify` (capped at `maxRounds: 1`).
-7. **Parallelize orthogonal work and read-only evaluators**: Fan out independent read-only review or verification lenses together (via `Promise.all` or `synthesize`) and consolidate their findings into a single fix pass rather than chaining separate review-fix loops back to back. Partition parallel writers by core conflict domain rather than strict zero-file overlap—assign a single owner or final merge step for shared hotspot files (locales, registries, route tables, shared headers) instead of serializing otherwise independent work.
+7. **Parallelize independent work; chain dependent passes**: Fan out genuinely independent read-only lenses (via `Promise.all` or `synthesize`, e.g. a standalone multi-lens review report) and partition parallel writers by core conflict domain instead of serializing unrelated work. Keep dependent review-fix passes (e.g. correctness `review` -> post-fix `simplify`) cleanly chained with native `refine()` instead of hand-rolling custom JS evaluators around LLM agents.
 8. **Verify locally before external side effects**: Run fast targeted checks during iteration, then complete full gates and isolated interactive/smoke verification *before* preview deployments, PR publication, or external notifications so defects are caught before triggering repeated build-and-deploy cycles.
 9. **Keep machine facts out of LLM copy-paste**: Prefer deterministic tool/JS ground truth over asking LLMs to transcribe structured payloads or regex-parsing their prose—`refine()` builds L0 git manifests automatically, and post-step telemetry (such as attaching `trace.toMarkdown()` / `trace.upsertIn(body)` to a PR/MR via `gh pr edit`) should run in best-effort JS (`try/catch`) *after* the publishing turn finishes so the timeline is complete, verbatim, and never fails delivery.
 10. **Self-evident, unabbreviated names in `.mjs`**: Since `.mjs` has no static type annotations, avoid abbreviations or vague names (`work`, `task`, `note`, `res`) in the core loop—name agents by role (`coderAgent`, `codeReviewer`, `diffSimplifier`), resumable handles `...Session` (`coderSession`), model inputs `...Prompt` / `...Instructions` (`issuePrompt`, `openPrPrompt`), and intermediate data by full domain nouns (`unresolvedBlockers`).
 
-## Chainable Example (`.cospan/flows/dev/flow.mjs` + colocated `./dev.md`)
+## Chainable Example (`.cospan/flows/dev/flow.mjs`)
 
 ```js
 import { agent, refine } from 'cospan/flow';
-import devPrompt from './dev.md'; // colocated .md/.txt prompts import directly as strings
 
 // Prefer globally unique `<harness>/<exact-model-id>` identifiers for version determinism:
 const coderAgent = agent('agy/gemini-4-neon', {
@@ -47,9 +46,7 @@ const codeReviewer = agent('codex/gpt-6.2-sol', { effort: 'high', readonly: true
 const diffSimplifier = agent('agy/gemini-4-neon', { effort: 'high', readonly: true });
 
 export default async ({ prompt: issuePrompt, cwd, trace }) => {
-  let coderSession = await coderAgent.run(`${devPrompt}\n\n${issuePrompt}`, {
-    stage: 'dev',
-  });
+  let coderSession = await coderAgent.run(issuePrompt, { stage: 'dev' });
   const unresolvedBlockers = [];
   const simplificationNotes = [];
 

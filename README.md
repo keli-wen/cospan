@@ -104,7 +104,7 @@ Unlike vendor-locked workflows tied to a single coding app or proprietary DSL, `
 
 ![Animated cospan-flow demo: launch dev/flow.mjs detached from your coding app across Gemini 4 Neon (high) and GPT-6.2-Sol (high), rendering a proportional swimlane trace and stage bottleneck profile](assets/cuj-cospan-flow.svg)
 
-Your host agent runs the workflow detached out-of-process (or can author a new flow for you), keeps your context window clean, and profiles stage bottlenecks automatically (with optional PR-ready Mermaid traces via `trace.upsertIn(prBody)`). See this repo's two live workflows: [`.cospan/flows/review/flow.mjs`](.cospan/flows/review/flow.mjs) (read-only parallel review + simplify) and [`.cospan/flows/dev/flow.mjs`](.cospan/flows/dev/flow.mjs) (end-to-end dev with parallel review/simplify and refix loop).
+Your host agent runs the workflow detached out-of-process (or can author a new flow for you), keeps your context window clean, and profiles stage bottlenecks automatically (with optional PR-ready Mermaid traces via `trace.upsertIn(prBody)`). See this repo's two live workflows: [`.cospan/flows/review/flow.mjs`](.cospan/flows/review/flow.mjs) (read-only parallel review + simplify) and [`.cospan/flows/dev/flow.mjs`](.cospan/flows/dev/flow.mjs) (end-to-end dev using native `refine()` review -> simplify loops).
 
 <details>
 <summary>Full example: end-to-end feature workflow composing all 4 primitives (<code>.cospan/flows/ship/flow.mjs</code>)</summary>

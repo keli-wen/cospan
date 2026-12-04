@@ -378,6 +378,9 @@ test('in-repo .cospan/flows ships loadable workspace dev and review presets', as
     'utf8'
   );
   assert.match(devSrc, /Unresolved Review Blockers/);
-  assert.match(devSrc, /REVIEW_MAX_ROUNDS = 2/);
-  assert.match(devSrc, /SIMPLIFY_MAX_ROUNDS = 1/);
+  assert.match(devSrc, /evaluator: codeReviewer/);
+  assert.match(devSrc, /evaluator: diffSimplifier/);
+  assert.match(devSrc, /maxRounds: 2/);
+  assert.match(devSrc, /maxRounds: 1/);
+  assert.doesNotMatch(devSrc, /VERDICT_SCHEMA/);
 });

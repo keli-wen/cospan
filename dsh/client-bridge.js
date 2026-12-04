@@ -293,6 +293,21 @@ window.__ModuleLoader__.load({
               }
               return postCospanCtl(sessionRef.current, { action: 'cancel', id: jobId });
             },
+            async listModels({ refresh } = {}) {
+              if (!sessionRef.current) {
+                return { ok: false, error: 'No active DSH session' };
+              }
+              return postCospanCtl(sessionRef.current, {
+                action: 'models',
+                refresh: Boolean(refresh),
+              });
+            },
+            async saveConfig({ target, key, value }) {
+              if (!sessionRef.current) {
+                return { ok: false, error: 'No active DSH session' };
+              }
+              return postCospanCtl(sessionRef.current, { action: 'config', target, key, value });
+            },
           };
 
           const instance = CospanBoard.mount(node, adapter);

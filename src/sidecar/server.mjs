@@ -3,7 +3,14 @@ import fs from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cancelBoardJob, listWorkspaceBoard, readBoardJobDetail } from '../sidebar-state.mjs';
+import { loadEffectiveConfig, setGlobalConfigValue } from '../config.mjs';
+import { discoverAllModels } from '../model-catalog.mjs';
+import {
+  cancelBoardJob,
+  listWorkspaceBoard,
+  readBoardJobDetail,
+  resolveBoardWorkspace,
+} from '../sidebar-state.mjs';
 
 const SIDECAR_DIR = path.dirname(fileURLToPath(import.meta.url));
 const UI_DIR = path.resolve(SIDECAR_DIR, '..', 'ui');
@@ -92,6 +99,29 @@ function readJsonBody(req) {
   });
 }
 
+function readEffectiveDefaults(workspaceInput) {
+  try {
+    const workspaceRoot = resolveBoardWorkspace(workspaceInput);
+    return loadEffectiveConfig({ workspaceRoot }).config.defaults || {};
+  } catch {
+    return {};
+  }
+}
+
+function serveModelsRoute(res, url, workspaceFallback) {
+  const workspace = url.searchParams.get('workspace') || workspaceFallback || process.cwd();
+  const target = String(url.searchParams.get('target') || '').trim();
+  const refreshParam = String(url.searchParams.get('refresh') || '')
+    .trim()
+    .toLowerCase();
+  const refresh = refreshParam === '1' || refreshParam === 'true';
+  const result = discoverAllModels({
+    targets: target ? [target] : undefined,
+    refresh,
+  });
+  sendJson(res, 200, { ok: true, ...result, defaults: readEffectiveDefaults(workspace) });
+}
+
 function serveGetRoute(res, url, workspaceFallback) {
   if (url.pathname === '/') {
     sendResponse(res, 200, 'text/html; charset=utf-8', INDEX_HTML);
@@ -122,21 +152,29 @@ function serveGetRoute(res, url, workspaceFallback) {
     sendJson(res, detail.ok ? 200 : 404, detail);
     return true;
   }
+  if (url.pathname === '/api/models') {
+    serveModelsRoute(res, url, workspaceFallback);
+    return true;
+  }
   return false;
 }
 
-async function handleCancelRoute(req, res, url, workspaceFallback) {
+async function readPostJson(req, res) {
   if (req.method !== 'POST') {
     sendJson(res, 405, { ok: false, error: 'Method Not Allowed' });
-    return;
+    return null;
   }
-  let body;
   try {
-    body = await readJsonBody(req);
+    return await readJsonBody(req);
   } catch (err) {
     sendJson(res, 400, { ok: false, error: err.message });
-    return;
+    return null;
   }
+}
+
+async function handleCancelRoute(req, res, url, workspaceFallback) {
+  const body = await readPostJson(req, res);
+  if (!body) return;
   const id = String(body?.id || body?.jobId || url.searchParams.get('id') || '').trim();
   if (!id) {
     sendJson(res, 400, { ok: false, error: 'Missing job id' });
@@ -146,6 +184,26 @@ async function handleCancelRoute(req, res, url, workspaceFallback) {
     body?.workspace || url.searchParams.get('workspace') || workspaceFallback || process.cwd();
   const result = await cancelBoardJob(workspace, id);
   sendJson(res, 200, result);
+}
+
+async function handleConfigRoute(req, res) {
+  const body = await readPostJson(req, res);
+  if (!body) return;
+  const target = String(body.target || '').trim();
+  const key = String(body.key || '').trim();
+  const value = body.value;
+  if (!target || !key) {
+    sendJson(res, 400, { ok: false, error: 'Config requires both target and key.' });
+    return;
+  }
+  try {
+    const applied = setGlobalConfigValue(
+      `defaults.${target}.${key}=${value === null ? 'null' : value}`
+    );
+    sendJson(res, 200, { ok: true, ...applied });
+  } catch (err) {
+    sendJson(res, 400, { ok: false, error: err.message });
+  }
 }
 
 export function startSidecarServer({ port, token, workspaceFallback, quiet = false } = {}) {
@@ -168,6 +226,10 @@ export function startSidecarServer({ port, token, workspaceFallback, quiet = fal
       }
       if (url.pathname === '/api/cancel') {
         await handleCancelRoute(req, res, url, workspaceFallback);
+        return;
+      }
+      if (url.pathname === '/api/config') {
+        await handleConfigRoute(req, res);
         return;
       }
       sendJson(res, 404, { ok: false, error: 'Not Found' });

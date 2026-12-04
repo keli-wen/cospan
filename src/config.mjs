@@ -289,6 +289,72 @@ export function writeConfigTemplate(targetFile) {
   return targetFile;
 }
 
+const CONFIG_SET_TARGETS = new Set(['agy', 'codex', 'claude', 'dsh']);
+const CONFIG_SET_DEFAULT_KEYS = new Set(['model', 'askModel', 'effort', 'askEffort', 'provider']);
+
+// Sparse, atomic write of one `<group>.<target>.<key>=<value>` assignment into the
+// global config. Unknown keys and sibling targets are preserved; `null` deletes.
+function parseConfigAssignment(assignment) {
+  const raw = String(assignment || '').trim();
+  const eq = raw.indexOf('=');
+  if (eq <= 0) {
+    throw new Error(`invalid assignment "${raw}"; expected <group>.<target>.<key>=<value>`);
+  }
+  const dotted = raw.slice(0, eq).trim();
+  const rawValue = raw.slice(eq + 1).trim();
+  const parts = dotted.split('.');
+  if (parts.length !== 3) {
+    throw new Error(`invalid config key "${dotted}"; expected <group>.<target>.<key>`);
+  }
+  const [group, target, key] = parts;
+  if (group !== 'defaults' && group !== 'mappings') {
+    throw new Error(`invalid config group "${group}"; expected "defaults" or "mappings"`);
+  }
+  if (!CONFIG_SET_TARGETS.has(target)) {
+    throw new Error(`unknown target "${target}"; expected agy, codex, claude, or dsh`);
+  }
+  if (!key) throw new Error('config key cannot be empty');
+  if (group === 'defaults' && !CONFIG_SET_DEFAULT_KEYS.has(key)) {
+    throw new Error(
+      `invalid defaults key "${key}"; expected ${[...CONFIG_SET_DEFAULT_KEYS].join(', ')}`
+    );
+  }
+  const value = rawValue === 'null' ? null : rawValue.replace(/^["']|["']$/gu, '') || rawValue;
+  return { group, target, key, value };
+}
+
+// Sparse, atomic write of one `<group>.<target>.<key>=<value>` assignment into the
+// global config. Unknown keys and sibling targets are preserved; `null` deletes.
+export function setGlobalConfigValue(assignment) {
+  const { group, target, key, value } = parseConfigAssignment(assignment);
+
+  const file = globalConfigFilePath();
+  let current = {};
+  if (fs.existsSync(file)) {
+    const text = fs.readFileSync(file, 'utf8').trim();
+    current = text ? JSON.parse(text) : {};
+    if (!current || typeof current !== 'object' || Array.isArray(current)) {
+      throw new Error(`config file at ${file} is not a JSON object`);
+    }
+  }
+  const groupObj = { ...(current[group] || {}) };
+  const targetObj = { ...(groupObj[target] || {}) };
+  if (value === null) delete targetObj[key];
+  else targetObj[key] = value;
+  if (Object.keys(targetObj).length) groupObj[target] = targetObj;
+  else delete groupObj[target];
+  const next = { ...current };
+  if (Object.keys(groupObj).length) next[group] = groupObj;
+  else delete next[group];
+
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.bak`);
+  const tmp = `${file}.tmp-${process.pid}`;
+  fs.writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n');
+  fs.renameSync(tmp, file);
+  return { path: file, group, target, key, value };
+}
+
 function resolvePriorEffortInput(driver, prior) {
   const priorEffortInherit = prior.effort_inherit ?? (driver.id !== 'agy' && prior.effort == null);
   if (priorEffortInherit) return 'inherit';

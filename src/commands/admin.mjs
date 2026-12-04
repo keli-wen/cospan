@@ -12,10 +12,12 @@ import {
   globalConfigFilePath,
   loadEffectiveConfig,
   resolveEffectivePermissions,
+  setGlobalConfigValue,
   trajectoryConfigFilePath,
   workspaceTrajectoryDir,
   writeConfigTemplate,
 } from '../targets.mjs';
+import { discoverAllModels, MODEL_TARGETS } from '../model-catalog.mjs';
 import { die } from '../cli-args.mjs';
 import { repoRoot } from '../job-store.mjs';
 import {
@@ -196,8 +198,61 @@ function printConfigOverridesSummary(overrides) {
   }
 }
 
+export function cmdModels(opts) {
+  const requested = opts.to ? [String(opts.to).trim().toLowerCase()] : undefined;
+  if (requested && !MODEL_TARGETS.includes(requested[0])) {
+    die(`unknown target "${opts.to}"; expected ${MODEL_TARGETS.join(', ')}`);
+  }
+  const result = discoverAllModels({ targets: requested, refresh: Boolean(opts.refresh) });
+  if (opts.json) {
+    process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+    return;
+  }
+  for (const targetId of requested || MODEL_TARGETS) {
+    const info = result.targets[targetId];
+    if (!info) continue;
+    if (!info.models.length) {
+      const why = info.error || info.warning || 'no models discovered';
+      process.stdout.write(`${targetId}: unavailable (${why})\n`);
+      continue;
+    }
+    const cached = info.cached ? ', cached' : '';
+    process.stdout.write(`${targetId} (${info.source}${cached})\n`);
+    for (const model of info.models) {
+      const label = model.label && model.label !== model.id ? `  ${model.label}` : '';
+      const efforts = model.efforts.length ? `  [${model.efforts.join('|')}]` : '';
+      process.stdout.write(`  - ${model.id}${label}${efforts}\n`);
+    }
+  }
+}
+
 export function cmdConfig(opts) {
   const root = repoRoot();
+  if (opts._[0] === 'set') {
+    const assignments = opts._.slice(1);
+    if (!assignments.length) {
+      die('config set needs <group>.<target>.<key>=<value>');
+    }
+    const applied = [];
+    for (const assignment of assignments) {
+      try {
+        applied.push(setGlobalConfigValue(assignment));
+      } catch (err) {
+        die(err.message);
+      }
+    }
+    if (opts.json) {
+      process.stdout.write(JSON.stringify({ ok: true, applied }, null, 2) + '\n');
+      return;
+    }
+    for (const entry of applied) {
+      const shown = entry.value === null ? '(deleted)' : entry.value;
+      process.stdout.write(
+        `${entry.group}.${entry.target}.${entry.key} = ${shown}  -> ${entry.path}\n`
+      );
+    }
+    return;
+  }
   if (opts.init) {
     const targetFile = resolveInitConfigPath(opts, root);
     if (fs.existsSync(targetFile) && !opts.force) {

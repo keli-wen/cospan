@@ -329,3 +329,50 @@ test('Antigravity sidecar enforces token auth and emits sidecar.json', async () 
     }
   });
 });
+
+test('Antigravity sidecar exposes /api/models and authenticates /api/config', async () => {
+  await withTempWorkspace(async ({ repo, home }) => {
+    const sidecar = await startSidecarServer({
+      port: 0,
+      token: 'test-tok',
+      workspaceFallback: repo,
+      quiet: true,
+    });
+    const savedCfgDir = process.env.COSPAN_CONFIG_DIR;
+    process.env.COSPAN_CONFIG_DIR = home;
+    try {
+      const unauthCfg = await fetch(`${sidecar.url}/api/config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target: 'claude', key: 'model', value: 'opus' }),
+      });
+      assert.equal(unauthCfg.status, 401);
+
+      const badCfg = await fetch(`${sidecar.url}/api/config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Sidecar-Token': 'test-tok' },
+        body: JSON.stringify({ target: 'claude' }),
+      });
+      assert.equal(badCfg.status, 400);
+
+      const okCfg = await fetch(`${sidecar.url}/api/config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Sidecar-Token': 'test-tok' },
+        body: JSON.stringify({ target: 'claude', key: 'model', value: 'opus' }),
+      });
+      assert.equal(okCfg.status, 200);
+
+      const wsParam = encodeURIComponent(pathToFileURL(repo).href);
+      const modelsRes = await fetch(`${sidecar.url}/api/models?target=claude&workspace=${wsParam}`);
+      assert.equal(modelsRes.status, 200);
+      const modelsBody = await modelsRes.json();
+      assert.equal(modelsBody.ok, true);
+      assert.ok(Array.isArray(modelsBody.targets?.claude?.models));
+      assert.equal(modelsBody.defaults?.claude?.model, 'opus');
+    } finally {
+      if (savedCfgDir === undefined) delete process.env.COSPAN_CONFIG_DIR;
+      else process.env.COSPAN_CONFIG_DIR = savedCfgDir;
+      await sidecar.close();
+    }
+  });
+});

@@ -146,6 +146,19 @@
           body: JSON.stringify({ workspace: currentWorkspace, id: jobId }),
         });
       },
+      listModels({ refresh } = {}) {
+        const q = new URLSearchParams();
+        if (currentWorkspace) q.set('workspace', currentWorkspace);
+        if (refresh) q.set('refresh', '1');
+        return fetchJson(`/api/models?${q.toString()}`, { headers: buildHeaders() });
+      },
+      saveConfig({ target, key, value }) {
+        return fetchJson('/api/config', {
+          method: 'POST',
+          headers: buildHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ target, key, value }),
+        });
+      },
     });
   }
 

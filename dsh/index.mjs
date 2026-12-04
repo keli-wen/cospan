@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { callTool, TOOLS } from '../src/mcp/tools.mjs';
+import { discoverAllModels } from '../src/model-catalog.mjs';
+import { loadEffectiveConfig, setGlobalConfigValue } from '../src/config.mjs';
 import { cancelBoardJob, listWorkspaceBoard, readBoardJobDetail } from '../src/sidebar-state.mjs';
 
 const DSH_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -154,6 +156,48 @@ function ctlJsonResponse(kind, body) {
   return { kind, text: JSON.stringify(body) };
 }
 
+function readEffectiveDefaults(cwd) {
+  try {
+    return loadEffectiveConfig({ workspaceRoot: cwd }).config.defaults || {};
+  } catch {
+    return {};
+  }
+}
+
+function ctlModelsAction(cwd, payload) {
+  const target = typeof payload?.target === 'string' ? payload.target.trim() : '';
+  const result = discoverAllModels({
+    targets: target ? [target] : undefined,
+    refresh: Boolean(payload?.refresh),
+  });
+  return {
+    ok: true,
+    status: 200,
+    body: { ok: true, ...result, defaults: readEffectiveDefaults(cwd) },
+  };
+}
+
+function ctlConfigAction(payload) {
+  const target = String(payload?.target || '').trim();
+  const key = String(payload?.key || '').trim();
+  const value = payload?.value;
+  if (!target || !key) {
+    return {
+      ok: false,
+      status: 400,
+      body: { ok: false, error: 'Config requires both target and key.' },
+    };
+  }
+  try {
+    const applied = setGlobalConfigValue(
+      `defaults.${target}.${key}=${value === null ? 'null' : value}`
+    );
+    return { ok: true, status: 200, body: { ok: true, ...applied } };
+  } catch (err) {
+    return { ok: false, status: 400, body: { ok: false, error: err.message } };
+  }
+}
+
 async function runCtlAction(cwd, sessionId, payload) {
   const action = String(payload?.action || 'list').trim();
   if (action === 'list') {
@@ -179,6 +223,12 @@ async function runCtlAction(cwd, sessionId, payload) {
     const res = await cancelBoardJob(cwd, id);
     const status = res.ok ? 200 : res.status === null ? 404 : 400;
     return { ok: res.ok, status, body: res };
+  }
+  if (action === 'models') {
+    return ctlModelsAction(cwd, payload);
+  }
+  if (action === 'config') {
+    return ctlConfigAction(payload);
   }
   return {
     ok: false,

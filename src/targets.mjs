@@ -18,6 +18,7 @@ export {
   resolveEffectivePermissions,
   ensureDefaultGlobalConfig,
   resolveJobModelAndEffort,
+  setGlobalConfigValue,
   writeConfigTemplate,
 } from './config.mjs';
 

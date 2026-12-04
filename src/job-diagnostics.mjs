@@ -51,32 +51,32 @@ function buildFlowRecoveryHint(job) {
   if (isTimeoutReason(job.reason)) {
     const { suggested, atCeiling } = computeSuggestedTimeout(job);
     return {
-      inspect: `git status --short; git diff; cospan flow trace ${job.id}`,
+      inspect: `git status --short; git diff; acw flow trace ${job.id}`,
       requires_user_confirmation: true,
       suggested_timeout: suggested,
       at_timeout_ceiling: atCeiling,
       continue: null,
       restart: null,
-      rerun: `cospan flow ${flowTarget} --timeout ${suggested} --prompt "..."`,
+      rerun: `acw flow ${flowTarget} --timeout ${suggested} --prompt "..."`,
       note:
-        `Flow timed out; inspect workspace changes and \`cospan flow trace ${job.id}\` ` +
+        `Flow timed out; inspect workspace changes and \`acw flow trace ${job.id}\` ` +
         `before rerunning with a larger timeout (suggested: ${suggested}).`,
     };
   }
   if (job.reason === 'blocked') {
     return {
-      inspect: `cospan result ${job.id}; cospan flow trace ${job.id}`,
+      inspect: `acw result ${job.id}; acw flow trace ${job.id}`,
       continue: null,
       restart: null,
-      rerun: `cospan flow ${flowTarget} --prompt "..."`,
+      rerun: `acw flow ${flowTarget} --prompt "..."`,
       note: 'Inspect the blocker report and resolve the blocker before rerunning the flow.',
     };
   }
   return {
-    inspect: `git status --short; git diff; cospan flow trace ${job.id}`,
+    inspect: `git status --short; git diff; acw flow trace ${job.id}`,
     continue: null,
     restart: null,
-    rerun: `cospan flow ${flowTarget} --prompt "..."`,
+    rerun: `acw flow ${flowTarget} --prompt "..."`,
   };
 }
 
@@ -90,10 +90,10 @@ export function timeoutRecovery(job) {
     suggested_timeout: suggested,
     at_timeout_ceiling: atCeiling,
     continue: hasConv
-      ? `cospan continue --id ${job.id} --timeout ${suggested} ` +
+      ? `acw continue --id ${job.id} --timeout ${suggested} ` +
         '--prompt "Continue after inspecting partial workspace changes"'
       : null,
-    restart: `cospan restart ${job.id} --timeout ${suggested}`,
+    restart: `acw restart ${job.id} --timeout ${suggested}`,
     note: hasConv
       ? `Ask the user whether to continue with a larger timeout (suggested: ${suggested}) ` +
         'or inspect the workspace first.'
@@ -113,10 +113,10 @@ function buildRecoveryHint(job) {
   return {
     inspect: 'git status --short; git diff',
     continue: job.conversation_id
-      ? `cospan continue --id ${job.id} ` +
+      ? `acw continue --id ${job.id} ` +
         '--prompt "Continue after inspecting partial workspace changes"'
       : null,
-    restart: `cospan restart ${job.id}`,
+    restart: `acw restart ${job.id}`,
   };
 }
 
@@ -234,7 +234,7 @@ export function readTerminalObservation(job, status) {
     result_available: fileExistsRetry(job.result_file),
     ...(native ? { native } : {}),
     collection: {
-      command: `cospan result ${job.id}`,
+      command: `acw result ${job.id}`,
       instruction:
         'Collect the existing wait session if one is pending; ' +
         'otherwise use `result` for the full output.',

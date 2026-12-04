@@ -103,16 +103,16 @@ function assertRenderedCodexSkills(codexPkgRoot) {
     assertVerbatimSkillContract(fs.readFileSync(path.join(skillsRoot, id, 'SKILL.md'), 'utf8'), id);
   }
   const agySkill = fs.readFileSync(path.join(skillsRoot, 'agy', 'SKILL.md'), 'utf8');
-  assert.match(agySkill, /<skill-dir>\/\.\.\/\.\.\/bin\/cospan\.mjs/);
-  assert.match(agySkill, /Batch vs\. separate `cospan_wait`/);
+  assert.match(agySkill, /<skill-dir>\/\.\.\/\.\.\/bin\/acw\.mjs/);
+  assert.match(agySkill, /Batch vs\. separate `acw_wait`/);
   assert.match(
     fs.readFileSync(path.join(skillsRoot, 'grok', 'SKILL.md'), 'utf8'),
     /references\/live-search\.md/
   );
   assertReferenceExclusive(skillsRoot, '', 'draw.md', 'codex', [
     /\$imagegen/,
-    /cospan_send/,
-    /cospan_continue/,
+    /acw_send/,
+    /acw_continue/,
     /Explicit opt-in only/,
   ]);
   const liveSearchRe = [
@@ -123,7 +123,7 @@ function assertRenderedCodexSkills(codexPkgRoot) {
     /readonly: true/,
     /grok login/,
   ];
-  const liveSearchForbid = /grok-4\.|image_gen|image_to_video|cospan_send|send --to grok/;
+  const liveSearchForbid = /grok-4\.|image_gen|image_to_video|acw_send|send --to grok/;
   assertReferenceExclusive(
     skillsRoot,
     '',
@@ -136,34 +136,34 @@ function assertRenderedCodexSkills(codexPkgRoot) {
 
 function assertAgyReferences(agyPluginDir, platform = process.platform) {
   const skillsRoot = path.join(agyPluginDir, 'skills');
-  const agyCodexSkill = fs.readFileSync(path.join(skillsRoot, 'cospan-codex', 'SKILL.md'), 'utf8');
+  const agyCodexSkill = fs.readFileSync(path.join(skillsRoot, 'acw-codex', 'SKILL.md'), 'utf8');
   assert.match(agyCodexSkill, /references\/draw\.md/);
   assert.match(agyCodexSkill, /only when explicitly requested via Codex/i);
   assert.match(
-    fs.readFileSync(path.join(skillsRoot, 'cospan-grok', 'SKILL.md'), 'utf8'),
+    fs.readFileSync(path.join(skillsRoot, 'acw-grok', 'SKILL.md'), 'utf8'),
     /references\/live-search\.md/
   );
-  const agyJobsSkill = fs.readFileSync(path.join(skillsRoot, 'cospan-jobs', 'SKILL.md'), 'utf8');
+  const agyJobsSkill = fs.readFileSync(path.join(skillsRoot, 'acw-jobs', 'SKILL.md'), 'utf8');
   assert.match(agyJobsSkill, /send --to <target> --wait/);
-  assertReferenceExclusive(skillsRoot, 'cospan-', 'draw.md', 'codex', [
+  assertReferenceExclusive(skillsRoot, 'acw-', 'draw.md', 'codex', [
     /\$imagegen/,
     /--effort low/,
     /Explicit opt-in only/,
   ]);
   const liveSearchRe = [/SKILL\.md/, /web_search/, /x_keyword_search/, /--readonly/, /grok login/];
-  const liveSearchForbid = /grok-4\.|image_gen|image_to_video|cospan_send|send --to grok/;
+  const liveSearchForbid = /grok-4\.|image_gen|image_to_video|acw_send|send --to grok/;
   assertReferenceExclusive(
     skillsRoot,
-    'cospan-',
+    'acw-',
     'live-search.md',
     'grok',
     liveSearchRe,
     liveSearchForbid
   );
-  const agyFlow = fs.readFileSync(path.join(skillsRoot, 'cospan-flow', 'SKILL.md'), 'utf8');
+  const agyFlow = fs.readFileSync(path.join(skillsRoot, 'acw-flow', 'SKILL.md'), 'utf8');
   assert.match(agyFlow, /Orchestrate `agy`, `codex`, `claude`, `dsh`, `grok`, and `cursor`/);
   assert.match(agyFlow, /`grok\//);
-  const agyDraw = fs.readFileSync(path.join(skillsRoot, 'cospan-codex/references/draw.md'), 'utf8');
+  const agyDraw = fs.readFileSync(path.join(skillsRoot, 'acw-codex/references/draw.md'), 'utf8');
   if (platform === 'win32') {
     assert.match(agyCodexSkill, /send --to codex --wait/);
     assert.match(agyCodexSkill, /continue --id <job-id> --wait/);
@@ -192,8 +192,8 @@ async function assertMarketplaceMcpLaunch(marketPluginRoot, marketServer, cfgDir
     cwd: launchCwd,
     env: {
       ...process.env,
-      COSPAN_HOME: cfgDir,
-      COSPAN_CONFIG_DIR: cfgDir,
+      ACW_HOME: cfgDir,
+      ACW_CONFIG_DIR: cfgDir,
     },
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
@@ -232,7 +232,7 @@ async function assertMarketplaceMcpLaunch(marketPluginRoot, marketServer, cfgDir
         }) + '\n'
       );
     });
-    assert.equal(init.result.serverInfo.name, 'cospan');
+    assert.equal(init.result.serverInfo.name, 'acw');
   } finally {
     if (child.exitCode === null && child.signalCode === null) {
       child.kill('SIGTERM');
@@ -242,7 +242,7 @@ async function assertMarketplaceMcpLaunch(marketPluginRoot, marketServer, cfgDir
 }
 
 test('host installer mounts all detected targets and adheres to host schemas', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-install-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-install-'));
   try {
     const mkTarget = (id, binary, version) => ({
       id,
@@ -264,14 +264,10 @@ test('host installer mounts all detected targets and adheres to host schemas', a
     const agyPluginsRoot = path.join(tmp, 'agy-plugins');
     const agyRes = installForAgyHost({ discovered, pluginsRoot: agyPluginsRoot });
     const targets = ['agy', 'codex', 'claude', 'dsh', 'grok', 'cursor'];
-    assert.deepEqual(agyRes.skills, [
-      ...targets.map((t) => `cospan-${t}`),
-      'cospan-flow',
-      'cospan-jobs',
-    ]);
-    assert.ok(fs.existsSync(path.join(agyRes.pluginDir, 'skills', 'cospan-flow', 'SKILL.md')));
+    assert.deepEqual(agyRes.skills, [...targets.map((t) => `acw-${t}`), 'acw-flow', 'acw-jobs']);
+    assert.ok(fs.existsSync(path.join(agyRes.pluginDir, 'skills', 'acw-flow', 'SKILL.md')));
     for (const id of targets) {
-      const p = path.join(agyRes.pluginDir, 'skills', `cospan-${id}`, 'SKILL.md');
+      const p = path.join(agyRes.pluginDir, 'skills', `acw-${id}`, 'SKILL.md');
       assertVerbatimSkillContract(fs.readFileSync(p, 'utf8'), id);
     }
     assertAgyReferences(agyRes.pluginDir);
@@ -298,7 +294,7 @@ test('host installer mounts all detected targets and adheres to host schemas', a
 
     const codexPkgRoot = path.join(tmp, 'codex-pkg');
     fs.mkdirSync(path.join(codexPkgRoot, 'src', 'mcp'), { recursive: true });
-    fs.copyFileSync(MCP_SERVER, path.join(codexPkgRoot, 'src', 'mcp', 'cospan-mcp.mjs'));
+    fs.copyFileSync(MCP_SERVER, path.join(codexPkgRoot, 'src', 'mcp', 'acw-mcp.mjs'));
     const marketRoot = path.join(tmp, 'codex-market');
 
     const codexRes = installForCodexHost({
@@ -308,40 +304,40 @@ test('host installer mounts all detected targets and adheres to host schemas', a
       marketplaceRoot: marketRoot,
     });
     assert.deepEqual(codexRes.skills, [
-      ...targets.map((t) => `$cospan:${t}`),
-      '$cospan:flow',
-      'cospan:jobs',
+      ...targets.map((t) => `$acw:${t}`),
+      '$acw:flow',
+      'acw:jobs',
     ]);
     assert.ok(fs.existsSync(path.join(codexPkgRoot, 'skills', 'flow', 'SKILL.md')));
     const codexPlugin = JSON.parse(
       fs.readFileSync(path.join(codexPkgRoot, '.codex-plugin', 'plugin.json'), 'utf8')
     );
-    assert.match(codexPlugin.description, /\$cospan:flow/);
-    assert.match(codexPlugin.description, /\$cospan:grok/);
+    assert.match(codexPlugin.description, /\$acw:flow/);
+    assert.match(codexPlugin.description, /\$acw:grok/);
     assertRenderedCodexSkills(codexPkgRoot);
 
     const mcpJson = JSON.parse(fs.readFileSync(path.join(codexPkgRoot, '.mcp.json'), 'utf8'));
     assert.equal(mcpJson.$schema, 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json');
-    assert.equal(mcpJson.mcpServers.cospan.command, 'node');
-    assert.equal(mcpJson.mcpServers.cospan.cwd, './');
-    assert.match(mcpJson.mcpServers.cospan.cwd, MCP_CWD_SCHEMA_RE);
-    assert.deepEqual(mcpJson.mcpServers.cospan.args, ['src/mcp/cospan-mcp.mjs']);
+    assert.equal(mcpJson.mcpServers.acw.command, 'node');
+    assert.equal(mcpJson.mcpServers.acw.cwd, './');
+    assert.match(mcpJson.mcpServers.acw.cwd, MCP_CWD_SCHEMA_RE);
+    assert.deepEqual(mcpJson.mcpServers.acw.args, ['src/mcp/acw-mcp.mjs']);
 
-    const marketPluginRoot = path.join(marketRoot, 'plugins', 'cospan');
+    const marketPluginRoot = path.join(marketRoot, 'plugins', 'acw');
     const marketMcpJson = JSON.parse(
       fs.readFileSync(path.join(marketPluginRoot, '.mcp.json'), 'utf8')
     );
-    const marketServer = marketMcpJson.mcpServers.cospan;
+    const marketServer = marketMcpJson.mcpServers.acw;
     assert.equal(marketServer.cwd, './');
     assert.match(marketServer.cwd, MCP_CWD_SCHEMA_RE);
     if (process.platform === 'win32') {
       assert.equal(marketServer.command, 'node');
-      assert.deepEqual(marketServer.args, ['mcp/cospan-mcp.mjs']);
+      assert.deepEqual(marketServer.args, ['mcp/acw-mcp.mjs']);
     } else {
       assert.equal(marketServer.command, './mcp/run-mcp.sh');
       assert.equal(marketServer.args, undefined);
     }
-    const marketMcpEntry = path.join(marketPluginRoot, 'mcp', 'cospan-mcp.mjs');
+    const marketMcpEntry = path.join(marketPluginRoot, 'mcp', 'acw-mcp.mjs');
     assert.ok(fs.existsSync(marketMcpEntry));
     assert.ok(fs.existsSync(path.join(marketPluginRoot, 'mcp', 'tools.mjs')));
     assert.ok(fs.existsSync(path.join(marketPluginRoot, 'mcp', 'flow-tool.mjs')));
@@ -350,8 +346,8 @@ test('host installer mounts all detected targets and adheres to host schemas', a
     const marketMcp = openMcpSession(marketMcpEntry);
     try {
       const mList = await marketMcp.rpc('tools/list', {});
-      assert.ok(mList.result.tools.some((t) => t.name === 'cospan_send'));
-      assert.ok(mList.result.tools.some((t) => t.name === 'cospan_flow'));
+      assert.ok(mList.result.tools.some((t) => t.name === 'acw_send'));
+      assert.ok(mList.result.tools.some((t) => t.name === 'acw_flow'));
     } finally {
       await marketMcp.close();
     }
@@ -365,7 +361,7 @@ test('host installer mounts all detected targets and adheres to host schemas', a
   }
 });
 
-test('dsh Cordis bundle registers cospan-* skills and native cospan_* tools', async () => {
+test('dsh Cordis bundle registers acw-* skills and native acw_* tools', async () => {
   let registeredSkillProvider = null;
   const registeredDshTools = [];
   applyDshPlugin({
@@ -385,9 +381,9 @@ test('dsh Cordis bundle registers cospan-* skills and native cospan_* tools', as
   });
   assert.ok(registeredSkillProvider);
   const dshSkills = await registeredSkillProvider.list();
-  assert.ok(dshSkills.some((s) => s.name === 'cospan-agy' && s.invocation.userInvocable === true));
+  assert.ok(dshSkills.some((s) => s.name === 'acw-agy' && s.invocation.userInvocable === true));
   const grokCandidate = dshSkills.find(
-    (s) => s.name === 'cospan-grok' && s.invocation.userInvocable === true
+    (s) => s.name === 'acw-grok' && s.invocation.userInvocable === true
   );
   assert.ok(grokCandidate);
   assert.ok(
@@ -395,13 +391,11 @@ test('dsh Cordis bundle registers cospan-* skills and native cospan_* tools', as
   );
   const grokHydrated = await registeredSkillProvider.get(grokCandidate);
   assert.ok(grokHydrated.content.includes('/references/live-search.md'));
-  assert.ok(dshSkills.some((s) => s.name === 'cospan-flow' && s.invocation.userInvocable === true));
-  assert.ok(
-    dshSkills.some((s) => s.name === 'cospan-jobs' && s.invocation.userInvocable === false)
-  );
-  assert.ok(registeredDshTools.some((t) => t.name === 'cospan_send'));
-  assert.ok(registeredDshTools.some((t) => t.name === 'cospan_wait'));
-  assert.ok(registeredDshTools.some((t) => t.name === 'cospan_flow'));
+  assert.ok(dshSkills.some((s) => s.name === 'acw-flow' && s.invocation.userInvocable === true));
+  assert.ok(dshSkills.some((s) => s.name === 'acw-jobs' && s.invocation.userInvocable === false));
+  assert.ok(registeredDshTools.some((t) => t.name === 'acw_send'));
+  assert.ok(registeredDshTools.some((t) => t.name === 'acw_wait'));
+  assert.ok(registeredDshTools.some((t) => t.name === 'acw_flow'));
 });
 
 function assertMcpModelDescriptionContract(description) {
@@ -419,17 +413,17 @@ function assertMcpModelDescriptionContract(description) {
   }
 }
 
-test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_wait', async () => {
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-mcp-repo-'));
+test('stdio MCP server handles initialize, tools/list, acw_send, and acw_wait', async () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-mcp-repo-'));
   spawnSync('git', ['init', '-q'], { cwd: repo });
 
   const mcp = openMcpSession(MCP_SERVER, {
     ...process.env,
     AGY_BIN: FAKE_AGY,
     CODEX_BIN: FAKE_CODEX,
-    COSPAN_HOME: `${repo}-cfg`,
-    COSPAN_CONFIG_DIR: `${repo}-cfg`,
-    COSPAN_CALLER_HOST: '',
+    ACW_HOME: `${repo}-cfg`,
+    ACW_CONFIG_DIR: `${repo}-cfg`,
+    ACW_CALLER_HOST: '',
   });
   const { rpc } = mcp;
 
@@ -439,22 +433,22 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
       capabilities: {},
       clientInfo: { name: 'codex-mcp-client', version: '1.0.0' },
     });
-    assert.equal(init.result.serverInfo.name, 'cospan');
+    assert.equal(init.result.serverInfo.name, 'acw');
 
     const list = await rpc('tools/list', {});
-    const sendTool = list.result.tools.find((t) => t.name === 'cospan_send');
+    const sendTool = list.result.tools.find((t) => t.name === 'acw_send');
     assert.ok(sendTool);
     assertMcpModelDescriptionContract(sendTool.inputSchema.properties.model.description);
-    const waitTool = list.result.tools.find((t) => t.name === 'cospan_wait');
+    const waitTool = list.result.tools.find((t) => t.name === 'acw_wait');
     assert.ok(waitTool);
     assert.equal(waitTool.inputSchema.properties.ids.type, 'array');
     assert.deepEqual(waitTool.inputSchema.required, ['cwd']);
-    const flowTool = list.result.tools.find((t) => t.name === 'cospan_flow');
+    const flowTool = list.result.tools.find((t) => t.name === 'acw_flow');
     assert.ok(flowTool);
-    assert.match(flowTool.description, /\.cospan\/flows\/<name>\/flow\.mjs/);
+    assert.match(flowTool.description, /\.acw\/flows\/<name>\/flow\.mjs/);
 
     const sendCall = await rpc('tools/call', {
-      name: 'cospan_send',
+      name: 'acw_send',
       arguments: {
         cwd: repo,
         to: 'agy',
@@ -467,7 +461,7 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
     assert.match(sendInfo.job_id, /^agy-/);
 
     const waitCall = await rpc('tools/call', {
-      name: 'cospan_wait',
+      name: 'acw_wait',
       arguments: {
         cwd: repo,
         id: sendInfo.job_id,
@@ -479,12 +473,12 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
     assert.match(waitCall.result.content[0].text, /Verify MCP delegation path/);
 
     const sendCall2 = await rpc('tools/call', {
-      name: 'cospan_send',
+      name: 'acw_send',
       arguments: { cwd: repo, to: 'codex', readonly: true, prompt: 'Verify MCP batch wait' },
     });
     const sendInfo2 = JSON.parse(sendCall2.result.content[0].text);
     const batchWait = await rpc('tools/call', {
-      name: 'cospan_wait',
+      name: 'acw_wait',
       arguments: { cwd: repo, ids: [sendInfo.job_id, sendInfo2.job_id], timeout: '10s' },
     });
     assert.equal(batchWait.result.isError, false);
@@ -493,19 +487,19 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
     assert.match(batchWait.result.content[0].text, /Verify MCP batch wait/);
 
     const emptyBatch = await rpc('tools/call', {
-      name: 'cospan_wait',
+      name: 'acw_wait',
       arguments: { cwd: repo, ids: [], timeout: '5s' },
     });
     assert.equal(emptyBatch.result.isError, true);
 
-    const prevHome = process.env.COSPAN_HOME;
-    process.env.COSPAN_HOME = `${repo}-cfg`;
+    const prevHome = process.env.ACW_HOME;
+    process.env.ACW_HOME = `${repo}-cfg`;
     try {
       const board = listWorkspaceBoard(repo);
       assert.equal(board.jobs[0].caller_host, 'codex-mcp-client');
     } finally {
-      if (prevHome === undefined) delete process.env.COSPAN_HOME;
-      else process.env.COSPAN_HOME = prevHome;
+      if (prevHome === undefined) delete process.env.ACW_HOME;
+      else process.env.ACW_HOME = prevHome;
     }
   } finally {
     await mcp.close();
@@ -514,7 +508,7 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
   }
 });
 
-test('Grok Build plugin manifests expose valid catalog source and cospan stdio MCP', () => {
+test('Grok Build plugin manifests expose valid catalog source and acw stdio MCP', () => {
   const pkgRoot = path.resolve(path.dirname(MCP_SERVER), '..', '..');
   const plugin = JSON.parse(
     fs.readFileSync(path.join(pkgRoot, '.grok-plugin', 'plugin.json'), 'utf8')
@@ -522,17 +516,17 @@ test('Grok Build plugin manifests expose valid catalog source and cospan stdio M
   const market = JSON.parse(
     fs.readFileSync(path.join(pkgRoot, '.grok-plugin', 'marketplace.json'), 'utf8')
   );
-  assert.equal(plugin.name, 'cospan');
-  assert.equal(plugin.mcpServers?.cospan?.command, 'node');
-  assert.deepEqual(plugin.mcpServers?.cospan?.args, ['${GROK_PLUGIN_ROOT}/src/mcp/cospan-mcp.mjs']);
-  assert.equal(market.name, 'cospan');
+  assert.equal(plugin.name, 'acw');
+  assert.equal(plugin.mcpServers?.acw?.command, 'node');
+  assert.deepEqual(plugin.mcpServers?.acw?.args, ['${GROK_PLUGIN_ROOT}/src/mcp/acw-mcp.mjs']);
+  assert.equal(market.name, 'acw');
   const entry = market.plugins?.[0];
-  assert.equal(entry?.name, 'cospan');
+  assert.equal(entry?.name, 'acw');
   // Grok's MarketplaceRelativePath::parse strips leading `./` and rejects an empty relative path.
   assert.notEqual(typeof entry?.source, 'string');
   assert.deepEqual(entry?.source, {
     source: 'url',
-    url: 'https://github.com/keli-wen/cospan.git',
+    url: 'https://github.com/maplebluewei/cospan.git',
   });
   assert.ok(fs.existsSync(path.join(pkgRoot, 'skills', 'grok', 'SKILL.md')));
   assert.ok(fs.existsSync(path.join(pkgRoot, 'skills', 'grok', 'references', 'live-search.md')));

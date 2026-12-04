@@ -189,7 +189,7 @@ async function withFakeBoardEnv(fn) {
     clearTimeout: globalThis.clearTimeout,
     setInterval: globalThis.setInterval,
     clearInterval: globalThis.clearInterval,
-    CospanBoard: globalThis.CospanBoard,
+    AcwBoard: globalThis.AcwBoard,
   };
   globalThis.document = doc;
   globalThis.IntersectionObserver = class FakeIntersectionObserver {
@@ -222,21 +222,21 @@ async function withFakeBoardEnv(fn) {
   };
   globalThis.clearInterval = (id) => timeouts.delete(id);
 
-  const boardSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'ui', 'cospan-board.js'), 'utf8');
+  const boardSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'ui', 'acw-board.js'), 'utf8');
   new Function(boardSrc)();
   try {
-    await fn({ CospanBoard: globalThis.CospanBoard, doc, container, timeouts, observers });
+    await fn({ AcwBoard: globalThis.AcwBoard, doc, container, timeouts, observers });
   } finally {
     Object.assign(globalThis, saved);
   }
 }
 
-test('CospanBoard pauses when hidden/collapsed and resumes via visibility & observer', async () => {
-  await withFakeBoardEnv(async ({ CospanBoard, doc, container, timeouts, observers }) => {
+test('AcwBoard pauses when hidden/collapsed and resumes via visibility & observer', async () => {
+  await withFakeBoardEnv(async ({ AcwBoard, doc, container, timeouts, observers }) => {
     let notify;
     const pending = [];
     let fetchCount = 0;
-    const board = CospanBoard.mount(container, {
+    const board = AcwBoard.mount(container, {
       host: 'dsh',
       getInitialState: () => ({ workspaceLabel: '', sessionId: 's1' }),
       subscribe: (cb) => {
@@ -303,8 +303,8 @@ async function flushMicrotasks() {
   }
 }
 
-test('CospanBoard keeps detail DOM and scrollTop across running polls and updates', async () => {
-  await withFakeBoardEnv(async ({ CospanBoard, doc, container }) => {
+test('AcwBoard keeps detail DOM and scrollTop across running polls and updates', async () => {
+  await withFakeBoardEnv(async ({ AcwBoard, doc, container }) => {
     const longPrompt = Array.from({ length: 12 }, (_, i) => `${i + 1}. Long prompt line`).join(
       '\n'
     );
@@ -334,7 +334,7 @@ test('CospanBoard keeps detail DOM and scrollTop across running polls and update
       },
     };
 
-    const board = CospanBoard.mount(container, {
+    const board = AcwBoard.mount(container, {
       host: 'agy',
       getInitialState: () => ({ workspaceLabel: '/ws', sessionId: 's1' }),
       fetchBoard: async () => ({
@@ -347,12 +347,12 @@ test('CospanBoard keeps detail DOM and scrollTop across running polls and update
     await flushMicrotasks();
 
     // Expand job card, then expand both query and reply viewports and scroll them down
-    container.querySelector('.cospan-task-summary').click();
+    container.querySelector('.acw-task-summary').click();
     await flushMicrotasks();
-    const detailWrap = container.querySelector('.cospan-task-detail');
-    const queryVp = container.querySelector('.cospan-qa-viewport[data-kind="query"]');
-    const replyVp = container.querySelector('.cospan-qa-viewport[data-kind="reply"]');
-    const expandBars = container.querySelectorAll('.cospan-expand-bar');
+    const detailWrap = container.querySelector('.acw-task-detail');
+    const queryVp = container.querySelector('.acw-qa-viewport[data-kind="query"]');
+    const replyVp = container.querySelector('.acw-qa-viewport[data-kind="reply"]');
+    const expandBars = container.querySelectorAll('.acw-expand-bar');
     expandBars[0].click();
     expandBars[1].click();
 
@@ -365,8 +365,8 @@ test('CospanBoard keeps detail DOM and scrollTop across running polls and update
     // Poll #1: identical payload must not oscillate detailLoading or rewrite viewports
     await board.refresh();
     await flushMicrotasks();
-    assert.equal(container.querySelector('.cospan-task-detail'), detailWrap);
-    assert.equal(container.querySelector('.cospan-qa-viewport[data-kind="query"]'), queryVp);
+    assert.equal(container.querySelector('.acw-task-detail'), detailWrap);
+    assert.equal(container.querySelector('.acw-qa-viewport[data-kind="query"]'), queryVp);
     assert.equal(queryVp.scrollTop, 180);
     assert.equal(replyVp.scrollTop, 95);
     assert.equal(queryVp.textWrites, queryWritesBefore);
@@ -391,20 +391,20 @@ test('CospanBoard keeps detail DOM and scrollTop across running polls and update
     };
     await board.refresh();
     await flushMicrotasks();
-    assert.equal(container.querySelector('.cospan-task-detail'), detailWrap);
-    assert.equal(container.querySelector('.cospan-qa-viewport[data-kind="query"]'), queryVp);
-    assert.equal(container.querySelector('.cospan-qa-viewport[data-kind="reply"]'), replyVp);
+    assert.equal(container.querySelector('.acw-task-detail'), detailWrap);
+    assert.equal(container.querySelector('.acw-qa-viewport[data-kind="query"]'), queryVp);
+    assert.equal(container.querySelector('.acw-qa-viewport[data-kind="reply"]'), replyVp);
     assert.equal(queryVp.scrollTop, 180);
     assert.equal(replyVp.scrollTop, 95);
     assert.equal(queryVp.textWrites, queryWritesBefore);
-    assert.equal(container.querySelectorAll('.cospan-file-pill').length, 2);
+    assert.equal(container.querySelectorAll('.acw-file-pill').length, 2);
 
     // Language toggle + copy click read latest text and preserve viewport scrollTop
-    container.querySelector('.cospan-lang-btn').click();
+    container.querySelector('.acw-lang-btn').click();
     assert.equal(queryVp.scrollTop, 180);
     assert.equal(replyVp.scrollTop, 95);
-    const replyCard = container.querySelector('.cospan-qa-card[data-kind="reply"]');
-    replyCard.querySelectorAll('.cospan-link-btn')[1].click();
+    const replyCard = container.querySelector('.acw-qa-card[data-kind="reply"]');
+    replyCard.querySelectorAll('.acw-link-btn')[1].click();
     await flushMicrotasks();
     assert.equal(doc.copied.at(-1), longReply2);
     assert.equal(queryVp.scrollTop, 180);
@@ -421,8 +421,8 @@ test('CospanBoard keeps detail DOM and scrollTop across running polls and update
     liveDetail = { ...liveDetail, result_text: `${longReply2}\n- Done` };
     await board.refresh();
     await flushMicrotasks();
-    assert.equal(container.querySelector('.cospan-task-detail'), detailWrap);
-    assert.equal(container.querySelector('.cospan-cancel-btn').hidden, true);
+    assert.equal(container.querySelector('.acw-task-detail'), detailWrap);
+    assert.equal(container.querySelector('.acw-cancel-btn').hidden, true);
     assert.equal(replyVp.scrollTop, 95);
 
     board.destroy();
@@ -435,8 +435,8 @@ function collectText(node) {
   return node.children.map(collectText).join('');
 }
 
-test('CospanBoard keeps scroll on reorder and settles queued/failed detail fetches', async () => {
-  await withFakeBoardEnv(async ({ CospanBoard, doc, container }) => {
+test('AcwBoard keeps scroll on reorder and settles queued/failed detail fetches', async () => {
+  await withFakeBoardEnv(async ({ AcwBoard, doc, container }) => {
     const longPrompt = Array.from({ length: 10 }, (_, i) => `Line ${i + 1} prompt`).join('\n');
     const longReply = Array.from({ length: 10 }, (_, i) => `- Line ${i + 1} reply`).join('\n');
     let jobs = [
@@ -444,7 +444,7 @@ test('CospanBoard keeps scroll on reorder and settles queued/failed detail fetch
       { id: 'j-bot', target: 'codex', status: 'running', caller_match: true },
     ];
     const resolvers = new Map();
-    const board = CospanBoard.mount(container, {
+    const board = AcwBoard.mount(container, {
       host: 'agy',
       getInitialState: () => ({ workspaceLabel: '/ws', sessionId: 's1' }),
       fetchBoard: async () => ({ workspace: '/ws', caller_session_id: 's1', jobs }),
@@ -457,7 +457,7 @@ test('CospanBoard keeps scroll on reorder and settles queued/failed detail fetch
     await flushMicrotasks();
 
     // Expand bottom card, load detail, expand both viewports, and scroll them down
-    container.querySelectorAll('.cospan-task-summary')[1].click();
+    container.querySelectorAll('.acw-task-summary')[1].click();
     resolvers
       .get('j-bot')
       .shift()
@@ -467,10 +467,10 @@ test('CospanBoard keeps scroll on reorder and settles queued/failed detail fetch
         progress: { latest_text: longReply },
       });
     await flushMicrotasks();
-    const botCard = container.querySelectorAll('.cospan-task-card')[1];
-    const qVp = botCard.querySelector('.cospan-qa-viewport[data-kind="query"]');
-    const rVp = botCard.querySelector('.cospan-qa-viewport[data-kind="reply"]');
-    botCard.querySelectorAll('.cospan-expand-bar').forEach((b) => b.click());
+    const botCard = container.querySelectorAll('.acw-task-card')[1];
+    const qVp = botCard.querySelector('.acw-qa-viewport[data-kind="query"]');
+    const rVp = botCard.querySelector('.acw-qa-viewport[data-kind="reply"]');
+    botCard.querySelectorAll('.acw-expand-bar').forEach((b) => b.click());
     qVp.scrollTop = 140;
     rVp.scrollTop = 85;
 
@@ -508,7 +508,7 @@ test('CospanBoard keeps scroll on reorder and settles queued/failed detail fetch
     doc.emit('visibilitychange');
     await flushMicrotasks();
     assert.equal(resolvers.get('j-bot').length, 1);
-    container.querySelector('.cospan-lang-btn').click();
+    container.querySelector('.acw-lang-btn').click();
     assert.match(collectText(rVp), /Loading record|正在读取记录/);
     resolvers.get('j-bot').shift().reject(new Error('network blip'));
     await flushMicrotasks();

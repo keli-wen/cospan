@@ -176,7 +176,7 @@ function finalizeCompletedWorkerJob({
   const permTag = spec.permissions || 'unrestricted';
   const sessionTag = runResult.payload?.conversation_id || 'none';
   process.stderr.write(
-    `[cospan] target=${driver.id} model=${spec.model || 'default'}${effortTag} ` +
+    `[acw] target=${driver.id} model=${spec.model || 'default'}${effortTag} ` +
       `permissions=${permTag} duration=${elapsed}s session=${sessionTag}\n`
   );
 
@@ -211,9 +211,7 @@ function rememberWorkerSession(jobId, driverId, convId, root) {
 }
 
 function buildWorkerTargetEnv(spec) {
-  const flowEnv = spec.flow_id
-    ? { COSPAN_FLOW_ID: spec.flow_id, COSPAN_PARENT_JOB_ID: spec.id }
-    : null;
+  const flowEnv = spec.flow_id ? { ACW_FLOW_ID: spec.flow_id, ACW_PARENT_JOB_ID: spec.id } : null;
   if (!flowEnv && !spec.env) return process.env;
   return { ...process.env, ...flowEnv, ...spec.env };
 }

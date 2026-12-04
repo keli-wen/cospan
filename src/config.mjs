@@ -94,25 +94,23 @@ export const BUILTIN_CONFIG = {
       fast: 'grok-4.7-build-fast',
     },
     // Intentionally empty: upstream requires full model IDs from `agent models`.
-    // Users can define `mappings.cursor.<alias>` in ~/.cospan/config.json.
+    // Users can define `mappings.cursor.<alias>` in ~/.acw/config.json.
     cursor: {},
   },
 };
 
-export function cospanHomeDir() {
-  return (
-    process.env.COSPAN_HOME || process.env.COSPAN_CONFIG_DIR || path.join(os.homedir(), '.cospan')
-  );
+export function acwHomeDir() {
+  return process.env.ACW_HOME || process.env.ACW_CONFIG_DIR || path.join(os.homedir(), '.acw');
 }
 
-export const configDir = cospanHomeDir;
+export const configDir = acwHomeDir;
 
 export function targetsFilePath() {
-  return path.join(cospanHomeDir(), 'targets.json');
+  return path.join(acwHomeDir(), 'targets.json');
 }
 
 export function globalConfigFilePath() {
-  return path.join(cospanHomeDir(), 'config.json');
+  return path.join(acwHomeDir(), 'config.json');
 }
 
 export function realpathNative(targetPath) {
@@ -129,7 +127,7 @@ export function workspaceTrajectoryDir(workspaceRoot) {
       .replace(/[^a-zA-Z0-9._-]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'workspace';
   const hash = createHash('sha256').update(canonical).digest('hex').slice(0, 16);
-  return path.join(cospanHomeDir(), 'trajectories', `${baseSlug}-${hash}`);
+  return path.join(acwHomeDir(), 'trajectories', `${baseSlug}-${hash}`);
 }
 
 export function trajectoryConfigFilePath(workspaceRoot) {
@@ -139,8 +137,8 @@ export function trajectoryConfigFilePath(workspaceRoot) {
 export function workspaceConfigCandidates(workspaceRoot) {
   if (!workspaceRoot) return [];
   return [
-    path.join(workspaceRoot, '.cospan', 'config.json'),
-    path.join(workspaceRoot, 'cospan.config.json'),
+    path.join(workspaceRoot, '.acw', 'config.json'),
+    path.join(workspaceRoot, 'acw.config.json'),
   ];
 }
 
@@ -215,10 +213,8 @@ function mergeConfigLayer(base, layer, { filePath, scope, overrides }) {
 }
 
 function nonWorkspaceConfigCandidates(workspaceRoot) {
-  const useLegacy = !process.env.COSPAN_HOME && !process.env.COSPAN_CONFIG_DIR;
-  const legacyXdgPath = useLegacy
-    ? path.join(os.homedir(), '.config', 'cospan', 'config.json')
-    : null;
+  const useLegacy = !process.env.ACW_HOME && !process.env.ACW_CONFIG_DIR;
+  const legacyXdgPath = useLegacy ? path.join(os.homedir(), '.config', 'acw', 'config.json') : null;
   const trajPath = workspaceRoot ? trajectoryConfigFilePath(workspaceRoot) : null;
   return [
     legacyXdgPath ? { scope: 'legacy_global', path: legacyXdgPath } : null,
@@ -260,7 +256,7 @@ export function loadEffectiveConfig({
     }
   }
 
-  const explicit = explicitConfigPath || process.env.COSPAN_CONFIG || null;
+  const explicit = explicitConfigPath || process.env.ACW_CONFIG || null;
   if (explicit) {
     const resolved = path.resolve(explicit);
     const data = readJsonIfExists(resolved);

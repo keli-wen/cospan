@@ -14,7 +14,7 @@ import {
 import { startSidecarServer } from '../../src/sidecar/server.mjs';
 import { buildDshClientBundle, syncDshClient } from '../../src/ui/sync-dsh-client.mjs';
 import { FAKE_FILES, ROOT_DIR } from '../helpers/paths.mjs';
-import { loadDshClientModule, runCospanInHome, withTempWorkspace } from '../helpers/sidebar.mjs';
+import { loadDshClientModule, runAcwInHome, withTempWorkspace } from '../helpers/sidebar.mjs';
 
 const { codex: FAKE_CODEX } = FAKE_FILES;
 
@@ -38,29 +38,29 @@ test('sidebar-state queries board, caller attribution, legacy jobs, and safe can
     }, repo);
 
     // 2. Launch a finished job with Antigravity caller session attribution
-    const sendDone = runCospanInHome(
+    const sendDone = runAcwInHome(
       ['send', '--to', 'agy', '--readonly', '--json', '--prompt', 'Audit sidebar module'],
       {
         cwd: repo,
         home,
-        env: { COSPAN_CALLER_HOST: 'agy', ANTIGRAVITY_CONVERSATION_ID: 'conv-alpha' },
+        env: { ACW_CALLER_HOST: 'agy', ANTIGRAVITY_CONVERSATION_ID: 'conv-alpha' },
       }
     );
     assert.equal(sendDone.code, 0, sendDone.stderr);
     const doneId = JSON.parse(sendDone.stdout).job_id;
-    const waitDone = runCospanInHome(['wait', doneId, '--timeout', '10s'], { cwd: repo, home });
+    const waitDone = runAcwInHome(['wait', doneId, '--timeout', '10s'], { cwd: repo, home });
     assert.equal(waitDone.code, 0, waitDone.stderr);
 
     // 3. Launch a running hanging job for another session to verify sort order & safe cancel
-    const sendHang = runCospanInHome(
+    const sendHang = runAcwInHome(
       ['send', '--to', 'codex', '--json', '--prompt', 'Long running task'],
       {
         cwd: repo,
         home,
         env: {
           FAKE_CODEX_HANG: '1',
-          COSPAN_CALLER_HOST: 'dsh',
-          COSPAN_CALLER_SESSION_ID: 'dsh-sess-2',
+          ACW_CALLER_HOST: 'dsh',
+          ACW_CALLER_SESSION_ID: 'dsh-sess-2',
         },
       }
     );
@@ -110,7 +110,7 @@ test('sidebar-state queries board, caller attribution, legacy jobs, and safe can
   });
 });
 
-test('dsh client bundle has zero drift, exposes ./client, and runs /cospan-ctl', async () => {
+test('dsh client bundle has zero drift, exposes ./client, and runs /acw-ctl', async () => {
   await withTempWorkspace(async ({ repo, home }) => {
     // 1. Verify zero drift between src/ui/* + dsh/client-bridge.js and dsh/client.js
     const syncCheck = syncDshClient({ write: false });
@@ -118,8 +118,8 @@ test('dsh client bundle has zero drift, exposes ./client, and runs /cospan-ctl',
     assert.equal(diskClient, buildDshClientBundle());
     assert.equal(syncCheck.changed, false);
     assert.doesNotMatch(diskClient, /^\s*(?:import|export)\s/m);
-    assert.match(diskClient, /\/cospan-flow/);
-    assert.match(diskClient, /cospan flow trace/);
+    assert.match(diskClient, /\/acw-flow/);
+    assert.match(diskClient, /acw flow trace/);
     assert.match(diskClient, /targetId === 'flow'/);
 
     // 2. Verify dsh/package.json manifest
@@ -147,15 +147,15 @@ test('dsh client bundle has zero drift, exposes ./client, and runs /cospan-ctl',
       sidebarRight: {},
       remote: { commands: {} },
     });
-    assert.equal(tabRegs[0].id, 'cospan-dsh');
-    assert.equal(tabRegs[0].kind, 'cospan');
+    assert.equal(tabRegs[0].id, 'acw-dsh');
+    assert.equal(tabRegs[0].kind, 'acw');
     assert.deepEqual(slotRegs, [
       'sidebar.right.pane.tab',
       'sidebar.right.pane.tab.title',
       'conversation.session.header.actions',
     ]);
 
-    // 4. Verify dsh/index.mjs registers /cospan-ctl and handles list / detail / cancel
+    // 4. Verify dsh/index.mjs registers /acw-ctl and handles list / detail / cancel
     const registeredCommands = [];
     const registeredTools = [];
     applyDshPlugin({
@@ -167,18 +167,18 @@ test('dsh client bundle has zero drift, exposes ./client, and runs /cospan-ctl',
         }
       },
     });
-    const ctl = registeredCommands.find((c) => c.name === 'cospan-ctl');
-    const sendTool = registeredTools.find((t) => t.name === 'cospan_send');
-    assert.ok(ctl && sendTool, 'expected /cospan-ctl and cospan_send registrations');
+    const ctl = registeredCommands.find((c) => c.name === 'acw-ctl');
+    const sendTool = registeredTools.find((t) => t.name === 'acw_send');
+    assert.ok(ctl && sendTool, 'expected /acw-ctl and acw_send registrations');
 
     const fakeAgent = { session: { id: 'dsh-s42', header: { id: 'dsh-s42', cwd: repo } } };
     const savedEnv = {
       CODEX_BIN: process.env.CODEX_BIN,
-      COSPAN_CONFIG_DIR: process.env.COSPAN_CONFIG_DIR,
+      ACW_CONFIG_DIR: process.env.ACW_CONFIG_DIR,
       FAKE_CODEX_HANG: process.env.FAKE_CODEX_HANG,
     };
     process.env.CODEX_BIN = FAKE_CODEX;
-    process.env.COSPAN_CONFIG_DIR = home;
+    process.env.ACW_CONFIG_DIR = home;
     process.env.FAKE_CODEX_HANG = '1';
     let dshSend;
     try {
@@ -236,10 +236,10 @@ test('Antigravity sidecar enforces token auth and emits sidecar.json', async () 
 
       const jsRes = await fetch(`${sidecar.url}/board.js`);
       assert.equal(jsRes.status, 200);
-      assert.match(await jsRes.text(), /CospanBoard/);
+      assert.match(await jsRes.text(), /AcwBoard/);
 
       // 2. Launch a hanging job and query /api/board + /api/job + /api/cancel
-      const hang = runCospanInHome(['send', '--to', 'codex', '--json', '--prompt', 'Sidecar job'], {
+      const hang = runAcwInHome(['send', '--to', 'codex', '--json', '--prompt', 'Sidecar job'], {
         cwd: repo,
         home,
         env: { FAKE_CODEX_HANG: '1', ANTIGRAVITY_CONVERSATION_ID: 'agy-conv-9' },
@@ -290,7 +290,7 @@ test('Antigravity sidecar enforces token auth and emits sidecar.json', async () 
       const sidecarJsonPath = path.join(
         agyInstall.pluginDir,
         'sidecars',
-        'cospan_board',
+        'acw_board',
         'sidecar.json'
       );
       assert.equal(fs.existsSync(sidecarJsonPath), true);

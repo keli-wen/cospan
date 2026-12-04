@@ -7,12 +7,12 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import {
   buildChildEnv,
-  COSPAN_BIN,
+  ACW_BIN,
   FAKE_FILES,
   makeTempGitRepo,
   rmTree,
   ROOT_DIR,
-  runCospan,
+  runAcw,
   spawnTracked,
   WIN_ONLY,
 } from '../helpers/windows.mjs';
@@ -21,10 +21,10 @@ test(
   'win32 CreateProcessW ceiling: agy handles 40 KiB prompt via --prompt-file without ENAMETOOLONG',
   WIN_ONLY,
   () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-win-40k-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-win-40k-'));
     try {
       const repo = makeTempGitRepo(root);
-      const home = path.join(root, 'cospan-home');
+      const home = path.join(root, 'acw-home');
       fs.mkdirSync(home, { recursive: true });
       const bigPrompt = 'A'.repeat(40_000);
       const promptFile = path.join(root, 'prompt-40k.txt');
@@ -32,18 +32,18 @@ test(
 
       const env = buildChildEnv({
         AGY_BIN: FAKE_FILES.agy,
-        COSPAN_HOME: home,
-        COSPAN_CONFIG_DIR: home,
-        COSPAN_NO_UPDATE_CHECK: '1',
+        ACW_HOME: home,
+        ACW_CONFIG_DIR: home,
+        ACW_NO_UPDATE_CHECK: '1',
       });
-      const sendRes = runCospan(
+      const sendRes = runAcw(
         ['send', '--to', 'agy', '--raw', '--prompt-file', promptFile, '--json'],
         { cwd: repo, env }
       );
       assert.equal(sendRes.code, 0, sendRes.stderr);
       const { job_id: jobId } = JSON.parse(sendRes.stdout);
 
-      const waitRes = runCospan(['wait', jobId, '--timeout', '30s'], { cwd: repo, env });
+      const waitRes = runAcw(['wait', jobId, '--timeout', '30s'], { cwd: repo, env });
       assert.equal(
         waitRes.code,
         0,
@@ -65,14 +65,14 @@ test(
   'win32 NTFS lock resilience: updateState fails instead of wiping state.json under exclusive lock',
   WIN_ONLY,
   async (t) => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-win-lock-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-win-lock-'));
     t.after(() => rmTree(root));
 
     const repo = makeTempGitRepo(root);
-    const home = path.join(root, 'cospan-home');
+    const home = path.join(root, 'acw-home');
     fs.mkdirSync(home, { recursive: true });
     const jobStoreUrl = pathToFileURL(path.join(ROOT_DIR, 'src', 'job-store.mjs')).href;
-    const childEnv = buildChildEnv({ COSPAN_HOME: home, COSPAN_CONFIG_DIR: home });
+    const childEnv = buildChildEnv({ ACW_HOME: home, ACW_CONFIG_DIR: home });
 
     const seedScript = [
       "import path from 'node:path';",
@@ -165,7 +165,7 @@ test(
 );
 
 test('CRLF resilience: buildDshClientBundle strips globalThis footer on CRLF input', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-win-crlf-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-win-crlf-'));
   try {
     const uiDir = path.join(root, 'src', 'ui');
     const dshDir = path.join(root, 'dsh');
@@ -178,12 +178,12 @@ test('CRLF resilience: buildDshClientBundle strips globalThis footer on CRLF inp
       path.join(uiDir, 'sync-dsh-client.mjs')
     );
     fs.writeFileSync(
-      path.join(uiDir, 'cospan-board.css'),
-      toCrlf(fs.readFileSync(path.join(ROOT_DIR, 'src', 'ui', 'cospan-board.css'), 'utf8'))
+      path.join(uiDir, 'acw-board.css'),
+      toCrlf(fs.readFileSync(path.join(ROOT_DIR, 'src', 'ui', 'acw-board.css'), 'utf8'))
     );
     fs.writeFileSync(
-      path.join(uiDir, 'cospan-board.js'),
-      toCrlf(fs.readFileSync(path.join(ROOT_DIR, 'src', 'ui', 'cospan-board.js'), 'utf8'))
+      path.join(uiDir, 'acw-board.js'),
+      toCrlf(fs.readFileSync(path.join(ROOT_DIR, 'src', 'ui', 'acw-board.js'), 'utf8'))
     );
     fs.writeFileSync(
       path.join(dshDir, 'client-bridge.js'),
@@ -195,9 +195,9 @@ test('CRLF resilience: buildDshClientBundle strips globalThis footer on CRLF inp
     assert.doesNotMatch(
       bundle,
       /if \(typeof globalThis !== 'undefined'\)/,
-      'buildDshClientBundle must strip the globalThis footer even for CRLF cospan-board.js'
+      'buildDshClientBundle must strip the globalThis footer even for CRLF acw-board.js'
     );
-    assert.doesNotMatch(bundle, /globalThis\.CospanBoard\s*=/);
+    assert.doesNotMatch(bundle, /globalThis\.AcwBoard\s*=/);
   } finally {
     rmTree(root);
   }
@@ -214,7 +214,7 @@ const JOB_OBJECT_RUNNER_PS1 = [
   'using System;',
   'using System.Runtime.InteropServices;',
   'using System.Text;',
-  'public static class CospanJobObjectRunner {',
+  'public static class AcwJobObjectRunner {',
   '  const uint CREATE_SUSPENDED = 0x00000004;',
   '  const uint CREATE_NO_WINDOW = 0x08000000;',
   '  const uint STARTF_USESTDHANDLES = 0x00000100;',
@@ -305,11 +305,11 @@ const JOB_OBJECT_RUNNER_PS1 = [
   '  }',
   '}',
   "'@",
-  'exit ([CospanJobObjectRunner]::Run($env:JOB_CMDLINE, $env:JOB_CWD))',
+  'exit ([AcwJobObjectRunner]::Run($env:JOB_CMDLINE, $env:JOB_CWD))',
 ].join('\r\n');
 
-function runCospanInKillOnCloseJob(psScriptPath, args, { cwd, env }) {
-  const cmdLine = [process.execPath, COSPAN_BIN, ...args].map(quoteWin32Arg).join(' ');
+function runAcwInKillOnCloseJob(psScriptPath, args, { cwd, env }) {
+  const cmdLine = [process.execPath, ACW_BIN, ...args].map(quoteWin32Arg).join(' ');
   const r = spawnSync(
     'powershell',
     ['-NoLogo', '-NoProfile', '-NonInteractive', '-File', psScriptPath],
@@ -327,29 +327,29 @@ test(
   'win32 KILL_ON_JOB_CLOSE: split send+wait crashes (#21), while --wait settles cleanly',
   WIN_ONLY,
   () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-win-jobobj-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-win-jobobj-'));
     try {
       const repo = makeTempGitRepo(root);
-      const home = path.join(root, 'cospan-home');
+      const home = path.join(root, 'acw-home');
       fs.mkdirSync(home, { recursive: true });
       const psScript = path.join(root, 'run-in-job.ps1');
       fs.writeFileSync(psScript, JOB_OBJECT_RUNNER_PS1, 'utf8');
       const baseEnv = buildChildEnv({
         CODEX_BIN: FAKE_FILES.codex,
-        COSPAN_HOME: home,
-        COSPAN_CONFIG_DIR: home,
-        COSPAN_NO_UPDATE_CHECK: '1',
+        ACW_HOME: home,
+        ACW_CONFIG_DIR: home,
+        ACW_NO_UPDATE_CHECK: '1',
       });
 
       // 1. Before (#21 reproduction): split `send` exits -> Job Object kills detached `_worker`.
-      const splitSend = runCospanInKillOnCloseJob(
+      const splitSend = runAcwInKillOnCloseJob(
         psScript,
         ['send', '--to', 'codex', '--json', '--prompt', 'Split send crashes under Job Object'],
         { cwd: repo, env: { ...baseEnv, FAKE_CODEX_HANG: '1' } }
       );
       assert.equal(splitSend.code, 0, `splitSend failed: ${splitSend.stderr}\n${splitSend.stdout}`);
       const splitJobId = JSON.parse(splitSend.stdout).job_id;
-      const splitWait = runCospan(['wait', splitJobId, '--timeout', '5s'], {
+      const splitWait = runAcw(['wait', splitJobId, '--timeout', '5s'], {
         cwd: repo,
         env: baseEnv,
       });
@@ -357,7 +357,7 @@ test(
       assert.match(splitWait.stdout, /"status":\s*"crashed"/);
 
       // 2. After: `send --wait` keeps the Job Object alive until the worker finishes cleanly.
-      const singleSend = runCospanInKillOnCloseJob(
+      const singleSend = runAcwInKillOnCloseJob(
         psScript,
         ['send', '--to', 'codex', '--wait', '--prompt', 'Single command survives Job Object'],
         { cwd: repo, env: { ...baseEnv, FAKE_CODEX_DELAY_MS: '400' } }
@@ -367,13 +367,13 @@ test(
         0,
         `send --wait failed (${singleSend.code}):\n${singleSend.stderr}\n${singleSend.stdout}`
       );
-      const okJobId = /\[cospan\] job (codex-[^\s]+) started/.exec(singleSend.stderr)?.[1];
+      const okJobId = /\[acw\] job (codex-[^\s]+) started/.exec(singleSend.stderr)?.[1];
       assert.ok(okJobId, `expected startup line on stderr, got: ${singleSend.stderr}`);
       assert.match(singleSend.stdout, /status=done/);
       assert.match(singleSend.stdout, /Single command survives Job Object/);
 
       // 3. `continue --wait` also settles inside the same KILL_ON_JOB_CLOSE Job Object.
-      const contWait = runCospanInKillOnCloseJob(
+      const contWait = runAcwInKillOnCloseJob(
         psScript,
         ['continue', '--id', okJobId, '--wait', '--prompt', 'Follow-up survives Job Object'],
         { cwd: repo, env: baseEnv }
@@ -383,7 +383,7 @@ test(
       assert.match(contWait.stdout, /Follow-up survives Job Object/);
 
       // 4. Hard timeout settles to attention (exit 5) inside the Job Object without crashing.
-      const timeoutWait = runCospanInKillOnCloseJob(
+      const timeoutWait = runAcwInKillOnCloseJob(
         psScript,
         ['send', '--to', 'codex', '--wait', '--timeout', '1s', '--prompt', 'Timeout under Job'],
         { cwd: repo, env: { ...baseEnv, FAKE_CODEX_HANG: '1' } }

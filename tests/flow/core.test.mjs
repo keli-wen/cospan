@@ -13,7 +13,7 @@ import {
   makeTempGitRepo,
   RM_OPTS,
   rmFlowDir,
-  runFlowCospan,
+  runFlowAcw,
 } from '../helpers/flow.mjs';
 
 test('agent .run(), synthesize, non-string prompt guard, .continue(), and schema repair', () => {
@@ -39,13 +39,13 @@ test('agent .run(), synthesize, non-string prompt guard, .continue(), and schema
   );
   const repo = makeTempGitRepo();
   try {
-    const flowDir = path.join(repo, '.cospan', 'flows');
+    const flowDir = path.join(repo, '.acw', 'flows');
     fs.mkdirSync(flowDir, { recursive: true });
     fs.writeFileSync(
       path.join(flowDir, 'unit.mjs'),
       [
         "import assert from 'node:assert/strict';",
-        "import { agent, synthesize, refine } from 'cospan/flow';",
+        "import { agent, synthesize, refine } from 'acw/flow';",
         "const neonFuture = agent('agy/gemini-4.1-neon', {",
         "  effort: 'xhigh', instructions: 'Follow AGENTS.md',",
         '});',
@@ -82,32 +82,32 @@ test('agent .run(), synthesize, non-string prompt guard, .continue(), and schema
       ].join('\n')
     );
 
-    const listRes = runFlowCospan(['flow', 'list', '--json'], { cwd: repo });
+    const listRes = runFlowAcw(['flow', 'list', '--json'], { cwd: repo });
     assert.equal(listRes.code, 0, listRes.stderr);
     assert.equal(JSON.parse(listRes.stdout).flows[0].name, 'unit');
 
-    const fgRes = runFlowCospan(['flow', 'unit', '--foreground', '--prompt', 'Verify primitives'], {
+    const fgRes = runFlowAcw(['flow', 'unit', '--foreground', '--prompt', 'Verify primitives'], {
       cwd: repo,
     });
     assert.equal(fgRes.code, 0, fgRes.stderr);
     assert.match(fgRes.stdout, /ALL_UNIT_OK modelB=gpt-6\.0-astra items=repaired/);
   } finally {
     fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(`${repo}-cospan-cfg`, RM_OPTS);
+    fs.rmSync(`${repo}-acw-cfg`, RM_OPTS);
   }
 });
 
 test('detached flow: synthesize -> orchestrate -> refine & blocked exit 5', () => {
   const repo = makeTempGitRepo();
-  const cfgDir = `${repo}-cospan-cfg`;
+  const cfgDir = `${repo}-acw-cfg`;
   try {
-    const flowDir = path.join(repo, '.cospan', 'flows');
+    const flowDir = path.join(repo, '.acw', 'flows');
     fs.mkdirSync(flowDir, { recursive: true });
     fs.writeFileSync(
       path.join(flowDir, 'dev.mjs'),
       [
         "import assert from 'node:assert/strict';",
-        "import { agent, synthesize, orchestrate, refine } from 'cospan/flow';",
+        "import { agent, synthesize, orchestrate, refine } from 'acw/flow';",
         "const carbonAgent = agent('agy/gemini-4-carbon', { effort: 'high' });",
         "const neonLead = agent('agy/gemini-4-neon', { effort: 'xhigh' });",
         "const coderAgent = agent('agy/gemini-4-hydrogen', {",
@@ -128,23 +128,23 @@ test('detached flow: synthesize -> orchestrate -> refine & blocked exit 5', () =
       ].join('\n')
     );
 
-    const startRes = runFlowCospan(
+    const startRes = runFlowAcw(
       ['flow', 'dev', '--json', '--prompt', 'Ship user profile API, UI, and tests'],
       { cwd: repo }
     );
     assert.equal(startRes.code, 0, startRes.stderr);
     const { flow_id: flowId } = JSON.parse(startRes.stdout);
 
-    const waitRes = runFlowCospan(['wait', flowId, '--timeout', '90s'], { cwd: repo });
+    const waitRes = runFlowAcw(['wait', flowId, '--timeout', '90s'], { cwd: repo });
     assert.equal(waitRes.code, 0, waitRes.stderr);
     assert.match(waitRes.stdout, /\[Refine: PASS in 1 fix round\(s\) — Null guard verified/);
     assert.match(waitRes.stdout, /Lead fixed null guard/);
 
-    process.env.COSPAN_HOME = cfgDir;
+    process.env.ACW_HOME = cfgDir;
     const state = loadState(repo);
     const jobsDir = path.join(workspaceStateDir(repo), 'jobs');
     const leakedRosters = fs.readdirSync(jobsDir).filter((f) => f.endsWith('.roster.json'));
-    delete process.env.COSPAN_HOME;
+    delete process.env.ACW_HOME;
     assert.deepEqual(leakedRosters, [], 'orchestrate roster files should be cleaned up on finish');
 
     const childJobs = state.jobs.filter((j) => j.flow_id === flowId && j.id !== flowId);
@@ -154,7 +154,7 @@ test('detached flow: synthesize -> orchestrate -> refine & blocked exit 5', () =
     assert.ok(leadJob);
     for (const w of dynamicWorkers) assert.equal(w.parent_job_id, leadJob.id);
 
-    const traceRes = runFlowCospan(['flow', 'trace', flowId, '--json'], { cwd: repo });
+    const traceRes = runFlowAcw(['flow', 'trace', flowId, '--json'], { cwd: repo });
     assert.equal(traceRes.code, 0, traceRes.stderr);
     const traceJson = JSON.parse(traceRes.stdout);
     const tracedWorkers = traceJson.steps.filter((s) => s.role === 'worker');
@@ -163,7 +163,7 @@ test('detached flow: synthesize -> orchestrate -> refine & blocked exit 5', () =
     fs.writeFileSync(
       path.join(flowDir, 'blocked.mjs'),
       [
-        "import { agent, refine } from 'cospan/flow';",
+        "import { agent, refine } from 'acw/flow';",
         "const coderAgent = agent('agy/gemini-4-hydrogen');",
         'export default async ({ prompt }) => {',
         '  const coderSession = await coderAgent.run(prompt);',
@@ -172,18 +172,18 @@ test('detached flow: synthesize -> orchestrate -> refine & blocked exit 5', () =
         '};',
       ].join('\n')
     );
-    const bStart = runFlowCospan(['flow', 'blocked', '--json', '--prompt', 'deploy'], {
+    const bStart = runFlowAcw(['flow', 'blocked', '--json', '--prompt', 'deploy'], {
       cwd: repo,
     });
     const blockedId = JSON.parse(bStart.stdout).flow_id;
-    const bWait = runFlowCospan(['wait', blockedId, '--timeout', '45s'], {
+    const bWait = runFlowAcw(['wait', blockedId, '--timeout', '45s'], {
       cwd: repo,
     });
     assert.equal(bWait.code, 5, bWait.stdout);
     assert.match(bWait.stdout, /status=attention/);
     assert.match(bWait.stdout, /\[Refine: BLOCKED in 0 fix round\(s\) — Missing prod secret\]/);
   } finally {
-    delete process.env.COSPAN_HOME;
+    delete process.env.ACW_HOME;
     rmFlowDir(repo);
     rmFlowDir(cfgDir);
   }
@@ -191,13 +191,13 @@ test('detached flow: synthesize -> orchestrate -> refine & blocked exit 5', () =
 
 test('caught synthesize() failure cancels slow sibling without killing unrelated job', () => {
   const repo = makeTempGitRepo();
-  const cfgDir = `${repo}-cospan-cfg`;
+  const cfgDir = `${repo}-acw-cfg`;
   try {
     const adhoc = path.join(repo, 'synth-abort.mjs');
     fs.writeFileSync(
       adhoc,
       [
-        "import { agent, synthesize } from 'cospan/flow';",
+        "import { agent, synthesize } from 'acw/flow';",
         "const fastFail = agent('agy/gemini-4-neon', {",
         "  readonly: true, instructions: 'TRIGGER_STEP_FAIL',",
         '});',
@@ -217,39 +217,39 @@ test('caught synthesize() failure cancels slow sibling without killing unrelated
       ].join('\n')
     );
 
-    const res = runFlowCospan(['flow', adhoc, '--foreground', '--prompt', 'check isolation'], {
+    const res = runFlowAcw(['flow', adhoc, '--foreground', '--prompt', 'check isolation'], {
       cwd: repo,
     });
     assert.equal(res.code, 0, res.stderr);
     assert.match(res.stdout, /RECOVERED=true SIDE=codex/);
 
-    process.env.COSPAN_HOME = cfgDir;
+    process.env.ACW_HOME = cfgDir;
     const jobs = loadState(repo).jobs || [];
-    delete process.env.COSPAN_HOME;
+    delete process.env.ACW_HOME;
     const hungJob = jobs.find((j) => j.model && j.model.includes('carbon'));
     assert.equal(hungJob?.status, 'canceled');
   } finally {
-    delete process.env.COSPAN_HOME;
+    delete process.env.ACW_HOME;
     fs.rmSync(repo, RM_OPTS);
     fs.rmSync(cfgDir, RM_OPTS);
   }
 });
 
-test('cospan cancel <flow-id> cascades cancellation to running child harness jobs', async () => {
+test('acw cancel <flow-id> cascades cancellation to running child harness jobs', async () => {
   const repo = makeTempGitRepo();
-  const cfgDir = `${repo}-cospan-cfg`;
+  const cfgDir = `${repo}-acw-cfg`;
   try {
     const adhocFlow = path.join(repo, 'hang-flow.mjs');
     fs.writeFileSync(
       adhocFlow,
       [
-        "import { agent } from 'cospan/flow';",
+        "import { agent } from 'acw/flow';",
         "const slowAgent = agent('agy/gemini-4-neon');",
         'export default async ({ prompt }) => slowAgent.run(prompt);',
       ].join('\n')
     );
 
-    const startRes = runFlowCospan(['flow', adhocFlow, '--json', '--prompt', 'TRIGGER_HANG_STEP'], {
+    const startRes = runFlowAcw(['flow', adhocFlow, '--json', '--prompt', 'TRIGGER_HANG_STEP'], {
       cwd: repo,
     });
     const { flow_id: flowId } = JSON.parse(startRes.stdout);
@@ -257,45 +257,45 @@ test('cospan cancel <flow-id> cascades cancellation to running child harness job
     let childJob = null;
     const deadline = Date.now() + 25000;
     while (Date.now() < deadline && !childJob) {
-      process.env.COSPAN_HOME = cfgDir;
+      process.env.ACW_HOME = cfgDir;
       const jobs = loadState(repo).jobs || [];
-      delete process.env.COSPAN_HOME;
+      delete process.env.ACW_HOME;
       childJob = jobs.find((j) => j.flow_id === flowId && j.target === 'agy');
       if (!childJob) await new Promise((r) => setTimeout(r, 80));
     }
     assert.ok(childJob);
 
-    const cancelRes = runFlowCospan(['cancel', flowId], { cwd: repo });
+    const cancelRes = runFlowAcw(['cancel', flowId], { cwd: repo });
     assert.equal(cancelRes.code, 0, cancelRes.stderr);
-    runFlowCospan(['wait', flowId, '--timeout', '15s'], { cwd: repo });
+    runFlowAcw(['wait', flowId, '--timeout', '15s'], { cwd: repo });
 
-    const childStatus = runFlowCospan(['status', childJob.id], { cwd: repo });
+    const childStatus = runFlowAcw(['status', childJob.id], { cwd: repo });
     assert.equal(childStatus.code, 4, childStatus.stdout);
     assert.equal(JSON.parse(childStatus.stdout).status, 'canceled');
   } finally {
-    delete process.env.COSPAN_HOME;
+    delete process.env.ACW_HOME;
     rmFlowDir(repo);
     rmFlowDir(cfgDir);
   }
 });
 
-test('cospan_flow MCP tool lists flows and passes prompt cleanly to flow runner', async () => {
+test('acw_flow MCP tool lists flows and passes prompt cleanly to flow runner', async () => {
   const repo = makeTempGitRepo();
-  const cfgDir = `${repo}-cospan-cfg`;
+  const cfgDir = `${repo}-acw-cfg`;
   const env = {
     AGY_BIN: FAKE_FLOW_CLI,
     CODEX_BIN: FAKE_FLOW_CLI,
-    COSPAN_HOME: cfgDir,
-    COSPAN_CONFIG_DIR: cfgDir,
+    ACW_HOME: cfgDir,
+    ACW_CONFIG_DIR: cfgDir,
   };
   try {
-    const flowDir = path.join(repo, '.cospan', 'flows');
+    const flowDir = path.join(repo, '.acw', 'flows');
     fs.mkdirSync(flowDir, { recursive: true });
     fs.writeFileSync(
       path.join(flowDir, 'quick.mjs'),
       [
         "import assert from 'node:assert/strict';",
-        "import { agent } from 'cospan/flow';",
+        "import { agent } from 'acw/flow';",
         "const fastAgent = agent('agy/gemini-4-hydrogen', { readonly: true });",
         'export default async ({ prompt }) => {',
         "  assert.equal(prompt, 'Hello from MCP flow');",
@@ -304,15 +304,15 @@ test('cospan_flow MCP tool lists flows and passes prompt cleanly to flow runner'
       ].join('\n')
     );
 
-    const listRes = await callTool(BIN, 'cospan_flow', { cwd: repo, list: true }, { env });
+    const listRes = await callTool(BIN, 'acw_flow', { cwd: repo, list: true }, { env });
     assert.equal(JSON.parse(listRes.content[0].text).flows[0].name, 'quick');
 
     const startArgs = { cwd: repo, flow: 'quick', prompt: 'Hello from MCP flow' };
-    const startRes = await callTool(BIN, 'cospan_flow', startArgs, { env });
+    const startRes = await callTool(BIN, 'acw_flow', startArgs, { env });
     const { flow_id: flowId } = JSON.parse(startRes.content[0].text);
 
     const waitArgs = { cwd: repo, id: flowId, timeout: '45s' };
-    const waitRes = await callTool(BIN, 'cospan_wait', waitArgs, { env });
+    const waitRes = await callTool(BIN, 'acw_wait', waitArgs, { env });
     assert.equal(waitRes.isError, false);
     assert.match(waitRes.content[0].text, /exit_code=0 status=done/);
     assert.match(waitRes.content[0].text, /ro_flag=true/);
@@ -325,7 +325,7 @@ test('cospan_flow MCP tool lists flows and passes prompt cleanly to flow runner'
 test('skill-template renders 4 primitives, Core Flow Principles, and Session example', () => {
   const agySkill = renderAgyFlowSkill();
   const codexSkill = renderCodexFlowSkill();
-  const expectedImport = /import \{ agent, synthesize, orchestrate, refine \} from 'cospan\/flow'/;
+  const expectedImport = /import \{ agent, synthesize, orchestrate, refine \} from 'acw\/flow'/;
   for (const text of [agySkill, codexSkill]) {
     assert.match(text, expectedImport);
     assert.doesNotMatch(text, /minQuorum/);
@@ -339,6 +339,6 @@ test('skill-template renders 4 primitives, Core Flow Principles, and Session exa
     assert.match(text, /coderSession = await refine\(coderSession, \{\s*evaluator: diffSimplifier/);
     assert.match(text, /coderSession\.continue\(openPrPrompt/);
   }
-  assert.match(agySkill, /name: cospan-flow/);
+  assert.match(agySkill, /name: acw-flow/);
   assert.match(codexSkill, /name: flow/);
 });

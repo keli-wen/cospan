@@ -1,5 +1,5 @@
 node_modules/
-.cospan/*
-!.cospan/flows/
+.acw/*
+!.acw/flows/
 .DS_Store
 .idea/

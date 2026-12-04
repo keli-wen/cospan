@@ -26,7 +26,7 @@ export function setWorkerMode(active) {
 
 export function die(msg, code = 1) {
   if (inWorker) throw new Error(msg);
-  process.stderr.write(`cospan error: ${msg}\n`);
+  process.stderr.write(`acw error: ${msg}\n`);
   throw Object.assign(new Error(msg), { exitCode: code, alreadyPrinted: true });
 }
 
@@ -233,36 +233,36 @@ export function pickExplicitPermission(opts, fallback = null) {
 
 export function printHelp() {
   const lines = [
-    `cospan v${PACKAGE_VERSION} — Persona-free point-to-point cross-harness ` +
+    `acw v${PACKAGE_VERSION} — Persona-free point-to-point cross-harness ` +
       'headless session primitive',
     '',
     'Usage:',
-    '  cospan send --to <agy|codex|claude|dsh|grok|cursor> [--readonly] ' +
+    '  acw send --to <agy|codex|claude|dsh|grok|cursor> [--readonly] ' +
       '[--restricted|--unrestricted]',
     '    [--wait] [--raw] [--model <id>] [--effort <low|medium|high|xhigh|max>] [--timeout <dur>]',
     '    [--config <path>] (--prompt <t> | --prompt-file <p> | --stdin)',
-    '  cospan ask  --to <agy|codex|claude|dsh|grok|cursor> [--restricted|--unrestricted]',
+    '  acw ask  --to <agy|codex|claude|dsh|grok|cursor> [--restricted|--unrestricted]',
     '    [--model <id>] [--effort <lvl>] [--timeout <dur>] [--config <path>]',
     '    (--prompt <t> | --prompt-file <p> | --stdin)',
-    '  cospan continue (--id <job-id> | --last [--to <target>]) [--wait]',
+    '  acw continue (--id <job-id> | --last [--to <target>]) [--wait]',
     '    [--restricted|--unrestricted] [--timeout <dur>] [--model <id>] [--effort <lvl>]',
     '    (--prompt <t> | --prompt-file <p> | --stdin)',
-    '  cospan wait [<job-id>...] [--timeout <dur>]',
-    '  cospan observe [<job-id>]',
-    '  cospan result [<job-id>]',
-    '  cospan cancel <job-id>',
-    '  cospan restart <job-id> [--wait] [--timeout <dur>]',
-    '  cospan status [<job-id>]',
-    '  cospan flow <name|path> [--wait] [--foreground] [--restricted|--unrestricted]',
+    '  acw wait [<job-id>...] [--timeout <dur>]',
+    '  acw observe [<job-id>]',
+    '  acw result [<job-id>]',
+    '  acw cancel <job-id>',
+    '  acw restart <job-id> [--wait] [--timeout <dur>]',
+    '  acw status [<job-id>]',
+    '  acw flow <name|path> [--wait] [--foreground] [--restricted|--unrestricted]',
     '    [--timeout <dur>] [--config <path>] [--json] (--prompt <t> | --prompt-file <p> | --stdin)',
     '    (`--restricted` propagates restricted target permissions across child harness turns)',
-    '  cospan flow list [--json] | trace [<id>] [--markdown|--json]',
-    '  cospan flow spawn <worker> [--timeout <dur>] [--json]',
+    '  acw flow list [--json] | trace [<id>] [--markdown|--json]',
+    '  acw flow spawn <worker> [--timeout <dur>] [--json]',
     '    (--prompt <t> | --prompt-file <p> | --stdin)',
-    '  cospan config [--init [--global | --workspace | --trajectory] [--force]]',
+    '  acw config [--init [--global | --workspace | --trajectory] [--force]]',
     '    [--config <path>] [--json]',
-    '  cospan doctor [--check] [--ping] [--offline] [--json]',
-    '  cospan install [--host all|agy|codex] [--force] [--no-codex-cli] [--json]',
+    '  acw doctor [--check] [--ping] [--offline] [--json]',
+    '  acw install [--host all|agy|codex] [--force] [--no-codex-cli] [--json]',
     '',
     'Exit codes for `wait` / `--wait` / `status <id>`:',
     '  0 = done | 2 = running | 3 = error/crashed | 4 = canceled | 5 = attention (resumable)',

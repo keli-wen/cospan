@@ -25,7 +25,7 @@ import { withTempWorkspace } from '../helpers/sidebar.mjs';
 import { rmTree, writeNpmCmdShim } from '../helpers/windows.mjs';
 
 test('buildSpawnCommand unwraps npm .cmd shims on all platforms and quotes native .cmd', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-shim-unit-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-shim-unit-'));
   try {
     const scriptsDir = path.join(root, 'scripts');
     fs.mkdirSync(scriptsDir, { recursive: true });
@@ -63,8 +63,8 @@ test('buildSpawnCommand unwraps npm .cmd shims on all platforms and quotes nativ
 
     // Skill CLI path interpolation normalizes Windows backslashes to forward slashes.
     assert.equal(
-      cliCommandPrefix('C:\\Users\\dev\\cospan\\bin\\cospan.mjs'),
-      'node "C:/Users/dev/cospan/bin/cospan.mjs"'
+      cliCommandPrefix('C:\\Users\\dev\\acw\\bin\\acw.mjs'),
+      'node "C:/Users/dev/acw/bin/acw.mjs"'
     );
   } finally {
     rmTree(root);
@@ -75,7 +75,7 @@ test(
   'buildSpawnCommand unwraps POSIX env-node shebangs for minimal-PATH execution',
   { skip: process.platform === 'win32' },
   (t) => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-shebang-unit-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-shebang-unit-'));
     t.after(() => rmTree(root));
 
     const shebang = '#!/usr/bin/env node';
@@ -155,7 +155,7 @@ test(
 );
 
 test('replaceFile, readTextRetry, and withStateLock recover from transient EBUSY/EPERM', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-retry-unit-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-retry-unit-'));
   const origRename = fs.renameSync;
   const origRead = fs.readFileSync;
   try {
@@ -202,14 +202,14 @@ test('replaceFile, readTextRetry, and withStateLock recover from transient EBUSY
 });
 
 test('loadState/updateState fails on persistent EBUSY instead of wiping state.json', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-state-ebusy-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-state-ebusy-'));
   const home = path.join(root, 'home');
   const workspace = path.join(root, 'ws');
   fs.mkdirSync(home, { recursive: true });
   fs.mkdirSync(workspace, { recursive: true });
-  const prevHome = process.env.COSPAN_HOME;
+  const prevHome = process.env.ACW_HOME;
   const origRead = fs.readFileSync;
-  process.env.COSPAN_HOME = home;
+  process.env.ACW_HOME = home;
 
   try {
     updateState((s) => {
@@ -243,20 +243,20 @@ test('loadState/updateState fails on persistent EBUSY instead of wiping state.js
     );
   } finally {
     fs.readFileSync = origRead;
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.ACW_HOME;
+    else process.env.ACW_HOME = prevHome;
     rmTree(root);
   }
 });
 
 test('requestSafeJobCancellation checks processIdentity outside state.lock', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-cancel-lock-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-cancel-lock-'));
   const home = path.join(root, 'home');
   const workspace = path.join(root, 'ws');
   fs.mkdirSync(home, { recursive: true });
   fs.mkdirSync(workspace, { recursive: true });
-  const prevHome = process.env.COSPAN_HOME;
-  process.env.COSPAN_HOME = home;
+  const prevHome = process.env.ACW_HOME;
+  process.env.ACW_HOME = home;
 
   try {
     const stateDir = workspaceStateDir(workspace);
@@ -299,14 +299,14 @@ test('requestSafeJobCancellation checks processIdentity outside state.lock', () 
     assert.equal(matched.changed, true);
     assert.equal(fs.existsSync(`${specFile}.cancel`), true);
   } finally {
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.ACW_HOME;
+    else process.env.ACW_HOME = prevHome;
     rmTree(root);
   }
 });
 
 test('fileExistsRetry retries transient EBUSY/EPERM/EACCES and returns false on ENOENT', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-exists-retry-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-exists-retry-'));
   const origStat = fs.statSync;
   try {
     const targetFile = path.join(root, 'result.md');
@@ -345,7 +345,7 @@ test('fileExistsRetry retries transient EBUSY/EPERM/EACCES and returns false on 
 });
 
 test('writeSettledJobResponse delivers stored result under transient EBUSY/EACCES', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-settled-retry-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-settled-retry-'));
   const origRead = fs.readFileSync;
   const origExists = fs.existsSync;
   const origWrite = process.stdout.write;

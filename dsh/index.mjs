@@ -6,12 +6,12 @@ import { cancelBoardJob, listWorkspaceBoard, readBoardJobDetail } from '../src/s
 
 const DSH_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(DSH_DIR, '..');
-const COSPAN_BIN = path.join(REPO_ROOT, 'bin', 'cospan.mjs');
+const ACW_BIN = path.join(REPO_ROOT, 'bin', 'acw.mjs');
 const SKILLS_ROOT = path.join(REPO_ROOT, 'skills');
-const PROVIDER_NAME = 'cospan';
+const PROVIDER_NAME = 'acw';
 const BUNDLED_SKILL_RANK = 600;
 
-export const name = 'cospan';
+export const name = 'acw';
 
 function parseSkillMarkdown(raw, fallbackName) {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/u.exec(raw);
@@ -51,7 +51,7 @@ function loadSkillCandidates() {
     if (!fs.existsSync(skillFile)) continue;
     try {
       const raw = fs.readFileSync(skillFile, 'utf8');
-      const exposedName = entry.name.startsWith('cospan-') ? entry.name : `cospan-${entry.name}`;
+      const exposedName = entry.name.startsWith('acw-') ? entry.name : `acw-${entry.name}`;
       const parsed = parseSkillMarkdown(raw, exposedName);
       candidates.push({
         name: parsed.name,
@@ -95,7 +95,7 @@ function buildDshToolParameters(inputSchema) {
   };
 }
 
-function registerCospanTool(toolCtx, toolDef) {
+function registerAcwTool(toolCtx, toolDef) {
   toolCtx.tools.register({
     name: toolDef.name,
     description: toolDef.description,
@@ -122,10 +122,10 @@ function registerCospanTool(toolCtx, toolDef) {
       }
       const sessionId = resolveSessionId(exec?.agent);
       const env = {
-        COSPAN_CALLER_HOST: 'dsh',
-        ...(sessionId ? { COSPAN_CALLER_SESSION_ID: sessionId } : {}),
+        ACW_CALLER_HOST: 'dsh',
+        ...(sessionId ? { ACW_CALLER_SESSION_ID: sessionId } : {}),
       };
-      const res = await callTool(COSPAN_BIN, toolDef.name, { ...args, cwd }, { env });
+      const res = await callTool(ACW_BIN, toolDef.name, { ...args, cwd }, { env });
       const text = res.content?.map((c) => c.text).join('\n') || '';
       return { ok: !res.isError, output: text };
     },
@@ -139,7 +139,7 @@ function parseCtlInput(rawInput) {
     try {
       return { ok: true, payload: JSON.parse(trimmed) };
     } catch (err) {
-      return { ok: false, error: `Invalid JSON payload for /cospan-ctl: ${err.message}` };
+      return { ok: false, error: `Invalid JSON payload for /acw-ctl: ${err.message}` };
     }
   }
   const [action = 'list', ...rest] = trimmed.split(/\s+/u);
@@ -183,7 +183,7 @@ async function runCtlAction(cwd, sessionId, payload) {
   return {
     ok: false,
     status: 400,
-    body: { ok: false, error: `Unknown /cospan-ctl action "${action}"` },
+    body: { ok: false, error: `Unknown /acw-ctl action "${action}"` },
   };
 }
 
@@ -218,7 +218,7 @@ function ctlHttpJson(body, status = 200) {
   return Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 }
 
-async function handleCospanCtlFetch(connCtx, req) {
+async function handleAcwCtlFetch(connCtx, req) {
   let payload;
   try {
     payload = await req.json();
@@ -240,23 +240,23 @@ async function handleCospanCtlFetch(connCtx, req) {
   return ctlHttpJson(res.body, res.status);
 }
 
-function registerCospanCtlApi(connCtx) {
+function registerAcwCtlApi(connCtx) {
   if (typeof connCtx.connection?.fetch?.register !== 'function') return;
   connCtx.effect(
     () =>
       connCtx.connection.fetch.register({
-        path: '/api/cospan/ctl',
+        path: '/api/acw/ctl',
         methods: ['POST'],
         requestBody: 'buffered',
-        fetch: (req) => handleCospanCtlFetch(connCtx, req),
+        fetch: (req) => handleAcwCtlFetch(connCtx, req),
       }),
-    'cospan: sidebar control API'
+    'acw: sidebar control API'
   );
 }
 
-function registerCospanCtlCommand(cmdCtx) {
+function registerAcwCtlCommand(cmdCtx) {
   cmdCtx.commands.register({
-    name: 'cospan-ctl',
+    name: 'acw-ctl',
     description: 'Query or cancel AxisCrossWeave workspace delegation jobs for the sidebar UI',
     input: {
       hint: '{"action":"list"}',
@@ -307,24 +307,21 @@ export function apply(ctx) {
         };
       },
     };
-    skillCtx.effect(
-      () => skillCtx.skills.registerProvider(() => provider),
-      'cospan: skills provider'
-    );
+    skillCtx.effect(() => skillCtx.skills.registerProvider(() => provider), 'acw: skills provider');
   });
 
   ctx.inject(['tools'], (toolCtx) => {
     for (const toolDef of TOOLS) {
-      registerCospanTool(toolCtx, toolDef);
+      registerAcwTool(toolCtx, toolDef);
     }
   });
 
   ctx.inject(['commands'], (cmdCtx) => {
-    registerCospanCtlCommand(cmdCtx);
+    registerAcwCtlCommand(cmdCtx);
   });
 
   ctx.inject(['connection'], (connCtx) => {
-    registerCospanCtlApi(connCtx);
+    registerAcwCtlApi(connCtx);
   });
 }
 

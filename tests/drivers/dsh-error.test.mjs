@@ -5,13 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { dshDriver } from '../../src/drivers/dsh.mjs';
-import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { ACW_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
 import { rmTree } from '../helpers/windows.mjs';
 
 const FAKE_DSH = FAKE_FILES.dsh;
 
 function makeTempGitRepo() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-dsh-err-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-dsh-err-'));
   spawnSync('git', ['init', '-q'], { cwd: dir });
   spawnSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir });
   spawnSync('git', ['config', 'user.name', 'Test'], { cwd: dir });
@@ -21,16 +21,16 @@ function makeTempGitRepo() {
   return dir;
 }
 
-function runCospanDsh(args, { cwd, env = {} }) {
-  const cfgDir = `${cwd}-cospan-cfg`;
+function runAcwDsh(args, { cwd, env = {} }) {
+  const cfgDir = `${cwd}-acw-cfg`;
   const r = spawnSync(process.execPath, [BIN, ...args], {
     cwd,
     encoding: 'utf8',
     env: {
       ...process.env,
       DSH_BIN: FAKE_DSH,
-      COSPAN_HOME: cfgDir,
-      COSPAN_CONFIG_DIR: cfgDir,
+      ACW_HOME: cfgDir,
+      ACW_CONFIG_DIR: cfgDir,
       ...env,
     },
   });
@@ -119,23 +119,23 @@ test('dsh runtime ask and send->wait fail when CLI exits 0 with final error', ()
   const repo = makeTempGitRepo();
   const env = { FAKE_DSH_FINAL_ERROR: '1' };
   try {
-    const askRes = runCospanDsh(['ask', '--to', 'dsh', '--prompt', 'ping'], { cwd: repo, env });
+    const askRes = runAcwDsh(['ask', '--to', 'dsh', '--prompt', 'ping'], { cwd: repo, env });
     assert.equal(askRes.code, 1, askRes.stderr);
     assert.match(askRes.stderr, /Simulated dsh final error/);
 
-    const sendRes = runCospanDsh(['send', '--to', 'dsh', '--json', '--prompt', 'check'], {
+    const sendRes = runAcwDsh(['send', '--to', 'dsh', '--json', '--prompt', 'check'], {
       cwd: repo,
       env,
     });
     assert.equal(sendRes.code, 0, sendRes.stderr);
     const { job_id: jobId } = JSON.parse(sendRes.stdout);
 
-    const waitRes = runCospanDsh(['wait', jobId, '--timeout', '10s'], { cwd: repo, env });
+    const waitRes = runAcwDsh(['wait', jobId, '--timeout', '10s'], { cwd: repo, env });
     assert.equal(waitRes.code, 3, waitRes.stdout);
     assert.match(waitRes.stdout, /Simulated dsh final error/);
     assert.doesNotMatch(waitRes.stdout, /status=done/);
   } finally {
     rmTree(repo);
-    rmTree(`${repo}-cospan-cfg`);
+    rmTree(`${repo}-acw-cfg`);
   }
 });

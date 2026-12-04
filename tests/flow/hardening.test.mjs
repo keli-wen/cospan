@@ -13,7 +13,7 @@ import { readFinishedTurnText, runWithFlowContext } from '../../src/flow/runtime
 import { createFlowTrace, traceFilePath } from '../../src/flow/trace.mjs';
 import { finishJob, loadState, updateState, workspaceStateDir } from '../../src/job-store.mjs';
 import { cancelBoardJob } from '../../src/sidebar-state.mjs';
-import { makeTempGitRepo, RM_OPTS, ROOT_DIR, runFlowCospan } from '../helpers/flow.mjs';
+import { makeTempGitRepo, RM_OPTS, ROOT_DIR, runFlowAcw } from '../helpers/flow.mjs';
 
 test('lazy node:module import hook & clear error when register is unavailable', async () => {
   const loaderSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'flow', 'loader.mjs'), 'utf8');
@@ -26,7 +26,7 @@ test('lazy node:module import hook & clear error when register is unavailable', 
     /Node\.js >= 20\.6/
   );
 
-  const repo = makeTempGitRepo('cospan-native-load-');
+  const repo = makeTempGitRepo('acw-native-load-');
   try {
     const dir = path.join(repo, 'native-flow');
     fs.mkdirSync(dir, { recursive: true });
@@ -40,7 +40,7 @@ test('lazy node:module import hook & clear error when register is unavailable', 
     fs.writeFileSync(
       entry,
       [
-        "import { agent } from 'cospan/flow';",
+        "import { agent } from 'acw/flow';",
         "import md from './prompt.md';",
         "import { tag } from './helper.mjs';",
         'export default async () => `${typeof agent}:${md.trim()}:${tag()}`;',
@@ -52,7 +52,7 @@ test('lazy node:module import hook & clear error when register is unavailable', 
     fs.rmSync(repo, RM_OPTS);
   }
 
-  const helpRes = runFlowCospan(['--help'], { cwd: ROOT_DIR });
+  const helpRes = runFlowAcw(['--help'], { cwd: ROOT_DIR });
   assert.equal(helpRes.code, 0, helpRes.stderr);
   assert.match(helpRes.stdout, /--restricted.*propagates restricted target permissions/);
 });
@@ -67,10 +67,10 @@ test('finishJob commit order, readFinishedTurnText guard, and 55-child retention
     /without a result file/
   );
 
-  const repo = makeTempGitRepo('cospan-retain-');
-  const cfgDir = `${repo}-cospan-cfg`;
-  const prevHome = process.env.COSPAN_HOME;
-  process.env.COSPAN_HOME = cfgDir;
+  const repo = makeTempGitRepo('acw-retain-');
+  const cfgDir = `${repo}-acw-cfg`;
+  const prevHome = process.env.ACW_HOME;
+  process.env.ACW_HOME = cfgDir;
   try {
     const jobsDir = path.join(workspaceStateDir(repo), 'jobs');
     const mkJob = (id, target, startedAt) => ({
@@ -123,17 +123,17 @@ test('finishJob commit order, readFinishedTurnText guard, and 55-child retention
     assert.match(fs.readFileSync(parent.result_file, 'utf8'), /PARENT_DELIVERABLE_OK/);
     assert.equal(finalJobs.length, 50);
   } finally {
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.ACW_HOME;
+    else process.env.ACW_HOME = prevHome;
     fs.rmSync(repo, RM_OPTS);
     fs.rmSync(cfgDir, RM_OPTS);
   }
 });
 
 test('flow timeout covers import, closes admission, and cleans stray children', async () => {
-  const repo = makeTempGitRepo('cospan-deadline-');
-  const cfgDir = `${repo}-cospan-cfg`;
-  const prevHome = process.env.COSPAN_HOME;
+  const repo = makeTempGitRepo('acw-deadline-');
+  const cfgDir = `${repo}-acw-cfg`;
+  const prevHome = process.env.ACW_HOME;
   try {
     // 1. Direct closed-admission check for agent.run() & orchestrate() without trace append
     const closedTrace = createFlowTrace({ flowId: 'flow-closed', flowName: 'closed' });
@@ -163,7 +163,7 @@ test('flow timeout covers import, closes admission, and cleans stray children', 
       hangImport,
       'await new Promise(() => {});\nexport default async () => "NEVER";\n'
     );
-    const toRes = runFlowCospan(
+    const toRes = runFlowAcw(
       ['flow', hangImport, '--foreground', '--timeout', '600ms', '--prompt', 'go'],
       { cwd: repo }
     );
@@ -175,7 +175,7 @@ test('flow timeout covers import, closes admission, and cleans stray children', 
     fs.writeFileSync(
       strayFlow,
       [
-        "import { agent } from 'cospan/flow';",
+        "import { agent } from 'acw/flow';",
         "const slow = agent('agy/gemini-4-neon', { readonly: true });",
         'export default async () => {',
         "  const stray = slow.run('TRIGGER_HANG_STEP', { stage: 'stray' });",
@@ -186,13 +186,13 @@ test('flow timeout covers import, closes admission, and cleans stray children', 
         '};',
       ].join('\n')
     );
-    const strayRes = runFlowCospan(['flow', strayFlow, '--foreground', '--prompt', 'go'], {
+    const strayRes = runFlowAcw(['flow', strayFlow, '--foreground', '--prompt', 'go'], {
       cwd: repo,
     });
     assert.equal(strayRes.code, 0, strayRes.stderr);
     assert.match(strayRes.stdout, /EARLY_RETURN_OK/);
 
-    process.env.COSPAN_HOME = cfgDir;
+    process.env.ACW_HOME = cfgDir;
     const jobs = loadState(repo).jobs || [];
     const strayChild = jobs.find((j) => j.flow_stage === 'stray');
     const lateChild = jobs.find((j) => j.flow_stage === 'late');
@@ -200,18 +200,18 @@ test('flow timeout covers import, closes admission, and cleans stray children', 
     assert.equal(strayChild.status, 'canceled', 'stray child must be canceled on flow finish');
     assert.equal(lateChild, undefined, 'late callback after flow close must not spawn jobs');
   } finally {
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.ACW_HOME;
+    else process.env.ACW_HOME = prevHome;
     fs.rmSync(repo, RM_OPTS);
     fs.rmSync(cfgDir, RM_OPTS);
   }
 });
 
 test('transitive descendant cancellation & honest refusal on descendant PID mismatch', async () => {
-  const repo = makeTempGitRepo('cospan-trans-');
-  const cfgDir = `${repo}-cospan-cfg`;
-  const prevHome = process.env.COSPAN_HOME;
-  process.env.COSPAN_HOME = cfgDir;
+  const repo = makeTempGitRepo('acw-trans-');
+  const cfgDir = `${repo}-acw-cfg`;
+  const prevHome = process.env.ACW_HOME;
+  process.env.ACW_HOME = cfgDir;
   try {
     const jobsDir = path.join(workspaceStateDir(repo), 'jobs');
     const mk = (id, fields) => {
@@ -270,8 +270,8 @@ test('transitive descendant cancellation & honest refusal on descendant PID mism
     assert.equal(boardRes.ok, false);
     assert.notEqual(boardRes.status, 'canceled');
   } finally {
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.ACW_HOME;
+    else process.env.ACW_HOME = prevHome;
     fs.rmSync(repo, RM_OPTS);
     fs.rmSync(cfgDir, RM_OPTS);
   }

@@ -202,7 +202,7 @@
     <!-- Row 1: User Prompt + Stepped Typing -->
     <text x="34" y="73" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700" fill="#B4A2FF">❯</text>
     <g clip-path="url(#prompt-clip)">
-      <text x="44" y="73" textLength="429" lengthAdjust="spacing" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.8" fill="#F0F6FC"><tspan fill="#B4A2FF" font-weight="700">$cospan:agy</tspan> Ask carbon to stress-test docs/plan.md &amp; propose route</text>
+      <text x="44" y="73" textLength="429" lengthAdjust="spacing" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.8" fill="#F0F6FC"><tspan fill="#B4A2FF" font-weight="700">$acw:agy</tspan> Ask carbon to stress-test docs/plan.md &amp; propose route</text>
       <g class="curtain" opacity="0">
         <rect x="44" y="58" width="449" height="22" fill="#10131C" shape-rendering="crispEdges"/>
         <rect class="cursor-top" x="44" y="61" width="7" height="14" fill="#B4A2FF" shape-rendering="crispEdges"/>

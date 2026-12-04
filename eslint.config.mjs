@@ -6,7 +6,7 @@ import globals from 'globals';
 
 export default [
   {
-    ignores: ['node_modules/**', '.cospan/**'],
+    ignores: ['node_modules/**', '.acw/**'],
   },
   js.configs.recommended,
   {

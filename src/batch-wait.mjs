@@ -149,7 +149,7 @@ export function buildBatchRunningSummary(entries) {
     jobs,
     hint:
       `Still waiting on ${pendingIds.length}/${entries.length} job(s). ` +
-      'Re-run `cospan wait` with the same IDs (or `cospan observe <id>` for details).',
+      'Re-run `acw wait` with the same IDs (or `acw observe <id>` for details).',
   });
 }
 

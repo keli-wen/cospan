@@ -3,7 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_SEND_TIMEOUT, durationToMs, parseValidSendTimeout } from '../cli-args.mjs';
 import { getDriver } from '../drivers/index.mjs';
-import { cliCommandPrefix, resolveCospanBinPath } from '../installer-templates.mjs';
+import { cliCommandPrefix, resolveAcwBinPath } from '../installer-templates.mjs';
 import { workspaceStateDir } from '../job-store.mjs';
 import { excerpt } from '../observation.mjs';
 import { processIdentity } from '../process-tree.mjs';
@@ -59,7 +59,7 @@ const REFINE_VERDICT_SCHEMA = {
 };
 
 export function isAgentPreset(candidate) {
-  return typeof candidate === 'function' && candidate.isCospanAgent === true;
+  return typeof candidate === 'function' && candidate.isAcwAgent === true;
 }
 
 // --- 1. agent() ---
@@ -97,7 +97,7 @@ export function agent(spec, options = {}) {
   validateSchemaDefinition(schema);
   const preset = (prompt, callOpts = {}) => runAgentTurn(preset, prompt, callOpts);
   Object.defineProperties(preset, {
-    isCospanAgent: { value: true, enumerable: true },
+    isAcwAgent: { value: true, enumerable: true },
     run: { value: preset, enumerable: true },
     target: { value: driver.id, enumerable: true },
     model: { value: model, enumerable: true },
@@ -259,7 +259,7 @@ function resolveOrchestrateWaitTimeout(workerMap) {
 }
 
 function buildOrchestrateLeadPrompt(prompt, workerMap, isolation) {
-  const cmd = cliCommandPrefix(resolveCospanBinPath());
+  const cmd = cliCommandPrefix(resolveAcwBinPath());
   const waitTimeout = resolveOrchestrateWaitTimeout(workerMap);
   const rows = Object.values(workerMap).map((w) => {
     const mode = w.readonly ? 'readonly' : 'writable';
@@ -268,7 +268,7 @@ function buildOrchestrateLeadPrompt(prompt, workerMap, isolation) {
     return `| \`${w.name}\` | \`${modelTag}\` | ${mode} | ${suitedFor} |`;
   });
   return (
-    `[cospan-flow orchestrate]\n` +
+    `[acw-flow orchestrate]\n` +
     `You are the lead orchestrator. Inspect the codebase and task first, dynamically decide ` +
     `how many subtasks are warranted (do not over-split trivial work; fan out N parallel ` +
     `workers when genuinely independent), verify integrated results, and summarize.\n\n` +
@@ -335,7 +335,7 @@ export async function orchestrate(prompt, opts = {}) {
   ctx.rosterFiles?.add(rosterFile);
 
   const leadPrompt = buildOrchestrateLeadPrompt(prompt, workerMap, isolation);
-  const rosterEnv = { COSPAN_FLOW_ROSTER: rosterFile };
+  const rosterEnv = { ACW_FLOW_ROSTER: rosterFile };
   return runAgentTurn(lead, leadPrompt, {
     stage,
     groupId: createStageGroupId(stage),

@@ -18,7 +18,7 @@ Choose the actions the change warrants—**no tier numbers or extra labels requi
 
 - **Standard self-check + review**: Behavior, permissions, and external contracts are unchanged and the blast radius is obvious from the diff.
 - **Independent fresh-context review (counterexample pass)**: Trigger whenever a change can misreport job outcomes, orphan child processes, break existing callers, alter UI/host synchronization, or cross local auth/workspace boundaries. Have a reviewer who did not write the code (human, fresh-context agent, or another model to break shared blind spots) inspect the original problem, diff, and tests, and actively try to construct counterexamples.
-- **Pre-code boundary alignment (design check)**: Trigger when adding a new control surface (HTTP route, MCP tool, CLI command/flag, `cospan/flow` primitive), changing persisted state ownership, or adding a new target CLI / host plugin. Align on boundaries and failure modes with a maintainer before coding. _(If an external PR already arrives with an implementation, first confirm whether the maintainer accepts the surface—do not demand a retroactive RFC.)_
+- **Pre-code boundary alignment (design check)**: Trigger when adding a new control surface (HTTP route, MCP tool, CLI command/flag, `acw/flow` primitive), changing persisted state ownership, or adding a new target CLI / host plugin. Align on boundaries and failure modes with a maintainer before coding. _(If an external PR already arrives with an implementation, first confirm whether the maintainer accepts the surface—do not demand a retroactive RFC.)_
 - **First-time external PRs**: Always approve and run GitHub Actions CI before merge, especially when the author verified on only one OS.
 
 ### Threat Model & Non-Goals
@@ -39,7 +39,7 @@ Expand only the lenses the diff actually touches. Cite the test, observation, or
    - For model additions, repoints, or retirements, verify [`CONTRIBUTING.md` (§5 Model Update & Retire Checklist)](CONTRIBUTING.md#5-model-update--retire-checklist): no dead defaults left behind, no cross-harness shortcut loss (e.g. in `src/mcp/tools.mjs`), and explicit full-ID parsing preserved.
 3. **Permissions, Auth & Workspace Isolation** — _Who can read, mutate, or cancel which job?_
    - Verify sidecar token vs. DSH native HTTP auth/origin/CSRF checks, strict `sessionId → workspace` resolution (zero silent fallback to default directories), and same-workspace-family cancellation bounds.
-   - Confirm offline tests isolate `COSPAN_HOME` / `COSPAN_CONFIG_DIR` and diffs remain clean-room (no personal paths, real transcripts, or secrets).
+   - Confirm offline tests isolate `ACW_HOME` / `ACW_CONFIG_DIR` and diffs remain clean-room (no personal paths, real transcripts, or secrets).
 4. **Runtime Resource & Performance Cost** — _What does this cost while running, idle, hidden, and exiting?_
    - Check wait latency, polling requests while a sidebar/window is hidden or collapsed (must be `0`), duplicate child processes, and leaked handles, timers, or listeners.
    - Verify `npm test` burns zero live tokens and host bundle outputs (`dsh/client.js`, `skills/*`) stay synced without polluting other hosts' defaults.

@@ -1,17 +1,17 @@
 {
-  "name": "cospan",
+  "name": "acw",
   "version": "0.2.0",
-  "description": "Unified orchestration across coding agents — connect Antigravity, OpenAI Codex, Claude Code, DeepSeek Harness, and Grok Build via async delegation and programmable cross-harness workflows (cospan-flow).",
+  "description": "Unified orchestration across coding agents — connect Antigravity, OpenAI Codex, Claude Code, DeepSeek Harness, and Grok Build via async delegation and programmable cross-harness workflows (acw-flow).",
   "icon": "assets/icon-512.png",
   "author": {
     "name": "Keli Wen",
     "url": "https://github.com/keli-wen"
   },
-  "repository": "https://github.com/keli-wen/cospan",
+  "repository": "https://github.com/maplebluewei/cospan",
   "license": "MIT",
   "keywords": [
-    "cospan",
-    "cospan-flow",
+    "acw",
+    "acw-flow",
     "workflows",
     "orchestration",
     "multi-agent",
@@ -30,9 +30,9 @@
     "delegation"
   ],
   "mcpServers": {
-    "cospan": {
+    "acw": {
       "command": "node",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/src/mcp/cospan-mcp.mjs"]
+      "args": ["${CLAUDE_PLUGIN_ROOT}/src/mcp/acw-mcp.mjs"]
     }
   }
 }

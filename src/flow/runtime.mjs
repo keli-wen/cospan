@@ -50,7 +50,7 @@ export function ensureFlowContext() {
   if (existing) return existing;
   const cwd = process.cwd();
   return {
-    flowId: process.env.COSPAN_FLOW_ID || null,
+    flowId: process.env.ACW_FLOW_ID || null,
     flowName: 'adhoc',
     cwd,
     root: repoRoot(cwd),

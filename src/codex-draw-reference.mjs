@@ -1,7 +1,7 @@
 import { cliCommandPrefix } from './installer-templates.mjs';
 
-function renderAgyDispatchBlock(cospanBin, platform = process.platform) {
-  const cmd = cliCommandPrefix(cospanBin);
+function renderAgyDispatchBlock(acwBin, platform = process.platform) {
+  const cmd = cliCommandPrefix(acwBin);
   const useInlineWait = platform === 'win32';
   const launchBlock = useInlineWait
     ? `- **Launch & collect in one command without polling ` +
@@ -39,26 +39,26 @@ function renderAgyDispatchBlock(cospanBin, platform = process.platform) {
   );
 }
 
-function renderMcpDispatchBlock(cospanBin) {
-  const cmd = cliCommandPrefix(cospanBin);
+function renderMcpDispatchBlock(acwBin) {
+  const cmd = cliCommandPrefix(acwBin);
   return (
     `## 1. Dispatch & Collection (MCP Hosts: Claude Code / DeepSeek Harness)\n\n` +
     `- **Writable access required**: Set \`readonly: false\` (default) so Codex can copy the ` +
     `generated PNG from \`$CODEX_HOME/generated_images/<thread_id>/\` to your destination path.\n` +
     `- **Reasoning effort**: Pass \`effort: "low"\` (or \`"medium"\` at most)—image generation ` +
     `does not benefit from \`high\`/\`xhigh\` reasoning overhead.\n` +
-    `- **Dispatch via \`cospan_send\` + \`cospan_wait\`**:\n` +
-    `  1. Call \`cospan_send\` with \`{ "cwd": "<workspace>", "to": "codex", ` +
+    `- **Dispatch via \`acw_send\` + \`acw_wait\`**:\n` +
+    `  1. Call \`acw_send\` with \`{ "cwd": "<workspace>", "to": "codex", ` +
     `"readonly": false, "effort": "low", "timeout": "10m", "prompt": "$imagegen <spec>. ` +
     `Use built-in image_gen without asking for confirmation, copy the final PNG to ` +
     `\\"<abs-output-path>\\", and report the saved path." }\`.\n` +
-    `  2. Call \`cospan_wait\` with \`{ "cwd": "<workspace>", "id": "<job_id>", ` +
+    `  2. Call \`acw_wait\` with \`{ "cwd": "<workspace>", "id": "<job_id>", ` +
     `"timeout": "10m" }\`.\n` +
-    `- **Multi-turn refinement in the same visual thread (\`cospan_continue\`)**:\n` +
+    `- **Multi-turn refinement in the same visual thread (\`acw_continue\`)**:\n` +
     `  Codex's built-in \`image_gen\` edit mode operates on images already in the thread. ` +
-    `Call \`cospan_continue\` (\`id: "<job_id>"\`, \`effort: "low"\`, delta \`prompt\` ` +
-    `listing invariants + new \`<abs-v2-path>\`), then \`cospan_wait\`.\n` +
-    `- **CLI fallback (only if \`cospan\` MCP is unavailable)**:\n` +
+    `Call \`acw_continue\` (\`id: "<job_id>"\`, \`effort: "low"\`, delta \`prompt\` ` +
+    `listing invariants + new \`<abs-v2-path>\`), then \`acw_wait\`.\n` +
+    `- **CLI fallback (only if \`acw\` MCP is unavailable)**:\n` +
     `  \`\`\`bash\n` +
     `  ${cmd} send --to codex --effort low --timeout 10m --prompt '$imagegen <spec>...'\n` +
     `  ${cmd} wait <job-id> --timeout 10m\n` +
@@ -68,13 +68,11 @@ function renderMcpDispatchBlock(cospanBin) {
 
 export function renderCodexDrawReference({
   hostMode = 'agy',
-  cospanBin,
+  acwBin,
   platform = process.platform,
 } = {}) {
   const dispatchSection =
-    hostMode === 'agy'
-      ? renderAgyDispatchBlock(cospanBin, platform)
-      : renderMcpDispatchBlock(cospanBin);
+    hostMode === 'agy' ? renderAgyDispatchBlock(acwBin, platform) : renderMcpDispatchBlock(acwBin);
 
   return (
     `# Raster Image Generation & Editing via Codex (\`$imagegen\`)\n\n` +
@@ -83,9 +81,9 @@ export function renderCodexDrawReference({
     `required).\n\n` +
     `## 0. Scope & Opt-In Boundaries\n\n` +
     `- **Explicit opt-in only**: Use this path ONLY when the user explicitly asks to generate ` +
-    `or edit an image via Codex / \`cospan-codex\`. Do not intercept generic image requests ` +
+    `or edit an image via Codex / \`acw-codex\`. Do not intercept generic image requests ` +
     `meant for the host's own image tools, and inside Codex itself invoke \`$imagegen\` ` +
-    `directly instead of delegating through \`cospan\`.\n` +
+    `directly instead of delegating through \`acw\`.\n` +
     `- **Bitmap assets only**: Use for raster outputs (icons, logo explorations, illustrations, ` +
     `textures, product/UI mockups, diagrams, cutouts). Do NOT use when editing existing ` +
     `repo-native \`SVG\`/vector systems or building deterministic \`HTML/CSS/Canvas\` visuals.\n` +

@@ -4,13 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { ACW_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
 import { rmTree } from '../helpers/windows.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX } = FAKE_FILES;
 
 function makeTempGitRepo() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-wait-test-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-wait-test-'));
   spawnSync('git', ['init', '-q'], { cwd: dir });
   spawnSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir });
   spawnSync('git', ['config', 'user.name', 'Test'], { cwd: dir });
@@ -20,8 +20,8 @@ function makeTempGitRepo() {
   return dir;
 }
 
-function runCospan(args, { cwd, env = {}, input } = {}) {
-  const cfgDir = `${cwd}-cospan-cfg`;
+function runAcw(args, { cwd, env = {}, input } = {}) {
+  const cfgDir = `${cwd}-acw-cfg`;
   const r = spawnSync(process.execPath, [BIN, ...args], {
     cwd,
     input,
@@ -30,7 +30,7 @@ function runCospan(args, { cwd, env = {}, input } = {}) {
       ...process.env,
       AGY_BIN: FAKE_AGY,
       CODEX_BIN: FAKE_CODEX,
-      COSPAN_CONFIG_DIR: cfgDir,
+      ACW_CONFIG_DIR: cfgDir,
       ...env,
     },
   });
@@ -43,42 +43,42 @@ function runCospan(args, { cwd, env = {}, input } = {}) {
 
 test('send/continue/restart --wait settle in one command and propagate exit codes', () => {
   const repo = makeTempGitRepo();
-  const cfgDir = `${repo}-cospan-cfg`;
-  const env = { COSPAN_HOME: cfgDir, COSPAN_NO_UPDATE_CHECK: '1' };
+  const cfgDir = `${repo}-acw-cfg`;
+  const env = { ACW_HOME: cfgDir, ACW_NO_UPDATE_CHECK: '1' };
   try {
-    const badCombo = runCospan(
+    const badCombo = runAcw(
       ['send', '--to', 'codex', '--wait', '--json', '--prompt', 'Reject combo'],
       { cwd: repo, env }
     );
     assert.equal(badCombo.code, 1);
     assert.match(badCombo.stderr, /cannot combine `--wait` and `--json`/);
 
-    const sendWait = runCospan(
+    const sendWait = runAcw(
       ['send', '--to', 'codex', '--wait', '--readonly', '--prompt', 'Single-command submit'],
       { cwd: repo, env }
     );
     assert.equal(sendWait.code, 0, `stderr=${sendWait.stderr}\nstdout=${sendWait.stdout}`);
-    const jobId = /\[cospan\] job (codex-[^\s]+) started/.exec(sendWait.stderr)?.[1];
+    const jobId = /\[acw\] job (codex-[^\s]+) started/.exec(sendWait.stderr)?.[1];
     assert.ok(jobId, `expected startup notice on stderr, got: ${sendWait.stderr}`);
     assert.match(sendWait.stdout, new RegExp(`# Job ${jobId}.*status=done`));
     assert.match(sendWait.stdout, /Single-command submit/);
 
-    const contWait = runCospan(
-      ['continue', '--id', jobId, '--wait', '--prompt', 'Delta follow-up'],
-      { cwd: repo, env }
-    );
+    const contWait = runAcw(['continue', '--id', jobId, '--wait', '--prompt', 'Delta follow-up'], {
+      cwd: repo,
+      env,
+    });
     assert.equal(contWait.code, 0, `stderr=${contWait.stderr}\nstdout=${contWait.stdout}`);
     assert.match(contWait.stderr, new RegExp(`continuing ${jobId} on codex`));
     assert.match(contWait.stdout, /resumed=true/);
     assert.match(contWait.stdout, /Delta follow-up/);
 
-    const restartWait = runCospan(['restart', jobId, '--wait'], { cwd: repo, env });
+    const restartWait = runAcw(['restart', jobId, '--wait'], { cwd: repo, env });
     assert.equal(restartWait.code, 0, `stderr=${restartWait.stderr}\nstdout=${restartWait.stdout}`);
     assert.match(restartWait.stderr, new RegExp(`restarted ${jobId} on codex`));
     assert.match(restartWait.stdout, /status=done/);
     assert.match(restartWait.stdout, /Single-command submit/);
 
-    const failWait = runCospan(['send', '--to', 'codex', '--wait', '--prompt', 'Trigger failure'], {
+    const failWait = runAcw(['send', '--to', 'codex', '--wait', '--prompt', 'Trigger failure'], {
       cwd: repo,
       env: { ...env, FAKE_CODEX_FAIL: '1' },
     });
@@ -86,7 +86,7 @@ test('send/continue/restart --wait settle in one command and propagate exit code
     assert.doesNotMatch(failWait.stdout, /status=done/);
 
     // Hard timeout with recorded thread ID settles cleanly to attention (exit 5), not exit 2.
-    const timeoutWait = runCospan(
+    const timeoutWait = runAcw(
       ['send', '--to', 'codex', '--wait', '--timeout', '1s', '--prompt', 'Slow hang'],
       { cwd: repo, env: { ...env, FAKE_CODEX_HANG: '1' } }
     );
@@ -103,14 +103,14 @@ test(
   { skip: process.platform === 'win32', timeout: 20000 },
   async () => {
     const repo = makeTempGitRepo();
-    const cfgDir = `${repo}-cospan-cfg`;
+    const cfgDir = `${repo}-acw-cfg`;
     const env = {
       ...process.env,
       AGY_BIN: FAKE_AGY,
       CODEX_BIN: FAKE_CODEX,
-      COSPAN_HOME: cfgDir,
-      COSPAN_CONFIG_DIR: cfgDir,
-      COSPAN_NO_UPDATE_CHECK: '1',
+      ACW_HOME: cfgDir,
+      ACW_CONFIG_DIR: cfgDir,
+      ACW_NO_UPDATE_CHECK: '1',
       FAKE_CODEX_HANG: '1',
     };
     try {
@@ -132,7 +132,7 @@ test(
         });
         child.stderr.on('data', (c) => {
           stderr += c.toString('utf8');
-          const m = /\[cospan\] job (codex-[^\s]+) started/.exec(stderr);
+          const m = /\[acw\] job (codex-[^\s]+) started/.exec(stderr);
           if (m) {
             clearTimeout(timer);
             resolve(m[1]);
@@ -142,7 +142,7 @@ test(
 
       const deadline = Date.now() + 5000;
       while (Date.now() < deadline) {
-        const st = runCospan(['status', jobId], { cwd: repo, env: { COSPAN_HOME: cfgDir } });
+        const st = runAcw(['status', jobId], { cwd: repo, env: { ACW_HOME: cfgDir } });
         if (st.code === 2 && JSON.parse(st.stdout).worker_started_at) break;
         await new Promise((r) => setTimeout(r, 100));
       }
@@ -151,7 +151,7 @@ test(
       const exitCode = await new Promise((resolve) => child.once('close', (code) => resolve(code)));
       assert.equal(exitCode, 4, `expected exit 4, got ${exitCode}\nout=${stdout}\nerr=${stderr}`);
 
-      const finalStatus = runCospan(['status', jobId], { cwd: repo, env: { COSPAN_HOME: cfgDir } });
+      const finalStatus = runAcw(['status', jobId], { cwd: repo, env: { ACW_HOME: cfgDir } });
       assert.equal(finalStatus.code, 4, finalStatus.stdout);
       assert.equal(JSON.parse(finalStatus.stdout).status, 'canceled');
     } finally {

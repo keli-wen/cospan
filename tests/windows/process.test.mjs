@@ -85,7 +85,7 @@ test('every spawn and spawnSync call in src/**/*.mjs passes windowsHide: true', 
 });
 
 test('repoRoot() memoizes and normalizes paths without re-spawning git rev-parse', () => {
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-memo-root-'));
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-memo-root-'));
   const sub1 = path.join(repo, 'nested', 'dir1');
   const sub2 = path.join(repo, 'nested', 'dir2');
   try {

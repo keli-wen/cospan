@@ -12,21 +12,21 @@ import { FLOW_MCP_TOOL, runFlowMcpTool } from '../../src/mcp/flow-tool.mjs';
 import { callTool } from '../../src/mcp/tools.mjs';
 import { clearRepoFamilyCaches, gitCommonDir, repoIndexFilePath } from '../../src/repo-family.mjs';
 import { wireWorkerCancelSignal } from '../../src/worker-shared.mjs';
-import { BIN, FAKE_FLOW_CLI, makeTempGitRepo, RM_OPTS, runFlowCospan } from '../helpers/flow.mjs';
+import { BIN, FAKE_FLOW_CLI, makeTempGitRepo, RM_OPTS, runFlowAcw } from '../helpers/flow.mjs';
 
 test('finishJob keeps launch order and ID-less wait stays pinned to latest job', async () => {
-  const repo = makeTempGitRepo('cospan-wait-pin-');
-  const cfgDir = `${repo}-cospan-cfg`;
-  const prevHome = process.env.COSPAN_HOME;
+  const repo = makeTempGitRepo('acw-wait-pin-');
+  const cfgDir = `${repo}-acw-cfg`;
+  const prevHome = process.env.ACW_HOME;
   try {
-    const startA = runFlowCospan(
+    const startA = runFlowAcw(
       ['send', '--to', 'agy', '--readonly', '--json', '--prompt', 'TRIGGER_HANG_STEP'],
       { cwd: repo }
     );
     assert.equal(startA.code, 0, startA.stderr);
     const idA = JSON.parse(startA.stdout).job_id;
 
-    const startB = runFlowCospan(
+    const startB = runFlowAcw(
       ['send', '--to', 'agy', '--readonly', '--json', '--prompt', 'TRIGGER_HANG_STEP'],
       { cwd: repo }
     );
@@ -39,10 +39,10 @@ test('finishJob keeps launch order and ID-less wait stays pinned to latest job',
         cwd: repo,
         env: {
           ...process.env,
-          COSPAN_BIN: BIN,
+          ACW_BIN: BIN,
           AGY_BIN: FAKE_FLOW_CLI,
-          COSPAN_HOME: cfgDir,
-          COSPAN_CONFIG_DIR: cfgDir,
+          ACW_HOME: cfgDir,
+          ACW_CONFIG_DIR: cfgDir,
         },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
@@ -51,22 +51,22 @@ test('finishJob keeps launch order and ID-less wait stays pinned to latest job',
       const closed = new Promise((resolve) => waitChild.once('close', resolve));
 
       await new Promise((r) => setTimeout(r, 250));
-      assert.equal(runFlowCospan(['cancel', idA], { cwd: repo }).code, 0);
+      assert.equal(runFlowAcw(['cancel', idA], { cwd: repo }).code, 0);
 
       const exitCode = await closed;
       assert.equal(exitCode, 2, `expected ID-less wait to stay pinned to running B, got: ${out}`);
       assert.equal(JSON.parse(out).job_id, idB);
 
-      process.env.COSPAN_HOME = cfgDir;
+      process.env.ACW_HOME = cfgDir;
       const ids = (loadState(repo).jobs || []).map((j) => j.id);
       assert.deepEqual(ids, [idA, idB], 'state.jobs must remain in launch order');
     } finally {
-      runFlowCospan(['cancel', idA], { cwd: repo });
-      runFlowCospan(['cancel', idB], { cwd: repo });
+      runFlowAcw(['cancel', idA], { cwd: repo });
+      runFlowAcw(['cancel', idB], { cwd: repo });
     }
   } finally {
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.ACW_HOME;
+    else process.env.ACW_HOME = prevHome;
     fs.rmSync(repo, RM_OPTS);
     fs.rmSync(cfgDir, RM_OPTS);
   }
@@ -79,10 +79,10 @@ test('upfront schema validation, schema: false, cwd worktree override, and MCP r
   );
   assert.equal(FLOW_MCP_TOOL.inputSchema.properties.restricted?.type, 'boolean');
 
-  const repo = makeTempGitRepo('cospan-upfront-');
-  const wtDir = path.join(os.tmpdir(), `cospan-wt-cwd-${Date.now()}`);
-  const cfgDir = `${repo}-cospan-cfg`;
-  const prevHome = process.env.COSPAN_HOME;
+  const repo = makeTempGitRepo('acw-upfront-');
+  const wtDir = path.join(os.tmpdir(), `acw-wt-cwd-${Date.now()}`);
+  const cfgDir = `${repo}-acw-cfg`;
+  const prevHome = process.env.ACW_HOME;
   try {
     assert.equal(
       spawnSync('git', ['worktree', 'add', '-q', '-b', 'wt-cwd', wtDir], { cwd: repo }).status,
@@ -93,7 +93,7 @@ test('upfront schema validation, schema: false, cwd worktree override, and MCP r
       checkFlow,
       [
         "import assert from 'node:assert/strict';",
-        "import { agent } from 'cospan/flow';",
+        "import { agent } from 'acw/flow';",
         `const wtPath = ${JSON.stringify(wtDir)};`,
         "const coder = agent('agy/gemini-4-hydrogen');",
         "const presetFalse = agent('codex/gpt-6.2-sol', { readonly: true, schema: false });",
@@ -116,7 +116,7 @@ test('upfront schema validation, schema: false, cwd worktree override, and MCP r
         '};',
       ].join('\n')
     );
-    const res = runFlowCospan(['flow', checkFlow, '--foreground', '--prompt', 'go'], { cwd: repo });
+    const res = runFlowAcw(['flow', checkFlow, '--foreground', '--prompt', 'go'], { cwd: repo });
     assert.equal(res.code, 0, res.stderr);
     assert.match(res.stdout, /CHECKS_OK/);
     assert.equal(
@@ -126,8 +126,8 @@ test('upfront schema validation, schema: false, cwd worktree override, and MCP r
     );
     assert.equal(fs.existsSync(path.join(wtDir, 'src', 'feature.js')), true);
   } finally {
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.ACW_HOME;
+    else process.env.ACW_HOME = prevHome;
     spawnSync('git', ['worktree', 'remove', '--force', wtDir], { cwd: repo });
     fs.rmSync(wtDir, RM_OPTS);
     fs.rmSync(repo, RM_OPTS);
@@ -136,11 +136,11 @@ test('upfront schema validation, schema: false, cwd worktree override, and MCP r
 });
 
 test('owner watchdog, corrupt sibling teardown error, and absolute --config', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-watchdog-'));
-  const repo = makeTempGitRepo('cospan-teardown-');
-  const wtDir = path.join(os.tmpdir(), `cospan-wt-${Date.now()}`);
-  const cfgDir = `${repo}-cospan-cfg`;
-  const prevHome = process.env.COSPAN_HOME;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-watchdog-'));
+  const repo = makeTempGitRepo('acw-teardown-');
+  const wtDir = path.join(os.tmpdir(), `acw-wt-${Date.now()}`);
+  const cfgDir = `${repo}-acw-cfg`;
+  const prevHome = process.env.ACW_HOME;
   try {
     // 1. Owner-death watchdog fires on dead PID and mismatched identity
     const specFile = path.join(tmp, 'w.spec.json');
@@ -168,7 +168,7 @@ test('owner watchdog, corrupt sibling teardown error, and absolute --config', as
       cwd: repo,
     });
     assert.equal(wtAdd.status, 0);
-    process.env.COSPAN_HOME = cfgDir;
+    process.env.ACW_HOME = cfgDir;
     clearRepoFamilyCaches();
     // Missing state.json in worktree is valid empty -> ok: true
     assert.equal((await settleFlowDescendants('flow-x', repo, 100)).ok, true);
@@ -190,13 +190,13 @@ test('owner watchdog, corrupt sibling teardown error, and absolute --config', as
       blockedFlow,
       'export default async () => ({ blocked: true, text: "HALTED" });\n'
     );
-    const runRes = runFlowCospan(
+    const runRes = runFlowAcw(
       ['flow', './custom/my-blocked.mjs', '--config', 'rel-cfg.json', '--json', '--prompt', 'go'],
       { cwd: repo }
     );
     assert.equal(runRes.code, 0, runRes.stderr);
     const { flow_id: flowId } = JSON.parse(runRes.stdout);
-    const waitRes = runFlowCospan(['wait', flowId, '--timeout', '45s'], { cwd: repo });
+    const waitRes = runFlowAcw(['wait', flowId, '--timeout', '45s'], { cwd: repo });
     assert.equal(waitRes.code, 5);
     const flowJob = (loadState(repo).jobs || []).find((j) => j.id === flowId);
     const specOnDisk = JSON.parse(fs.readFileSync(flowJob.spec_file, 'utf8'));
@@ -204,14 +204,14 @@ test('owner watchdog, corrupt sibling teardown error, and absolute --config', as
       fs.realpathSync.native(specOnDisk.explicit_config_path),
       fs.realpathSync.native(path.resolve(repo, 'rel-cfg.json'))
     );
-    const obs = JSON.parse(runFlowCospan(['observe', flowId], { cwd: repo }).stdout);
+    const obs = JSON.parse(runFlowAcw(['observe', flowId], { cwd: repo }).stdout);
     assert.ok(
       obs.recovery.rerun.includes(path.join('custom', 'my-blocked.mjs')),
       'rerun must keep explicit .mjs path'
     );
   } finally {
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.ACW_HOME;
+    else process.env.ACW_HOME = prevHome;
     spawnSync('git', ['worktree', 'remove', '--force', wtDir], { cwd: repo });
     fs.rmSync(wtDir, RM_OPTS);
     fs.rmSync(tmp, RM_OPTS);
@@ -221,12 +221,12 @@ test('owner watchdog, corrupt sibling teardown error, and absolute --config', as
 });
 
 test('flow spawn checks cancel marker & live git common-dir (ignoring stale repo-index)', () => {
-  const repoA = makeTempGitRepo('cospan-live-a-');
-  const repoB = makeTempGitRepo('cospan-live-b-');
-  const cfgDir = `${repoA}-cospan-cfg`;
-  const prevHome = process.env.COSPAN_HOME;
+  const repoA = makeTempGitRepo('acw-live-a-');
+  const repoB = makeTempGitRepo('acw-live-b-');
+  const cfgDir = `${repoA}-acw-cfg`;
+  const prevHome = process.env.ACW_HOME;
   try {
-    process.env.COSPAN_HOME = cfgDir;
+    process.env.ACW_HOME = cfgDir;
     const jobsDir = path.join(workspaceStateDir(repoA), 'jobs');
     const specFile = path.join(jobsDir, 'flow-live.spec.json');
     fs.writeFileSync(specFile, '{}\n');
@@ -253,7 +253,7 @@ test('flow spawn checks cancel marker & live git common-dir (ignoring stale repo
         trajectories: [{ workspace_root: repoB, trajectory_dir: workspaceStateDir(repoB) }],
       })
     );
-    delete process.env.COSPAN_HOME;
+    delete process.env.ACW_HOME;
 
     const rosterFile = path.join(jobsDir, 'flow-live.roster.json');
     fs.writeFileSync(
@@ -265,8 +265,8 @@ test('flow spawn checks cancel marker & live git common-dir (ignoring stale repo
         workers: { worker: { name: 'worker', target: 'agy', readonly: true } },
       })
     );
-    const env = { COSPAN_FLOW_ROSTER: rosterFile, COSPAN_HOME: cfgDir, COSPAN_CONFIG_DIR: cfgDir };
-    const poisoned = runFlowCospan(['flow', 'spawn', 'worker', '--prompt', 'hi'], {
+    const env = { ACW_FLOW_ROSTER: rosterFile, ACW_HOME: cfgDir, ACW_CONFIG_DIR: cfgDir };
+    const poisoned = runFlowAcw(['flow', 'spawn', 'worker', '--prompt', 'hi'], {
       cwd: repoB,
       env,
     });
@@ -275,15 +275,15 @@ test('flow spawn checks cancel marker & live git common-dir (ignoring stale repo
 
     // Creating .cancel marker on running flow immediately rejects spawn
     fs.writeFileSync(`${specFile}.cancel`, new Date().toISOString());
-    const canceling = runFlowCospan(['flow', 'spawn', 'worker', '--prompt', 'hi'], {
+    const canceling = runFlowAcw(['flow', 'spawn', 'worker', '--prompt', 'hi'], {
       cwd: repoA,
       env,
     });
     assert.notEqual(canceling.code, 0);
     assert.match(canceling.stderr, /cancellation is in progress/);
   } finally {
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.ACW_HOME;
+    else process.env.ACW_HOME = prevHome;
     fs.rmSync(repoA, RM_OPTS);
     fs.rmSync(repoB, RM_OPTS);
     fs.rmSync(cfgDir, RM_OPTS);
@@ -312,10 +312,10 @@ test('schema boolean & object additionalProperties, upfront checks, MCP guards',
   assert.equal(check.ok, false);
   assert.match(check.errors[0], /unsupported schema keyword "oneOf"/);
 
-  // MCP cospan_flow rejects flag-like flow names and non-launch stdout
-  const repo = makeTempGitRepo('cospan-mcp-guard-');
+  // MCP acw_flow rejects flag-like flow names and non-launch stdout
+  const repo = makeTempGitRepo('acw-mcp-guard-');
   try {
-    const flagRes = await callTool(BIN, 'cospan_flow', {
+    const flagRes = await callTool(BIN, 'acw_flow', {
       cwd: repo,
       flow: '--help',
       prompt: 'hi',
@@ -339,9 +339,9 @@ test('schema boolean & object additionalProperties, upfront checks, MCP guards',
   }
 });
 
-test('cospan flow --wait, dirty-file turnDiff/touches, and flag rejection', () => {
-  const repo = makeTempGitRepo('cospan-flow-wait-');
-  const cfgDir = `${repo}-cospan-cfg`;
+test('acw flow --wait, dirty-file turnDiff/touches, and flag rejection', () => {
+  const repo = makeTempGitRepo('acw-flow-wait-');
+  const cfgDir = `${repo}-acw-cfg`;
   try {
     // Commit src/feature.js, then leave it dirty (` M`) before launching the flow
     fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
@@ -355,7 +355,7 @@ test('cospan flow --wait, dirty-file turnDiff/touches, and flag rejection', () =
       flowPath,
       [
         "import assert from 'node:assert/strict';",
-        "import { agent, refine } from 'cospan/flow';",
+        "import { agent, refine } from 'acw/flow';",
         "const coder = agent('agy/gemini-4-hydrogen');",
         "const reviewer = agent('codex/gpt-6.2-sol', { readonly: true });",
         'export default async () => {',
@@ -376,25 +376,25 @@ test('cospan flow --wait, dirty-file turnDiff/touches, and flag rejection', () =
       ].join('\n')
     );
 
-    const badJson = runFlowCospan(['flow', flowPath, '--wait', '--json', '--prompt', 'hi'], {
+    const badJson = runFlowAcw(['flow', flowPath, '--wait', '--json', '--prompt', 'hi'], {
       cwd: repo,
     });
     assert.notEqual(badJson.code, 0);
     assert.match(badJson.stderr, /cannot combine `--wait` and `--json`/);
 
-    const badFg = runFlowCospan(['flow', flowPath, '--wait', '--foreground', '--prompt', 'hi'], {
+    const badFg = runFlowAcw(['flow', flowPath, '--wait', '--foreground', '--prompt', 'hi'], {
       cwd: repo,
     });
     assert.notEqual(badFg.code, 0);
     assert.match(badFg.stderr, /cannot combine `--wait` and `--foreground`/);
 
-    const ok = runFlowCospan(['flow', flowPath, '--wait', '--prompt', 'Check inline wait'], {
+    const ok = runFlowAcw(['flow', flowPath, '--wait', '--prompt', 'Check inline wait'], {
       cwd: repo,
     });
     assert.equal(ok.code, 0, ok.stderr);
-    assert.match(ok.stderr, /\[cospan\] flow flow-.* started/);
+    assert.match(ok.stderr, /\[acw\] flow flow-.* started/);
     assert.match(ok.stdout, /INLINE_FLOW_OK: rounds=1/);
-    assert.match(ok.stdout, /\[cospan flow profile:/);
+    assert.match(ok.stdout, /\[acw flow profile:/);
   } finally {
     fs.rmSync(repo, RM_OPTS);
     fs.rmSync(cfgDir, RM_OPTS);

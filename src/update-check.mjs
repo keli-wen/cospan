@@ -3,13 +3,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BUILTIN_CONFIG, cospanHomeDir } from './config.mjs';
+import { BUILTIN_CONFIG, acwHomeDir } from './config.mjs';
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SELF_DIR, '..');
-const DEFAULT_COSPAN_BIN = path.join(REPO_ROOT, 'bin', 'cospan.mjs');
+const DEFAULT_ACW_BIN = path.join(REPO_ROOT, 'bin', 'acw.mjs');
 export const DEFAULT_UPDATE_URL =
-  'https://raw.githubusercontent.com/keli-wen/cospan/master/package.json';
+  'https://raw.githubusercontent.com/maplebluewei/cospan/master/package.json';
 export const DEFAULT_UPDATE_TTL_MS = 24 * 60 * 60 * 1000;
 export const DEFAULT_NOTIFY_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 const DEFAULT_FETCH_TIMEOUT_MS = 1500;
@@ -58,23 +58,23 @@ export function compareSemver(a, b) {
 }
 
 export function updateCheckCachePath() {
-  return path.join(cospanHomeDir(), 'update-check.json');
+  return path.join(acwHomeDir(), 'update-check.json');
 }
 
 export function isUpdateCheckDisabled(config = null) {
-  const envVal = String(process.env.COSPAN_NO_UPDATE_CHECK || '').toLowerCase();
+  const envVal = String(process.env.ACW_NO_UPDATE_CHECK || '').toLowerCase();
   if (envVal === '1' || envVal === 'true') return true;
   return config?.updateCheck === false;
 }
 
 function shouldSkipNetworkForEnv(url) {
-  if (process.env.COSPAN_UPDATE_URL || (url && url !== DEFAULT_UPDATE_URL)) return false;
+  if (process.env.ACW_UPDATE_URL || (url && url !== DEFAULT_UPDATE_URL)) return false;
   return Boolean(process.env.NODE_TEST_CONTEXT || process.env.CI);
 }
 
 function resolveTtlMs(explicitTtlMs) {
   if (Number.isFinite(explicitTtlMs) && explicitTtlMs >= 0) return explicitTtlMs;
-  const fromEnv = Number(process.env.COSPAN_UPDATE_TTL_MS);
+  const fromEnv = Number(process.env.ACW_UPDATE_TTL_MS);
   return Number.isFinite(fromEnv) && fromEnv >= 0 ? fromEnv : DEFAULT_UPDATE_TTL_MS;
 }
 
@@ -133,7 +133,7 @@ async function fetchRemoteVersion(url, timeoutMs, fetchImpl) {
   try {
     const res = await fetchImpl(url, {
       signal: controller.signal,
-      headers: { Accept: 'application/json', 'User-Agent': `cospan/${PACKAGE_VERSION}` },
+      headers: { Accept: 'application/json', 'User-Agent': `acw/${PACKAGE_VERSION}` },
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
@@ -205,19 +205,19 @@ export async function checkForUpdate(opts = {}) {
   if (!force && isCacheFresh(cache, resolveTtlMs(opts.ttlMs))) {
     return cachedCheckResult(cache);
   }
-  const url = opts.url || process.env.COSPAN_UPDATE_URL || DEFAULT_UPDATE_URL;
+  const url = opts.url || process.env.ACW_UPDATE_URL || DEFAULT_UPDATE_URL;
   const skipReason = resolveNetworkSkipReason(offline, fetchImpl, url);
   if (skipReason) return skippedCheckResult(cache, skipReason);
 
   const timeoutMs =
-    opts.timeoutMs || Number(process.env.COSPAN_UPDATE_TIMEOUT_MS) || DEFAULT_FETCH_TIMEOUT_MS;
+    opts.timeoutMs || Number(process.env.ACW_UPDATE_TIMEOUT_MS) || DEFAULT_FETCH_TIMEOUT_MS;
   return performNetworkCheck({ cache, cachePath, url, timeoutMs, fetchImpl });
 }
 
 export function triggerBackgroundUpdateCheck({
   config = null,
   ttlMs,
-  binPath = DEFAULT_COSPAN_BIN,
+  binPath = DEFAULT_ACW_BIN,
   cachePath = updateCheckCachePath(),
 } = {}) {
   if (isUpdateCheckDisabled(config) || shouldSkipNetworkForEnv()) return false;
@@ -262,8 +262,8 @@ export function consumeCachedUpdateNotice({
     cachePath
   );
   return (
-    `[cospan] update available: ${PACKAGE_VERSION} -> ${cache.latestVersion}. ` +
-    `Run \`cospan doctor\` for upgrade steps.`
+    `[acw] update available: ${PACKAGE_VERSION} -> ${cache.latestVersion}. ` +
+    `Run \`acw doctor\` for upgrade steps.`
   );
 }
 

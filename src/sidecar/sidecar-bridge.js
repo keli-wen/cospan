@@ -49,7 +49,7 @@
       '';
     const lum = parseCssColorLuminance(bgSample);
     if (lum !== null) {
-      document.documentElement.dataset.cospanTheme = lum < 0.5 ? 'dark' : 'light';
+      document.documentElement.dataset.acwTheme = lum < 0.5 ? 'dark' : 'light';
     }
   }
 
@@ -112,10 +112,10 @@
       document.body.style.overflow = 'hidden';
       document.body.style.background = 'var(--background, transparent)';
     }
-    const container = document.getElementById('cospan-root');
-    if (!container || !window.CospanBoard) return;
+    const container = document.getElementById('acw-root');
+    if (!container || !window.AcwBoard) return;
 
-    window.CospanBoard.mount(container, {
+    window.AcwBoard.mount(container, {
       host: 'agy',
       getInitialState() {
         return {

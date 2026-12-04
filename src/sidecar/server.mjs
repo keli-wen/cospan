@@ -12,11 +12,11 @@ const MAX_JSON_BODY_BYTES = 64 * 1024;
 
 const STATIC_FILES = {
   '/board.css': {
-    file: path.join(UI_DIR, 'cospan-board.css'),
+    file: path.join(UI_DIR, 'acw-board.css'),
     type: 'text/css; charset=utf-8',
   },
   '/board.js': {
-    file: path.join(UI_DIR, 'cospan-board.js'),
+    file: path.join(UI_DIR, 'acw-board.js'),
     type: 'application/javascript; charset=utf-8',
   },
   '/sidecar-bridge.js': {
@@ -35,7 +35,7 @@ const INDEX_HTML =
   '  <link rel="stylesheet" href="/board.css" />\n' +
   '</head>\n' +
   '<body>\n' +
-  '  <div id="cospan-root" style="height:100vh;width:100vw;overflow:hidden"></div>\n' +
+  '  <div id="acw-root" style="height:100vh;width:100vw;overflow:hidden"></div>\n' +
   '  <script src="/board.js"></script>\n' +
   '  <script src="/sidecar-bridge.js"></script>\n' +
   '</body>\n' +

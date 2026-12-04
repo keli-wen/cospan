@@ -7,7 +7,7 @@ import { runInstall } from '../installer.mjs';
 import { excerpt } from '../observation.mjs';
 import {
   buildSpawnCommand,
-  cospanHomeDir,
+  acwHomeDir,
   discoverAllTargets,
   globalConfigFilePath,
   loadEffectiveConfig,
@@ -126,7 +126,7 @@ function printStaleOverridesWarning(staleOverrides) {
     );
   }
   process.stdout.write(
-    '  Reset global config to sparse `{}` with: cospan config --init --global --force\n'
+    '  Reset global config to sparse `{}` with: acw config --init --global --force\n'
   );
 }
 
@@ -164,7 +164,7 @@ export async function cmdDoctor(opts) {
     return;
   }
 
-  process.stdout.write('cospan doctor — Target Harness Inventory\n\n');
+  process.stdout.write('acw doctor — Target Harness Inventory\n\n');
   for (const [id, info] of Object.entries(discovered)) {
     printDoctorTargetBlock(id, info, contractCheck?.contracts?.[id], pings[id]);
   }
@@ -175,9 +175,9 @@ export async function cmdDoctor(opts) {
 function resolveInitConfigPath(opts, root) {
   const scopes = [opts.global, opts.workspace, opts.trajectory].filter(Boolean);
   if (scopes.length > 1) {
-    die('cannot combine `--global`, `--workspace`, and `--trajectory` in `cospan config --init`');
+    die('cannot combine `--global`, `--workspace`, and `--trajectory` in `acw config --init`');
   }
-  if (opts.workspace) return path.join(root, '.cospan', 'config.json');
+  if (opts.workspace) return path.join(root, '.acw', 'config.json');
   if (opts.trajectory) return trajectoryConfigFilePath(root);
   return globalConfigFilePath();
 }
@@ -207,7 +207,7 @@ export function cmdConfig(opts) {
     if (opts.json) {
       process.stdout.write(JSON.stringify({ initialized: targetFile }, null, 2) + '\n');
     } else {
-      process.stdout.write(`Initialized sparse cospan config -> ${targetFile}\n`);
+      process.stdout.write(`Initialized sparse acw config -> ${targetFile}\n`);
     }
     return;
   }
@@ -218,7 +218,7 @@ export function cmdConfig(opts) {
   });
   const staleOverrides = detectStaleConfigOverrides(overrides);
   const payload = {
-    home_dir: cospanHomeDir(),
+    home_dir: acwHomeDir(),
     trajectory_dir: workspaceTrajectoryDir(root),
     loaded_files: loadedFiles,
     sources,
@@ -230,14 +230,14 @@ export function cmdConfig(opts) {
     process.stdout.write(JSON.stringify(payload, null, 2) + '\n');
     return;
   }
-  process.stdout.write(`cospan home:       ${payload.home_dir}\n`);
+  process.stdout.write(`acw home:       ${payload.home_dir}\n`);
   process.stdout.write(`trajectory dir:    ${payload.trajectory_dir}\n`);
   const loadedLabel = loadedFiles.length ? loadedFiles.join(' -> ') : '(built-in defaults only)';
   process.stdout.write(`loaded configs:    ${loadedLabel}\n`);
   printConfigOverridesSummary(overrides);
   printStaleOverridesWarning(staleOverrides);
   process.stdout.write(
-    'init / reset:      cospan config --init [--global | --workspace | --trajectory] --force\n\n'
+    'init / reset:      acw config --init [--global | --workspace | --trajectory] --force\n\n'
   );
   process.stdout.write(JSON.stringify(config, null, 2) + '\n');
 }

@@ -282,7 +282,7 @@ export async function cmdFlowWorker(flowJobId) {
   });
 }
 
-// --- `cospan flow list` & `cospan flow spawn` ---
+// --- `acw flow list` & `acw flow spawn` ---
 
 function cmdFlowList(opts) {
   const root = repoRoot(process.cwd());
@@ -293,7 +293,7 @@ function cmdFlowList(opts) {
   }
   if (!flows.length) {
     process.stdout.write(
-      `No flows found in ${path.join(root, '.cospan', 'flows')} or ~/.cospan/flows.\n`
+      `No flows found in ${path.join(root, '.acw', 'flows')} or ~/.acw/flows.\n`
     );
     return;
   }
@@ -328,7 +328,7 @@ function checkRosterOwnerActive(roster, lookupRoot) {
     );
     if (err) return err;
   }
-  const leadId = process.env.COSPAN_PARENT_JOB_ID || null;
+  const leadId = process.env.ACW_PARENT_JOB_ID || null;
   if (leadId && leadId !== roster.flow_id) {
     const err = verifyActiveJob(lookupJob(leadId, lookupRoot)?.job, `owning lead job "${leadId}"`);
     if (err) return err;
@@ -344,9 +344,9 @@ function checkRosterOwnerActive(roster, lookupRoot) {
 }
 
 function loadValidatedRosterWorker(workerName, cwd, currentRoot) {
-  const rosterPath = process.env.COSPAN_FLOW_ROSTER;
+  const rosterPath = process.env.ACW_FLOW_ROSTER;
   if (!rosterPath || !fs.existsSync(rosterPath)) {
-    die('`cospan flow spawn` must be called inside a running `orchestrate()` lead session');
+    die('`acw flow spawn` must be called inside a running `orchestrate()` lead session');
   }
   const roster = JSON.parse(fs.readFileSync(rosterPath, 'utf8'));
   const lookupRoot = roster.repo_root || currentRoot;
@@ -370,7 +370,7 @@ function loadValidatedRosterWorker(workerName, cwd, currentRoot) {
 }
 
 function cmdFlowSpawn(opts, workerName) {
-  if (!workerName) die('`cospan flow spawn` requires `<worker-name>`');
+  if (!workerName) die('`acw flow spawn` requires `<worker-name>`');
   const cwd = process.cwd();
   const currentRoot = repoRoot(cwd);
   const task = readTaskPrompt(opts);
@@ -396,8 +396,8 @@ function cmdFlowSpawn(opts, workerName) {
     effort: worker.effort || undefined,
     timeout,
     flowMeta: {
-      flowId: roster.flow_id || process.env.COSPAN_FLOW_ID || null,
-      parentJobId: process.env.COSPAN_PARENT_JOB_ID || null,
+      flowId: roster.flow_id || process.env.ACW_FLOW_ID || null,
+      parentJobId: process.env.ACW_PARENT_JOB_ID || null,
       flowStage: roster.stage || 'orchestrate',
       flowRole: worker.name,
       ownerPid: roster.owner_pid || null,
@@ -423,11 +423,11 @@ function cmdFlowSpawn(opts, workerName) {
   }
   process.stdout.write(
     `Job ${record.id} started (worker=${worker.name}, target=${record.target}, ` +
-      `model=${record.model || 'default'}).\nCollect with: cospan wait ${record.id}\n`
+      `model=${record.model || 'default'}).\nCollect with: acw wait ${record.id}\n`
   );
 }
 
-// --- `cospan flow` CLI entrypoint ---
+// --- `acw flow` CLI entrypoint ---
 
 export async function cmdFlow(opts) {
   const first = opts._[0] || '';
@@ -491,7 +491,7 @@ export async function cmdFlow(opts) {
 
   if (opts.wait) {
     process.stderr.write(
-      `[cospan] flow ${created.id} started (flow=${resolved.name}, timeout=${timeout})\n`
+      `[acw] flow ${created.id} started (flow=${resolved.name}, timeout=${timeout})\n`
     );
     const budget = durationToMs(timeout) + WAIT_TEARDOWN_GRACE_MS;
     return waitForSingleJob(created.id, { root, budget, cancelOnSignal: true });
@@ -515,6 +515,6 @@ export async function cmdFlow(opts) {
   }
   process.stdout.write(
     `Flow ${created.id} started (flow=${resolved.name}, timeout=${timeout}).\n` +
-      `Collect with: cospan wait ${created.id}\n`
+      `Collect with: acw wait ${created.id}\n`
   );
 }

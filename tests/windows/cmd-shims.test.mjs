@@ -13,7 +13,7 @@ import {
   MCP_SERVER,
   rmTree,
   ROOT_DIR,
-  runCospan,
+  runAcw,
   TARGET_BIN_ENV_VARS,
   WIN_ONLY,
   writeNpmCmdShim,
@@ -23,9 +23,9 @@ test(
   'win32 .cmd shims: doctor --check discovers all 6 targets, versions, and contracts',
   WIN_ONLY,
   () => {
-    const fx = createCmdShimFixture('cospan-win-doc-');
+    const fx = createCmdShimFixture('acw-win-doc-');
     try {
-      const docRes = runCospan(['doctor', '--check', '--offline', '--json'], {
+      const docRes = runAcw(['doctor', '--check', '--offline', '--json'], {
         cwd: fx.repo,
         env: fx.env,
       });
@@ -48,9 +48,9 @@ test(
   'win32 .cmd shims: ask and send+wait preserve cmd.exe-hostile prompts on codex and agy',
   WIN_ONLY,
   () => {
-    const fx = createCmdShimFixture('cospan-win-cmd-');
+    const fx = createCmdShimFixture('acw-win-cmd-');
     try {
-      const askRes = runCospan(['ask', '--to', 'codex', '--prompt', 'hello via cmd'], {
+      const askRes = runAcw(['ask', '--to', 'codex', '--prompt', 'hello via cmd'], {
         cwd: fx.repo,
         env: fx.env,
       });
@@ -65,7 +65,7 @@ test(
       ].join('\n');
 
       for (const target of ['codex', 'agy']) {
-        const sendRes = runCospan(['send', '--to', target, '--raw', '--stdin', '--json'], {
+        const sendRes = runAcw(['send', '--to', target, '--raw', '--stdin', '--json'], {
           cwd: fx.repo,
           env: fx.env,
           input: hostilePrompt,
@@ -73,7 +73,7 @@ test(
         assert.equal(sendRes.code, 0, `${target} send failed: ${sendRes.stderr}`);
         const { job_id: jobId } = JSON.parse(sendRes.stdout);
 
-        const waitRes = runCospan(['wait', jobId, '--timeout', '30s'], {
+        const waitRes = runAcw(['wait', jobId, '--timeout', '30s'], {
           cwd: fx.repo,
           env: fx.env,
         });
@@ -100,12 +100,12 @@ test(
   'win32 .cmd shims: installForCodexHost registers marketplace via codex.cmd without EINVAL',
   WIN_ONLY,
   () => {
-    const fx = createCmdShimFixture('cospan-win-reg-');
+    const fx = createCmdShimFixture('acw-win-reg-');
     try {
       const codexPkgRoot = path.join(fx.root, 'codex-pkg');
       const marketRoot = path.join(fx.root, 'codex-market');
       fs.mkdirSync(path.join(codexPkgRoot, 'src', 'mcp'), { recursive: true });
-      fs.copyFileSync(MCP_SERVER, path.join(codexPkgRoot, 'src', 'mcp', 'cospan-mcp.mjs'));
+      fs.copyFileSync(MCP_SERVER, path.join(codexPkgRoot, 'src', 'mcp', 'acw-mcp.mjs'));
 
       const discovered = {
         codex: {
@@ -135,14 +135,14 @@ test(
   'win32 fallback discovery: discoverAllTargets finds %APPDATA%\\npm and .local\\bin shims',
   WIN_ONLY,
   () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-win-fallback-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-win-fallback-'));
     try {
       const profile = path.join(root, 'profile');
       const appData = path.join(profile, 'AppData', 'Roaming');
       const localAppData = path.join(profile, 'AppData', 'Local');
       const npmBin = path.join(appData, 'npm');
       const localBin = path.join(profile, '.local', 'bin');
-      const home = path.join(root, 'cospan-home');
+      const home = path.join(root, 'acw-home');
 
       for (const d of [npmBin, localBin, localAppData, home]) {
         fs.mkdirSync(path.join(d, 'scripts'), { recursive: true });
@@ -164,8 +164,8 @@ test(
           HOME: profile,
           APPDATA: appData,
           LOCALAPPDATA: localAppData,
-          COSPAN_HOME: home,
-          COSPAN_CONFIG_DIR: home,
+          ACW_HOME: home,
+          ACW_CONFIG_DIR: home,
           PATH: `${sysRoot}\\System32;${sysRoot}`,
         },
         [...TARGET_BIN_ENV_VARS, 'HOMEDRIVE', 'HOMEPATH']

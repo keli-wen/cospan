@@ -51,7 +51,7 @@ function normalizeEffortForFamily(effort, fallback = 'low', { allowXhigh = false
     if (e === 'xhigh') return 'xhigh';
     if (e === 'max') {
       process.stderr.write(
-        'cospan: agy model family uses low|medium|high|xhigh suffixes; ' +
+        'acw: agy model family uses low|medium|high|xhigh suffixes; ' +
           `mapping --effort ${e} -> xhigh\n`
       );
       return 'xhigh';
@@ -60,7 +60,7 @@ function normalizeEffortForFamily(effort, fallback = 'low', { allowXhigh = false
   }
   if (e === 'xhigh' || e === 'max') {
     process.stderr.write(
-      `cospan: agy model family uses low|medium|high suffixes; mapping --effort ${e} -> high\n`
+      `acw: agy model family uses low|medium|high suffixes; mapping --effort ${e} -> high\n`
     );
     return 'high';
   }

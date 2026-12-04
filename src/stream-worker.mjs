@@ -82,7 +82,7 @@ function buildMissingResultError({ driver, job, outcome, stdoutTail, stderr, nat
   if (/operation not permitted/i.test(stderr)) {
     message +=
       '\nThis looks like a harness command sandbox blocking the target CLI. ' +
-      'Run unsandboxed or via the cospan MCP wrapper.';
+      'Run unsandboxed or via the acw MCP wrapper.';
   }
   return Object.assign(new Error(message), {
     reason: 'missing_result',
@@ -116,7 +116,7 @@ function evaluateFinalizedStream({
       'delivering the response with a cleanup warning.';
     session.warn(warning);
     nextStderr = `${nextStderr}\n${warning}`.trim();
-    process.stderr.write(`cospan warning: ${warning}\n`);
+    process.stderr.write(`acw warning: ${warning}\n`);
   } else if (reason) {
     const msg =
       reason === 'hard_timeout' ? 'Worker hard execution limit reached.' : 'Execution canceled.';

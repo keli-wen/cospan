@@ -23,9 +23,9 @@ export function validateToolCwd(rawCwd) {
   return { ok: true, cwd: resolved };
 }
 
-export function runCliAsync(cospanBin, cliArgs, { cwd, stdinText = null, env = null }) {
+export function runCliAsync(acwBin, cliArgs, { cwd, stdinText = null, env = null }) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [cospanBin, ...cliArgs], {
+    const child = spawn(process.execPath, [acwBin, ...cliArgs], {
       cwd,
       env: env ? { ...process.env, ...env } : process.env,
       windowsHide: true,
@@ -63,7 +63,7 @@ export function formatTextOutcome(res, isError) {
   if (res.stdout && res.stderr) {
     const notice = res.stderr
       .split('\n')
-      .find((line) => line.startsWith('[cospan] update available:'));
+      .find((line) => line.startsWith('[acw] update available:'));
     if (notice) content.push({ type: 'text', text: notice.trim() });
   }
   return { isError, content };

@@ -1,10 +1,10 @@
 {
-  "name": "cospan",
+  "name": "acw",
   "version": "0.2.0",
-  "description": "Persona-free cross-harness delegation & programmable workflows for Codex ($cospan:agy, $cospan:codex, $cospan:claude, $cospan:dsh, $cospan:grok, $cospan:flow + cospan MCP).",
+  "description": "Persona-free cross-harness delegation & programmable workflows for Codex ($acw:agy, $acw:codex, $acw:claude, $acw:dsh, $acw:grok, $acw:flow + acw MCP).",
   "keywords": [
-    "cospan",
-    "cospan-flow",
+    "acw",
+    "acw-flow",
     "workflows",
     "orchestration",
     "multi-agent",
@@ -37,9 +37,9 @@
     "composerIcon": "./assets/icon.svg",
     "logo": "./assets/icon-128.png",
     "defaultPrompt": [
-      "Use $cospan:agy in readonly mode to analyze this module",
-      "Use $cospan:codex with explicit model/effort for a detached review",
-      "Use $cospan:flow to list or run saved cross-harness workflows"
+      "Use $acw:agy in readonly mode to analyze this module",
+      "Use $acw:codex with explicit model/effort for a detached review",
+      "Use $acw:flow to list or run saved cross-harness workflows"
     ]
   }
 }

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
   buildSpawnCommand,
-  cospanHomeDir,
+  acwHomeDir,
   discoverAllTargets,
   ensureDefaultGlobalConfig,
   savePinnedTargets,
@@ -12,7 +12,7 @@ import {
 import { renderCodexDrawReference } from './codex-draw-reference.mjs';
 import { renderAgyFlowSkill, renderCodexFlowSkill } from './flow/skill-template.mjs';
 import {
-  COSPAN_BIN_PATH,
+  ACW_BIN_PATH,
   MOUNTABLE_TARGET_IDS,
   PACKAGE_ROOT,
   renderAgyHostJobsSkill,
@@ -25,18 +25,18 @@ import {
 import { syncDshClient } from './ui/sync-dsh-client.mjs';
 import { PACKAGE_VERSION } from './update-check.mjs';
 
-export { COSPAN_BIN_PATH, PACKAGE_ROOT } from './installer-templates.mjs';
+export { ACW_BIN_PATH, PACKAGE_ROOT } from './installer-templates.mjs';
 
 function writeCleanDirFile(filePath, content) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, content);
 }
 
-function writeTargetReferences(skillDir, targetId, hostMode, cospanBin, platform) {
+function writeTargetReferences(skillDir, targetId, hostMode, acwBin, platform) {
   if (targetId === 'codex') {
     writeCleanDirFile(
       path.join(skillDir, 'references', 'draw.md'),
-      renderCodexDrawReference({ hostMode, cospanBin, platform })
+      renderCodexDrawReference({ hostMode, acwBin, platform })
     );
   } else if (targetId === 'grok') {
     writeCleanDirFile(
@@ -47,17 +47,17 @@ function writeTargetReferences(skillDir, targetId, hostMode, cospanBin, platform
 }
 
 /**
- * Install the Antigravity (`agy`) plugin bundle into `~/.gemini/config/plugins/cospan/`.
+ * Install the Antigravity (`agy`) plugin bundle into `~/.gemini/config/plugins/acw/`.
  */
 export function installForAgyHost({
   discovered,
   force = false,
-  cospanBin = COSPAN_BIN_PATH,
+  acwBin = ACW_BIN_PATH,
   platform = process.platform,
-  pluginsRoot = process.env.COSPAN_AGY_PLUGINS_DIR ||
+  pluginsRoot = process.env.ACW_AGY_PLUGINS_DIR ||
     path.join(os.homedir(), '.gemini', 'config', 'plugins'),
 }) {
-  const pluginDir = path.join(pluginsRoot, 'cospan');
+  const pluginDir = path.join(pluginsRoot, 'acw');
   const skillsRoot = path.join(pluginDir, 'skills');
   fs.rmSync(skillsRoot, { recursive: true, force: true });
   fs.mkdirSync(skillsRoot, { recursive: true });
@@ -66,27 +66,27 @@ export function installForAgyHost({
   for (const targetId of MOUNTABLE_TARGET_IDS) {
     if (force || discovered[targetId]?.installed) {
       mountedTargets.push(targetId);
-      const skillDir = path.join(skillsRoot, `cospan-${targetId}`);
+      const skillDir = path.join(skillsRoot, `acw-${targetId}`);
       writeCleanDirFile(
         path.join(skillDir, 'SKILL.md'),
-        renderAgyHostTargetSkill({ targetId, cospanBin, platform })
+        renderAgyHostTargetSkill({ targetId, acwBin, platform })
       );
-      writeTargetReferences(skillDir, targetId, 'agy', cospanBin, platform);
+      writeTargetReferences(skillDir, targetId, 'agy', acwBin, platform);
     }
   }
 
   writeCleanDirFile(
-    path.join(skillsRoot, 'cospan-flow', 'SKILL.md'),
-    renderAgyFlowSkill({ cospanBin, platform })
+    path.join(skillsRoot, 'acw-flow', 'SKILL.md'),
+    renderAgyFlowSkill({ acwBin, platform })
   );
   writeCleanDirFile(
-    path.join(skillsRoot, 'cospan-jobs', 'SKILL.md'),
-    renderAgyHostJobsSkill({ cospanBin, platform })
+    path.join(skillsRoot, 'acw-jobs', 'SKILL.md'),
+    renderAgyHostJobsSkill({ acwBin, platform })
   );
 
   const sidecarsRoot = path.join(pluginDir, 'sidecars');
   fs.rmSync(sidecarsRoot, { recursive: true, force: true });
-  const sidecarPath = path.join(sidecarsRoot, 'cospan_board', 'sidecar.json');
+  const sidecarPath = path.join(sidecarsRoot, 'acw_board', 'sidecar.json');
   writeCleanDirFile(sidecarPath, JSON.stringify(renderAgySidecarManifest(), null, 2) + '\n');
 
   const srcIconSvg = path.join(PACKAGE_ROOT, 'assets', 'icon.svg');
@@ -97,35 +97,35 @@ export function installForAgyHost({
   }
 
   const manifest = {
-    name: 'cospan',
+    name: 'acw',
     displayName: 'AxisCrossWeave',
     version: PACKAGE_VERSION,
     description:
       'Unified orchestration across coding agents — connect Antigravity (agy), OpenAI Codex, ' +
       'Claude Code, DeepSeek Harness (dsh), and Grok Build (grok) via async delegation and ' +
-      'programmable cross-harness workflows (cospan-flow).',
+      'programmable cross-harness workflows (acw-flow).',
     ...(hasIconSvg ? { logo: 'assets/icon.svg' } : {}),
     author: 'Keli Wen',
-    repository: 'https://github.com/keli-wen/cospan',
+    repository: 'https://github.com/maplebluewei/cospan',
     suggestedPrompts: [
-      'Use cospan-codex in --readonly mode to review our current git diff',
-      'Use cospan-agy with --model hydrogen --effort xhigh to review this design',
-      'Use cospan-flow to list or run saved cross-harness workflows in this workspace',
+      'Use acw-codex in --readonly mode to review our current git diff',
+      'Use acw-agy with --model hydrogen --effort xhigh to review this design',
+      'Use acw-flow to list or run saved cross-harness workflows in this workspace',
     ],
   };
   writeCleanDirFile(path.join(pluginDir, 'plugin.json'), JSON.stringify(manifest, null, 2) + '\n');
   writeCleanDirFile(
     path.join(pluginDir, 'README.md'),
-    `# AxisCrossWeave (Antigravity Host Bundle)\n\nGenerated by \`cospan install\`. Provides:\n` +
-      mountedTargets.map((t) => `- \`cospan-${t}\`\n`).join('') +
-      `- \`cospan-flow\`\n- \`cospan-jobs\` (internal)\n`
+    `# AxisCrossWeave (Antigravity Host Bundle)\n\nGenerated by \`acw install\`. Provides:\n` +
+      mountedTargets.map((t) => `- \`acw-${t}\`\n`).join('') +
+      `- \`acw-flow\`\n- \`acw-jobs\` (internal)\n`
   );
 
   return {
     host: 'agy',
     pluginDir,
     sidecar: sidecarPath,
-    skills: [...mountedTargets.map((t) => `cospan-${t}`), 'cospan-flow', 'cospan-jobs'],
+    skills: [...mountedTargets.map((t) => `acw-${t}`), 'acw-flow', 'acw-jobs'],
   };
 }
 
@@ -151,9 +151,9 @@ function writeCodexBundleAtRoot({
   bundleRoot,
   discovered,
   force,
-  cospanBin,
+  acwBin,
   mcpCommand = 'node',
-  mcpArgs = ['src/mcp/cospan-mcp.mjs'],
+  mcpArgs = ['src/mcp/acw-mcp.mjs'],
 }) {
   const skillsRoot = path.join(bundleRoot, 'skills');
   fs.rmSync(skillsRoot, { recursive: true, force: true });
@@ -166,25 +166,25 @@ function writeCodexBundleAtRoot({
       const skillDir = path.join(skillsRoot, targetId);
       writeCleanDirFile(
         path.join(skillDir, 'SKILL.md'),
-        renderCodexHostTargetSkill({ targetId, cospanBin })
+        renderCodexHostTargetSkill({ targetId, acwBin })
       );
-      writeTargetReferences(skillDir, targetId, 'mcp', cospanBin);
+      writeTargetReferences(skillDir, targetId, 'mcp', acwBin);
     }
   }
-  writeCleanDirFile(path.join(skillsRoot, 'flow', 'SKILL.md'), renderCodexFlowSkill({ cospanBin }));
+  writeCleanDirFile(path.join(skillsRoot, 'flow', 'SKILL.md'), renderCodexFlowSkill({ acwBin }));
   writeCleanDirFile(path.join(skillsRoot, 'jobs', 'SKILL.md'), renderCodexHostJobsSkill());
 
   const assets = copyPluginAssets(bundleRoot);
 
   const codexManifest = {
-    name: 'cospan',
+    name: 'acw',
     version: PACKAGE_VERSION,
     description:
       'Persona-free cross-harness delegation & programmable workflows for Codex ' +
-      '($cospan:agy, $cospan:codex, $cospan:claude, $cospan:dsh, $cospan:grok, ' +
-      '$cospan:cursor, $cospan:flow + cospan MCP).',
+      '($acw:agy, $acw:codex, $acw:claude, $acw:dsh, $acw:grok, ' +
+      '$acw:cursor, $acw:flow + acw MCP).',
     keywords: (
-      'cospan cospan-flow workflows orchestration multi-agent coding-agent subagents code-review ' +
+      'acw acw-flow workflows orchestration multi-agent coding-agent subagents code-review ' +
       'mcp agent-skills agy antigravity codex claude-code deepseek-harness dsh grok cursor ' +
       'multi-harness delegation'
     ).split(' '),
@@ -201,9 +201,9 @@ function writeCodexBundleAtRoot({
       ...(assets.svg ? { composerIcon: './assets/icon.svg' } : {}),
       ...(assets.png128 ? { logo: './assets/icon-128.png' } : {}),
       defaultPrompt: [
-        'Use $cospan:agy in readonly mode to analyze this module',
-        'Use $cospan:codex with explicit model/effort for a detached review',
-        'Use $cospan:flow to list or run saved cross-harness workflows',
+        'Use $acw:agy in readonly mode to analyze this module',
+        'Use $acw:codex with explicit model/effort for a detached review',
+        'Use $acw:flow to list or run saved cross-harness workflows',
       ],
     },
   };
@@ -215,7 +215,7 @@ function writeCodexBundleAtRoot({
   const mcpJson = {
     $schema: 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json',
     mcpServers: {
-      cospan: {
+      acw: {
         type: 'stdio',
         command: mcpCommand,
         cwd: './',
@@ -227,7 +227,7 @@ function writeCodexBundleAtRoot({
   return mountedTargets;
 }
 
-function copyMarketplaceMcpFiles({ packageRoot, marketPluginRoot, cospanBin, useLauncher }) {
+function copyMarketplaceMcpFiles({ packageRoot, marketPluginRoot, acwBin, useLauncher }) {
   const pkgMcpDir = path.join(packageRoot, 'src', 'mcp');
   const fallbackMcpDir = path.join(PACKAGE_ROOT, 'src', 'mcp');
   const names = new Set([
@@ -244,14 +244,14 @@ function copyMarketplaceMcpFiles({ packageRoot, marketPluginRoot, cospanBin, use
     writeCleanDirFile(path.join(marketPluginRoot, 'mcp', name), fs.readFileSync(srcPath, 'utf8'));
   }
   writeCleanDirFile(
-    path.join(marketPluginRoot, 'mcp', 'cospan-runtime.json'),
-    JSON.stringify({ cospanBin }, null, 2) + '\n'
+    path.join(marketPluginRoot, 'mcp', 'acw-runtime.json'),
+    JSON.stringify({ acwBin }, null, 2) + '\n'
   );
   if (useLauncher) {
     const launcherPath = path.join(marketPluginRoot, 'mcp', 'run-mcp.sh');
     writeCleanDirFile(
       launcherPath,
-      `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/cospan-mcp.mjs"\n`
+      `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/acw-mcp.mjs"\n`
     );
     fs.chmodSync(launcherPath, 0o755);
   }
@@ -269,14 +269,10 @@ function runCodexPluginCmd(codexBin, subArgs, timeout) {
 
 function registerCodexLocalMarketplace(codexBin, marketplaceRoot) {
   const registration = { attempted: true, ok: false, details: [] };
+  runCodexPluginCmd(codexBin, ['--enable', 'plugins', 'plugin', 'remove', 'acw@acw-local'], 10000);
   runCodexPluginCmd(
     codexBin,
-    ['--enable', 'plugins', 'plugin', 'remove', 'cospan@cospan-local'],
-    10000
-  );
-  runCodexPluginCmd(
-    codexBin,
-    ['--enable', 'plugins', 'plugin', 'marketplace', 'remove', 'cospan-local'],
+    ['--enable', 'plugins', 'plugin', 'marketplace', 'remove', 'acw-local'],
     10000
   );
   const mAdd = runCodexPluginCmd(
@@ -292,7 +288,7 @@ function registerCodexLocalMarketplace(codexBin, marketplaceRoot) {
   });
   const pAdd = runCodexPluginCmd(
     codexBin,
-    ['--enable', 'plugins', 'plugin', 'add', 'cospan@cospan-local'],
+    ['--enable', 'plugins', 'plugin', 'add', 'acw@acw-local'],
     15000
   );
   registration.details.push({
@@ -307,25 +303,25 @@ function registerCodexLocalMarketplace(codexBin, marketplaceRoot) {
 
 /**
  * Generate the Codex plugin bundle in `packageRoot` and local marketplace
- * (`~/.cospan/codex-marketplace`).
+ * (`~/.acw/codex-marketplace`).
  */
 export function installForCodexHost({
   discovered,
   force = false,
-  cospanBin = COSPAN_BIN_PATH,
+  acwBin = ACW_BIN_PATH,
   registerWithCodexCli = true,
   packageRoot = PACKAGE_ROOT,
-  marketplaceRoot = process.env.COSPAN_CODEX_MARKETPLACE_DIR ||
-    path.join(cospanHomeDir(), 'codex-marketplace'),
+  marketplaceRoot = process.env.ACW_CODEX_MARKETPLACE_DIR ||
+    path.join(acwHomeDir(), 'codex-marketplace'),
 }) {
   const mountedTargets = writeCodexBundleAtRoot({
     bundleRoot: packageRoot,
     discovered,
     force,
-    cospanBin: '<skill-dir>/../../bin/cospan.mjs',
+    acwBin: '<skill-dir>/../../bin/acw.mjs',
   });
 
-  const marketPluginRoot = path.join(marketplaceRoot, 'plugins', 'cospan');
+  const marketPluginRoot = path.join(marketplaceRoot, 'plugins', 'acw');
   fs.rmSync(marketPluginRoot, { recursive: true, force: true });
   fs.mkdirSync(marketPluginRoot, { recursive: true });
   const useLauncher = process.platform !== 'win32';
@@ -333,15 +329,15 @@ export function installForCodexHost({
     bundleRoot: marketPluginRoot,
     discovered,
     force,
-    cospanBin,
+    acwBin,
     mcpCommand: useLauncher ? './mcp/run-mcp.sh' : 'node',
-    mcpArgs: useLauncher ? [] : ['mcp/cospan-mcp.mjs'],
+    mcpArgs: useLauncher ? [] : ['mcp/acw-mcp.mjs'],
   });
-  copyMarketplaceMcpFiles({ packageRoot, marketPluginRoot, cospanBin, useLauncher });
+  copyMarketplaceMcpFiles({ packageRoot, marketPluginRoot, acwBin, useLauncher });
 
   const marketplaceManifest = {
-    name: 'cospan-local',
-    plugins: [{ name: 'cospan', source: { source: 'local', path: './plugins/cospan' } }],
+    name: 'acw-local',
+    plugins: [{ name: 'acw', source: { source: 'local', path: './plugins/acw' } }],
   };
   writeCleanDirFile(
     path.join(marketplaceRoot, '.agents', 'plugins', 'marketplace.json'),
@@ -358,7 +354,7 @@ export function installForCodexHost({
     host: 'codex',
     packageRoot,
     marketplaceRoot,
-    skills: [...mountedTargets.map((t) => `$cospan:${t}`), '$cospan:flow', 'cospan:jobs'],
+    skills: [...mountedTargets.map((t) => `$acw:${t}`), '$acw:flow', 'acw:jobs'],
     registration,
   };
 }

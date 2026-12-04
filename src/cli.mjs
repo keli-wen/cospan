@@ -31,7 +31,7 @@ export async function main(argv = process.argv.slice(2)) {
   try {
     const { subcmd, opts } = parseCliArgs(argv);
     if (opts.version) {
-      process.stdout.write(`cospan ${PACKAGE_VERSION}\n`);
+      process.stdout.write(`acw ${PACKAGE_VERSION}\n`);
       return;
     }
     if (!subcmd || subcmd === 'help' || opts.help) {
@@ -42,12 +42,12 @@ export async function main(argv = process.argv.slice(2)) {
       ? SUBCOMMAND_HANDLERS[subcmd]
       : null;
     if (!handler) {
-      die(`unknown subcommand "${subcmd}" (run \`cospan --help\`)`);
+      die(`unknown subcommand "${subcmd}" (run \`acw --help\`)`);
     }
     await handler(opts);
   } catch (error) {
     if (!error?.alreadyPrinted) {
-      process.stderr.write(`cospan error: ${error?.message || error}\n`);
+      process.stderr.write(`acw error: ${error?.message || error}\n`);
     }
     process.exitCode = error?.exitCode ?? 1;
   }

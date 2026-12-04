@@ -22,11 +22,11 @@ import {
   makeTempGitRepo,
   RM_OPTS,
   ROOT_DIR,
-  runFlowCospan,
+  runFlowAcw,
 } from '../helpers/flow.mjs';
 
 test('git-delta handles subdir cwd, spaces/Unicode paths, and ignores pre-existing dirty', () => {
-  const repo = makeTempGitRepo('cospan-gitdelta-');
+  const repo = makeTempGitRepo('acw-gitdelta-');
   try {
     const subDir = path.join(repo, 'packages', 'app');
     fs.mkdirSync(subDir, { recursive: true });
@@ -54,13 +54,13 @@ test('git-delta handles subdir cwd, spaces/Unicode paths, and ignores pre-existi
 });
 
 test('diagnostics & restart handle blocked flow jobs accurately without restart <flow-id>', () => {
-  const repo = makeTempGitRepo('cospan-diag-flow-');
+  const repo = makeTempGitRepo('acw-diag-flow-');
   try {
     const flowFile = path.join(repo, 'blocked-diag.mjs');
     fs.writeFileSync(
       flowFile,
       [
-        "import { agent, refine } from 'cospan/flow';",
+        "import { agent, refine } from 'acw/flow';",
         "const a = agent('agy/gemini-4-hydrogen');",
         'export default async ({ prompt }) => {',
         '  const s = await a.run(prompt);',
@@ -68,23 +68,23 @@ test('diagnostics & restart handle blocked flow jobs accurately without restart 
         '};',
       ].join('\n')
     );
-    const start = runFlowCospan(['flow', flowFile, '--json', '--prompt', 'go'], { cwd: repo });
+    const start = runFlowAcw(['flow', flowFile, '--json', '--prompt', 'go'], { cwd: repo });
     assert.equal(start.code, 0, start.stderr);
     const { flow_id: flowId } = JSON.parse(start.stdout);
 
-    const waitRes = runFlowCospan(['wait', flowId, '--timeout', '45s'], { cwd: repo });
+    const waitRes = runFlowAcw(['wait', flowId, '--timeout', '45s'], { cwd: repo });
     assert.equal(waitRes.code, 5);
 
-    const obs = runFlowCospan(['observe', flowId], { cwd: repo });
+    const obs = runFlowAcw(['observe', flowId], { cwd: repo });
     assert.equal(obs.code, 5);
     const parsed = JSON.parse(obs.stdout);
     assert.equal(parsed.reason, 'blocked');
     assert.doesNotMatch(parsed.summary, /Timeout with a resumable/);
     assert.match(parsed.summary, /blocker/i);
     assert.equal(parsed.recovery.restart, null);
-    assert.match(parsed.recovery.rerun, /cospan flow .*blocked-diag\.mjs/);
+    assert.match(parsed.recovery.rerun, /acw flow .*blocked-diag\.mjs/);
 
-    const restartRes = runFlowCospan(['restart', flowId], { cwd: repo });
+    const restartRes = runFlowAcw(['restart', flowId], { cwd: repo });
     assert.notEqual(restartRes.code, 0);
     assert.match(restartRes.stderr, /cannot `restart` flow job/);
 
@@ -99,7 +99,7 @@ test('diagnostics & restart handle blocked flow jobs accurately without restart 
       log_file: path.join(repo, 'missing.log'),
     });
     assert.equal(timedOutPacket.recovery.restart, null);
-    assert.match(timedOutPacket.recovery.rerun, /cospan flow demo --timeout 20m/);
+    assert.match(timedOutPacket.recovery.rerun, /acw flow demo --timeout 20m/);
     const obsDirect = readTerminalObservation(
       {
         id: 'flow-blk',
@@ -117,22 +117,22 @@ test('diagnostics & restart handle blocked flow jobs accurately without restart 
     assert.match(obsDirect.summary, /blocker/i);
   } finally {
     fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(`${repo}-cospan-cfg`, RM_OPTS);
+    fs.rmSync(`${repo}-acw-cfg`, RM_OPTS);
   }
 });
 
-test('MCP cospan_flow uses explicit flow run so a flow named "list" executes cleanly', async () => {
-  const repo = makeTempGitRepo('cospan-flow-list-name-');
-  const cfgDir = `${repo}-cospan-cfg`;
+test('MCP acw_flow uses explicit flow run so a flow named "list" executes cleanly', async () => {
+  const repo = makeTempGitRepo('acw-flow-list-name-');
+  const cfgDir = `${repo}-acw-cfg`;
   const env = {
-    COSPAN_BIN: BIN,
+    ACW_BIN: BIN,
     AGY_BIN: FAKE_FLOW_CLI,
     CODEX_BIN: FAKE_FLOW_CLI,
-    COSPAN_HOME: cfgDir,
-    COSPAN_CONFIG_DIR: cfgDir,
+    ACW_HOME: cfgDir,
+    ACW_CONFIG_DIR: cfgDir,
   };
   try {
-    const flowDir = path.join(repo, '.cospan', 'flows');
+    const flowDir = path.join(repo, '.acw', 'flows');
     fs.mkdirSync(flowDir, { recursive: true });
     fs.writeFileSync(
       path.join(flowDir, 'list.mjs'),
@@ -140,7 +140,7 @@ test('MCP cospan_flow uses explicit flow run so a flow named "list" executes cle
     );
     const startRes = await callTool(
       BIN,
-      'cospan_flow',
+      'acw_flow',
       { cwd: repo, flow: 'list', prompt: 'hello-list' },
       { env }
     );
@@ -148,7 +148,7 @@ test('MCP cospan_flow uses explicit flow run so a flow named "list" executes cle
     const { flow_id: flowId } = JSON.parse(startRes.content[0].text);
     const waitRes = await callTool(
       BIN,
-      'cospan_wait',
+      'acw_wait',
       { cwd: repo, id: flowId, timeout: '45s' },
       {
         env,
@@ -181,16 +181,16 @@ test('saveFlowTrace surfaces write errors and trace coalesces interleaved groupI
     ['reviewA:2:1', 'reviewB:2:1', 'final:2:0']
   );
 
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-trace-err-'));
-  const prevHome = process.env.COSPAN_HOME;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-trace-err-'));
+  const prevHome = process.env.ACW_HOME;
   try {
     const blockingFile = path.join(tmp, 'not-a-dir');
     fs.writeFileSync(blockingFile, 'block');
-    process.env.COSPAN_HOME = blockingFile;
+    process.env.ACW_HOME = blockingFile;
     assert.throws(() => saveFlowTrace(trace, tmp));
   } finally {
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.ACW_HOME;
+    else process.env.ACW_HOME = prevHome;
     fs.rmSync(tmp, RM_OPTS);
   }
 });
@@ -207,7 +207,7 @@ test('timeout validation, effective wait hint, UTF-8 decoding, and SIMPLIFY.md',
   assert.match(renderCodexFlowSkill(), /Follow SIMPLIFY\.md\./);
 
   // Verify orchestrate wait hint uses effective timeout across workers (5m + default 60m -> 60m)
-  const repo = makeTempGitRepo('cospan-orch-wait-');
+  const repo = makeTempGitRepo('acw-orch-wait-');
   const tmpScript = path.join(repo, 'utf8-chunks.mjs');
   try {
     fs.writeFileSync(
@@ -240,14 +240,14 @@ test('timeout validation, effective wait hint, UTF-8 decoding, and SIMPLIFY.md',
     fs.writeFileSync(
       orchFlow,
       [
-        "import { agent, orchestrate } from 'cospan/flow';",
+        "import { agent, orchestrate } from 'acw/flow';",
         "const lead = agent('agy/gemini-4-neon');",
         "const fast = agent('agy/gemini-4-flash', { timeout: '5m' });",
         "const normal = agent('codex/gpt-6.2-sol');",
         'export default async () => orchestrate("plan", { lead, workers: { fast, normal } });',
       ].join('\n')
     );
-    const res = runFlowCospan(['flow', orchFlow, '--foreground', '--prompt', 'go'], {
+    const res = runFlowAcw(['flow', orchFlow, '--foreground', '--prompt', 'go'], {
       cwd: repo,
       env: { AGY_BIN: fakeLead },
     });
@@ -255,11 +255,11 @@ test('timeout validation, effective wait hint, UTF-8 decoding, and SIMPLIFY.md',
     assert.match(res.stdout, /wait <job-id-1> \[<job-id-2> \.\.\.\] --timeout 60m/);
   } finally {
     fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(`${repo}-cospan-cfg`, RM_OPTS);
+    fs.rmSync(`${repo}-acw-cfg`, RM_OPTS);
   }
 });
 
-test('CospanBoard pauses background polling while document.hidden is true', async () => {
+test('AcwBoard pauses background polling while document.hidden is true', async () => {
   const listeners = new Map();
   const makeNode = (tag) => {
     const node = {
@@ -325,11 +325,11 @@ test('CospanBoard pauses background polling while document.hidden is true', asyn
     clearInterval: () => {},
     globalThis: {},
   };
-  const code = fs.readFileSync(path.join(ROOT_DIR, 'src', 'ui', 'cospan-board.js'), 'utf8');
+  const code = fs.readFileSync(path.join(ROOT_DIR, 'src', 'ui', 'acw-board.js'), 'utf8');
   vm.runInNewContext(code, sandbox);
 
   let fetchCount = 0;
-  const board = sandbox.globalThis.CospanBoard.mount(makeNode('div'), {
+  const board = sandbox.globalThis.AcwBoard.mount(makeNode('div'), {
     host: 'agy',
     async fetchBoard() {
       fetchCount += 1;

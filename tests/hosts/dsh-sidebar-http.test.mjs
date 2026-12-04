@@ -5,7 +5,7 @@ import path from 'node:path';
 import { apply as applyDshPlugin } from '../../dsh/index.mjs';
 import { cancelBoardJob, listWorkspaceBoard } from '../../src/sidebar-state.mjs';
 import { ROOT_DIR } from '../helpers/paths.mjs';
-import { loadDshClientModule, runCospanInHome, withTempWorkspaces } from '../helpers/sidebar.mjs';
+import { loadDshClientModule, runAcwInHome, withTempWorkspaces } from '../helpers/sidebar.mjs';
 
 function mountConnectionFetch(services = {}) {
   let registered = null;
@@ -42,7 +42,7 @@ function mountConnectionFetch(services = {}) {
 function postJson(route, body) {
   const raw = typeof body === 'string' ? body : JSON.stringify(body);
   return route.fetch(
-    new Request('http://127.0.0.1/api/cospan/ctl', {
+    new Request('http://127.0.0.1/api/acw/ctl', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: raw,
@@ -51,15 +51,15 @@ function postJson(route, body) {
 }
 
 function launchHangingJob(cwd, home, sessionId) {
-  const res = runCospanInHome(
+  const res = runAcwInHome(
     ['send', '--to', 'codex', '--json', '--prompt', `Job for ${sessionId}`],
     {
       cwd,
       home,
       env: {
         FAKE_CODEX_HANG: '1',
-        COSPAN_CALLER_HOST: 'dsh',
-        COSPAN_CALLER_SESSION_ID: sessionId,
+        ACW_CALLER_HOST: 'dsh',
+        ACW_CALLER_SESSION_ID: sessionId,
       },
     }
   );
@@ -67,7 +67,7 @@ function launchHangingJob(cwd, home, sessionId) {
   return JSON.parse(res.stdout).job_id;
 }
 
-test('DSH /api/cospan/ctl registers via connection.fetch and isolates sessions', async () => {
+test('DSH /api/acw/ctl registers via connection.fetch and isolates sessions', async () => {
   await withTempWorkspaces(2, async ({ repos: [repoA, repoB], home }) => {
     const jobA = launchHangingJob(repoA, home, 'sess-a');
     const jobB = launchHangingJob(repoB, home, 'sess-b');
@@ -86,7 +86,7 @@ test('DSH /api/cospan/ctl registers via connection.fetch and isolates sessions',
     });
 
     try {
-      assert.equal(mounted.route.path, '/api/cospan/ctl');
+      assert.equal(mounted.route.path, '/api/acw/ctl');
       assert.deepEqual(mounted.route.methods, ['POST']);
       assert.equal(mounted.route.requestBody, 'buffered');
 
@@ -155,11 +155,11 @@ test('DSH /api/cospan/ctl registers via connection.fetch and isolates sessions',
   });
 });
 
-test('DSH client bundle posts to api/cospan/ctl and rejects HTML 200 fallbacks', async () => {
+test('DSH client bundle posts to api/acw/ctl and rejects HTML 200 fallbacks', async () => {
   const clientCode = fs.readFileSync(path.join(ROOT_DIR, 'dsh', 'client.js'), 'utf8');
   assert.doesNotMatch(clientCode, /remote\.commands\.execute/);
-  assert.doesNotMatch(clientCode, /\/cospan-ctl/);
-  assert.match(clientCode, /['"]api\/cospan\/ctl['"]/);
+  assert.doesNotMatch(clientCode, /\/acw-ctl/);
+  assert.match(clientCode, /['"]api\/acw\/ctl['"]/);
 
   let capturedAdapter = null;
   let capturedReq = null;
@@ -172,13 +172,13 @@ test('DSH client bundle posts to api/cospan/ctl and rejects HTML 200 fallbacks',
       headers: { 'content-type': 'text/html' },
     });
   };
-  globalThis.__cospanCap = (adapter) => {
+  globalThis.__acwCap = (adapter) => {
     capturedAdapter = adapter;
   };
   try {
-    const stubMount = '(globalThis.__cospanCap(adapter), { destroy() {} })';
+    const stubMount = '(globalThis.__acwCap(adapter), { destroy() {} })';
     const loaded = loadDshClientModule(
-      clientCode.replace('CospanBoard.mount(node, adapter)', stubMount),
+      clientCode.replace('AcwBoard.mount(node, adapter)', stubMount),
       { runEffects: true, firstRefCurrent: { textContent: '' } }
     );
     let SidebarBody = null;
@@ -196,7 +196,7 @@ test('DSH client bundle posts to api/cospan/ctl and rejects HTML 200 fallbacks',
     SidebarBody({ sessionId: 'sess-1' }).children[0].type({ sessionId: 'sess-1' });
     assert.ok(capturedAdapter);
     await assert.rejects(() => capturedAdapter.fetchBoard({ scope: 'workspace' }), /non-JSON/i);
-    assert.equal(capturedReq.url, 'api/cospan/ctl');
+    assert.equal(capturedReq.url, 'api/acw/ctl');
     assert.equal(capturedReq.init.method, 'POST');
     assert.deepEqual(JSON.parse(capturedReq.init.body), {
       sessionId: 'sess-1',
@@ -204,7 +204,7 @@ test('DSH client bundle posts to api/cospan/ctl and rejects HTML 200 fallbacks',
       scope: 'workspace',
     });
   } finally {
-    delete globalThis.__cospanCap;
+    delete globalThis.__acwCap;
     Object.assign(globalThis, saved);
   }
 });

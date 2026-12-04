@@ -6,13 +6,13 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { checkTargetCliContract } from '../../src/contract-check.mjs';
 import { cursorDriver, resolveCursorModelAndEffort } from '../../src/drivers/cursor.mjs';
-import { COSPAN_BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { ACW_BIN, FAKE_FILES } from '../helpers/paths.mjs';
 import { rmTree } from '../helpers/windows.mjs';
 
 const { cursor: FAKE_CURSOR } = FAKE_FILES;
 
 function makeTempGitRepo() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-cursor-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-cursor-'));
   spawnSync('git', ['init', '-q'], { cwd: dir });
   spawnSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir });
   spawnSync('git', ['config', 'user.name', 'Test'], { cwd: dir });
@@ -22,15 +22,15 @@ function makeTempGitRepo() {
   return dir;
 }
 
-function runCospan(args, { cwd, env = {} } = {}) {
+function runAcw(args, { cwd, env = {} } = {}) {
   const cfgDir = `${cwd}-cursor-cfg`;
-  const r = spawnSync(process.execPath, [COSPAN_BIN, ...args], {
+  const r = spawnSync(process.execPath, [ACW_BIN, ...args], {
     cwd,
     encoding: 'utf8',
     env: {
       ...process.env,
       CURSOR_BIN: FAKE_CURSOR,
-      COSPAN_CONFIG_DIR: cfgDir,
+      ACW_CONFIG_DIR: cfgDir,
       ...env,
     },
   });
@@ -275,18 +275,18 @@ test('cursor zero-token CLI contract checker validates the fake harness', () => 
 test('cursor end-to-end ask and detached send/wait through fake CLI', () => {
   const repo = makeTempGitRepo();
   try {
-    const ask = runCospan(['ask', '--to', 'cursor', '--prompt', 'hello cursor'], { cwd: repo });
+    const ask = runAcw(['ask', '--to', 'cursor', '--prompt', 'hello cursor'], { cwd: repo });
     assert.equal(ask.code, 0, `ask stderr=${ask.stderr}\nstdout=${ask.stdout}`);
     assert.match(ask.stdout, /cursor_model=inherit/);
     assert.match(ask.stdout, /mode=ask force=false/);
     assert.match(ask.stdout, /hello cursor/);
 
-    const send = runCospan(
+    const send = runAcw(
       ['send', '--to', 'cursor', '--prompt', 'do work', '--wait', '--timeout', '30s'],
       { cwd: repo }
     );
     assert.equal(send.code, 0, `send stderr=${send.stderr}\nstdout=${send.stdout}`);
-    assert.match(send.stderr, /\[cospan\] job cursor-/);
+    assert.match(send.stderr, /\[acw\] job cursor-/);
     assert.match(send.stdout, /status=done/);
     assert.match(send.stdout, /do work/);
   } finally {

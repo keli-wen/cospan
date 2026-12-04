@@ -92,7 +92,7 @@ function emitResponse(text) {
 }
 
 function emitJsonVerdict(payload) {
-  emitResponse(`Status: DONE\n<cospan-json>${JSON.stringify(payload)}</cospan-json>`);
+  emitResponse(`Status: DONE\n<acw-json>${JSON.stringify(payload)}</acw-json>`);
   process.exit(0);
 }
 
@@ -116,22 +116,22 @@ function handleOrchestratorPrompt() {
     process.stderr.write('Missing Worker Selection Table in orchestrate prompt\n');
     process.exit(1);
   }
-  const binMatch = /node "([^"]+cospan\.mjs)" flow spawn/u.exec(prompt);
-  const cospanBin = binMatch ? binMatch[1] : null;
-  if (!cospanBin) {
-    process.stderr.write('Missing cospanBin in orchestrator prompt\n');
+  const binMatch = /node "([^"]+acw\.mjs)" flow spawn/u.exec(prompt);
+  const acwBin = binMatch ? binMatch[1] : null;
+  if (!acwBin) {
+    process.stderr.write('Missing acwBin in orchestrator prompt\n');
     process.exit(1);
   }
   const subtasks = ['SUBTASK_API', 'SUBTASK_UI', 'SUBTASK_TESTS'];
   const ids = subtasks.map((sub) => {
     const r = spawnSync(
       process.execPath,
-      [cospanBin, 'flow', 'spawn', 'worker', '--json', '--prompt', sub],
+      [acwBin, 'flow', 'spawn', 'worker', '--json', '--prompt', sub],
       { cwd: parsed.workspace, env: process.env, encoding: 'utf8' }
     );
     return JSON.parse(r.stdout).job_id;
   });
-  const batchWait = spawnSync(process.execPath, [cospanBin, 'wait', ...ids, '--timeout', '60s'], {
+  const batchWait = spawnSync(process.execPath, [acwBin, 'wait', ...ids, '--timeout', '60s'], {
     cwd: parsed.workspace,
     env: process.env,
     encoding: 'utf8',
@@ -334,7 +334,7 @@ if (prompt.includes('TRIGGER_SCHEMA_REPAIR')) {
   respondAndExit('Status: DONE\nOops I forgot the JSON tags on first turn!');
 }
 if (prompt.includes('Your previous response did not include valid structured JSON')) {
-  respondAndExit('Status: DONE\n<cospan-json>{"items":["repaired"],"ok":true}</cospan-json>');
+  respondAndExit('Status: DONE\n<acw-json>{"items":["repaired"],"ok":true}</acw-json>');
 }
 if (prompt.includes('SUBTASK_API')) {
   writeWorkspaceFile('src/api.js', 'export const api = 1;\n');
@@ -361,7 +361,7 @@ if (prompt.includes('OPEN_PR_STEP')) {
     `Status: DONE\nOpened PR on session=${parsed.sessionId} resumed=${parsed.resumed}`
   );
 }
-if (prompt.includes('[cospan-flow orchestrate]')) handleOrchestratorPrompt();
+if (prompt.includes('[acw-flow orchestrate]')) handleOrchestratorPrompt();
 if (prompt.includes('[Refine Round ')) handleReworkPrompt();
 if (prompt.includes('[Refine Evaluation — Initial Check')) handleInitialEvalPrompt();
 if (prompt.includes('[Refine Evaluation — Confirmation Check')) handleConfirmEvalPrompt();

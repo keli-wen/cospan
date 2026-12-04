@@ -1,5 +1,5 @@
 {
-  "name": "cospan-dsh",
+  "name": "acw-dsh",
   "version": "0.2.0",
   "private": true,
   "description": "DeepSeek Harness Cordis plugin bundle for AxisCrossWeave cross-harness async orchestration.",

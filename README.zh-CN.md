@@ -1,23 +1,23 @@
-<p align="center"><img src="assets/logo/cospan.svg" width="330" alt="AXISCROSSWEAVE"></p>
+<p align="center"><img src="assets/logo/acw.svg" width="330" alt="AXISCROSSWEAVE"></p>
 
 <h1 align="center">AxisCrossWeave：跨 Coding Agent 统一编排 CLI、插件与 MCP</h1>
 
 <p align="center"><a href="README.md">English</a> | <a href="README.zh-CN.md">简体中文</a></p>
 
-> **关于名称** —— **AxisCrossWeave** 是「合纵连横」的英文构词：axis（轴）+ cross（纵横）+ weave（交织），取「把各家 Coding Agent CLI 沿纵横两轴编织互联」之意。本项目 fork 自 [keli-wen/cospan](https://github.com/keli-wen/cospan)，并新增了 Cursor 驱动。为保持与上游生态兼容，CLI 命令（`cospan`）、配置目录（`~/.cospan/`）、MCP 工具名（`cospan_*`）、slash 命令（`/cospan:*`）与插件 ID（`cospan@cospan`）沿用原有标识符，不随品牌名改动。
+> **关于名称** —— **AxisCrossWeave** 是「合纵连横」的英文构词：axis（轴）+ cross（纵横）+ weave（交织），取「把各家 Coding Agent CLI 沿纵横两轴编织互联」之意。本项目 fork 自 [keli-wen/cospan](https://github.com/keli-wen/cospan)，新增了 Cursor 驱动，并已**彻底改为 `acw` 前缀**：CLI `acw`、配置目录 `~/.acw/`、环境变量 `ACW_*`、MCP 工具 `acw_*`、slash 命令 `/acw:*`、插件 ID `acw@acw`。**因此不再兼容上游生态** —— 请从本 fork 安装；原有 `~/.cospan/` 配置不会自动迁移（需复制到 `~/.acw/`，或设置 `ACW_HOME`）。文中残留的上游链接仅作来源致谢与历史记录。
 
 <p align="center">
   <a href="https://antigravity.google/product/antigravity-cli"><img src="assets/badges/antigravity-plugin.svg" height="20" alt="Antigravity: plugin"></a> <a href="https://developers.openai.com/codex/"><img src="assets/badges/codex-plugin.svg" height="20" alt="Codex: plugin"></a> <a href="#安装"><img src="assets/badges/dsh-plugin.svg" height="20" alt="DeepSeek Harness: plugin"></a><br>
   <a href="https://claude.com/claude-code"><img src="assets/badges/claude-code-plugin.svg" height="20" alt="Claude Code: plugin"></a> <a href="#安装"><img src="assets/badges/grok-plugin.svg" height="20" alt="Grok Build: plugin"></a><br>
-  <a href="#cospan-flow"><img src="assets/badges/cospan-flow.svg" height="20" alt="cospan-flow: workflow"></a> <a href="LICENSE"><img src="assets/badges/license-mit.svg" height="20" alt="license: MIT"></a>
+  <a href="#acw-flow"><img src="assets/badges/acw-flow.svg" height="20" alt="acw-flow: workflow"></a> <a href="LICENSE"><img src="assets/badges/license-mit.svg" height="20" alt="license: MIT"></a>
 </p>
 
 **跨 Coding Agent 的统一后台协作——让 Claude Code、Codex、Antigravity、DeepSeek Harness 和 Grok Build 互相调用。**
-零运行时依赖的本地 CLI、原生宿主插件与 stdio MCP Server，既能一句话在后台随手派活，也能把高频配合写成可复用的跨客户端工作流（[`cospan-flow`](#cospan-flow)）。
+零运行时依赖的本地 CLI、原生宿主插件与 stdio MCP Server，既能一句话在后台随手派活，也能把高频配合写成可复用的跨客户端工作流（[`acw-flow`](#acw-flow)）。
 
 [![AxisCrossWeave 连接 Antigravity、Codex、Claude Code 与 DeepSeek Harness](assets/design.png)](assets/design.svg)
 
-<p align="center"><a href="#安装"><b>安装</b></a> · <a href="#常见用法"><b>常见用法</b></a> · <a href="#cospan-flow"><b>cospan-flow</b></a> · <a href="#底层机制"><b>底层机制</b></a> · <a href="#与同类方案对比"><b>方案对比</b></a> · <a href="#faq"><b>FAQ</b></a></p>
+<p align="center"><a href="#安装"><b>安装</b></a> · <a href="#常见用法"><b>常见用法</b></a> · <a href="#acw-flow"><b>acw-flow</b></a> · <a href="#底层机制"><b>底层机制</b></a> · <a href="#与同类方案对比"><b>方案对比</b></a> · <a href="#faq"><b>FAQ</b></a></p>
 
 ## 40 秒演示
 
@@ -27,7 +27,7 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
 各家强力编程模型，往往都是在自家配套的客户端和工具链里调教得最好——所以真正该被调用的最小单位其实是**“模型 + 它自家的原生客户端”**。不同模型各有擅长：**Gemini 4 Carbon**（`agy`）适合做架构设计和方案规划，**GPT-6.2-Sol**（`codex`）适合深挖代码漏洞做 Review，**GPT-6.1-Terra**（`codex`）适合配合 Codex 直接操作浏览器测页面，而 **Claude**（`claude`）写前端界面和交互细节很稳。以前想把它们配合起来，只能人肉在不同窗口之间来回复制粘贴“传话”；现在可以让当前对话里的 AI 直接把活派给另一家。
 
-沿用了 [`agy-staff`](https://github.com/keli-wen/agy-staff) 验证过的思路，AxisCrossWeave 把跨客户端派活做成了**默认丢到后台跑、结果按需看**的模式：主对话把任务发出去之后不会卡住，也不会被对方翻文件、跑命令的过程刷屏，平时只收回总结好的结论，真要盯进度或查完整执行记录时再拉取即可。临时找帮手用 `/cospan-<工具>` 一句话派活；经常重复的多步闭环，直接用 [`cospan-flow`](#cospan-flow) 沉淀成不挑宿主的跨客户端工作流反复调用。
+沿用了 [`agy-staff`](https://github.com/keli-wen/agy-staff) 验证过的思路，AxisCrossWeave 把跨客户端派活做成了**默认丢到后台跑、结果按需看**的模式：主对话把任务发出去之后不会卡住，也不会被对方翻文件、跑命令的过程刷屏，平时只收回总结好的结论，真要盯进度或查完整执行记录时再拉取即可。临时找帮手用 `/acw-<工具>` 一句话派活；经常重复的多步闭环，直接用 [`acw-flow`](#acw-flow) 沉淀成不挑宿主的跨客户端工作流反复调用。
 
 ![Why AxisCrossWeave 极简线条插画：从人肉传话（You are the router）变成让 AI 之间直接互相派活（Agents orchestrate peers）](assets/why.png)
 
@@ -35,10 +35,10 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
 ### 一句话派活，剩下全自动
 
-直接用 `/cospan-<工具>`（Claude Code 里是 `/cospan:<工具>`，Codex 里是 `$cospan:<工具>`），在指令里写清楚想用的**模型**、**思考深度（effort）**和**超时时间**就行：
+直接用 `/acw-<工具>`（Claude Code 里是 `/acw:<工具>`，Codex 里是 `$acw:<工具>`），在指令里写清楚想用的**模型**、**思考深度（effort）**和**超时时间**就行：
 
 ```text
-/cospan-codex 用 sol（high effort，20m 超时）审查 src/webhook/ 的改动，找出可能漏掉的边界问题。
+/acw-codex 用 sol（high effort，20m 超时）审查 src/webhook/ 的改动，找出可能漏掉的边界问题。
 ```
 
 > [!TIP]
@@ -56,19 +56,19 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
 - <img src="assets/badges/cuj-parallel-review.svg" height="18" alt="Parallel Review"> **后台同时派 2 个 Sol 分头查代码** _（Antigravity → 2× Codex）_ — 把 `webhook/` 和 `retry/` 两个模块的排查拆给两个 `sol` 并行去查，你本地照常跑单测、改代码，两头互不耽误，谁查完结果自动回来汇总：
 
-  > `/cospan-codex` _“同时派 2 个 `sol` 分别审查 `webhook/` 与 `retry/` 的改动，找出真正的 Bug。”_
+  > `/acw-codex` _“同时派 2 个 `sol` 分别审查 `webhook/` 与 `retry/` 的改动，找出真正的 Bug。”_
 
   ![Gemini 4 Carbon 使用 2 个并行 GPT-6.2-Sol 在后台同时审查 webhook/ 与 retry/](assets/cuj-carbon-sol.svg)
 
 - <img src="assets/badges/cuj-second-brain.svg" height="18" alt="Second Brain"> **请 Carbon 当第二大脑多轮把关方案** _（Codex ⇄ Antigravity）_ — 用 Astra 写代码时让另一家模型帮着挑 `docs/plan.md` 方案里的毛病、问有没有更稳的改法，同一段上下文还能接着追问崩溃恢复细节，主窗口不用干等：
 
-  > `$cospan:agy` _“请 `carbon` 帮忙看看 `docs/plan.md` 方案哪里有盲点、有没有更简洁的做法，并继续核实崩溃恢复。”_
+  > `$acw:agy` _“请 `carbon` 帮忙看看 `docs/plan.md` 方案哪里有盲点、有没有更简洁的做法，并继续核实崩溃恢复。”_
 
   ![GPT-6.2-Astra 跨 2 轮咨询 Gemini 4 Carbon，挑刺 docs/plan.md 并核实崩溃恢复](assets/cuj-astra-carbon.svg)
 
 - <img src="assets/badges/cuj-computer-use.svg" height="18" alt="Computer Use"> **把打开浏览器实测页面的活交给 Terra** _（Claude Code → Codex）_ — 主线留在 **Claude Sonnet** 写代码、跑单测，把“打开本地网页、实际走一遍结账优惠券流程、看看手机屏幕下有没有遮挡”交给 **GPT-6.1-Terra** 去点点看：
 
-  > `/cospan:codex` _“让 `terra` 打开本地应用，实际走一遍结账优惠券流程并检查界面状态。”_
+  > `/acw:codex` _“让 `terra` 打开本地应用，实际走一遍结账优惠券流程并检查界面状态。”_
 
   <img src="assets/cuj-claude-terra-zh.gif" width="540" alt="Claude Sonnet 让 GPT-6.1-Terra 打开浏览器，在 375px 下测试 SAVE20 并抓出移动端按钮遮挡 Bug">
 
@@ -89,11 +89,11 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
 </details>
 
-<a id="cospan-flow"></a>
+<a id="acw-flow"></a>
 
-## <img src="assets/icons/cospan-flow.svg" width="22" height="22" alt=""> cospan-flow 工作流
+## <img src="assets/icons/acw-flow.svg" width="22" height="22" alt=""> acw-flow 工作流
 
-各家客户端内置的工作流一般只能调自家模型；`cospan-flow` 不绑定特定宿主或私有 DSL，在 `.cospan/flows/<name>/flow.mjs`（或全局 `~/.cospan/flows/`，纯 `.mjs` 零运行时依赖，同目录 `.md` 可直接 `import`）写好后，就能从任意客户端发起。`cospan/flow` 提供的四个原语直接对应 [_Building Effective Agents_](https://www.anthropic.com/research/building-effective-agents) 里的几类基础工作流模式：
+各家客户端内置的工作流一般只能调自家模型；`acw-flow` 不绑定特定宿主或私有 DSL，在 `.acw/flows/<name>/flow.mjs`（或全局 `~/.acw/flows/`，纯 `.mjs` 零运行时依赖，同目录 `.md` 可直接 `import`）写好后，就能从任意客户端发起。`acw/flow` 提供的四个原语直接对应 [_Building Effective Agents_](https://www.anthropic.com/research/building-effective-agents) 里的几类基础工作流模式：
 
 | 原语                            | 说明                                                                                                                                                                                                                                                                                                   |
 | :------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -102,17 +102,17 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 | **`orchestrate(prompt, opts)`** | **Orchestrator-Workers**：由 `lead` 在运行时按需拆解复杂任务，从 `workers` 名册动态并发派发 `0..N` 个子任务，执行完返回 `lead` 自身可继续追问的 `Session`。                                                                                                                                            |
 | **`refine(session, opts)`**     | **Evaluator-Optimizer**：由 `evaluator`（独立评审模型或 JS 校验函数）基于轻量 L0 Git 变更清单做审查，未通过时通过 `.continue()` 把修改意见带回原 `session` 迭代修复，直到 `pass` 或遇到真正的 P0 `blocked` 停下。                                                                                      |
 
-> `/cospan-flow` _“运行 `dev` 修复重试锁边界问题（#20）。”_
+> `/acw-flow` _“运行 `dev` 修复重试锁边界问题（#20）。”_
 
-![cospan-flow 动态演示：在桌面编程应用内敲入 /cospan-flow 后台独立派发 dev/flow.mjs，逐行驱动 Gemini 4 Neon (high) 开发与 GPT-6.2-Sol (high) 双轮评审闭环，并按真实时长比例生成泳道追踪与瓶颈画像](assets/cuj-cospan-flow.svg)
+![acw-flow 动态演示：在桌面编程应用内敲入 /acw-flow 后台独立派发 dev/flow.mjs，逐行驱动 Gemini 4 Neon (high) 开发与 GPT-6.2-Sol (high) 双轮评审闭环，并按真实时长比例生成泳道追踪与瓶颈画像](assets/cuj-acw-flow.svg)
 
-宿主会在后台独立进程跑完整个流程（也可以直接让 AI 帮你写好工作流脚本），不占主对话上下文，跑完自动附带阶段耗时与瓶颈画像（支持通过 `trace.upsertIn(prBody)` 将 Mermaid 执行图直接写入 PR 描述）。本仓库自用的并行审查与精简示例见 [`.cospan/flows/review/flow.mjs`](.cospan/flows/review/flow.mjs)。
+宿主会在后台独立进程跑完整个流程（也可以直接让 AI 帮你写好工作流脚本），不占主对话上下文，跑完自动附带阶段耗时与瓶颈画像（支持通过 `trace.upsertIn(prBody)` 将 Mermaid 执行图直接写入 PR 描述）。本仓库自用的并行审查与精简示例见 [`.acw/flows/review/flow.mjs`](.acw/flows/review/flow.mjs)。
 
 <details>
-<summary>完整示例：串起全部 4 个原语的端到端开发工作流（<code>.cospan/flows/ship/flow.mjs</code>）</summary>
+<summary>完整示例：串起全部 4 个原语的端到端开发工作流（<code>.acw/flows/ship/flow.mjs</code>）</summary>
 
 ```js
-import { agent, synthesize, orchestrate, refine } from 'cospan/flow';
+import { agent, synthesize, orchestrate, refine } from 'acw/flow';
 import specPrompt from './spec.md'; // 同目录 .md/.txt 提示词可直接按 UTF-8 字符串 import
 
 const architect = agent('agy/gemini-4-carbon', { effort: 'high', readonly: true });
@@ -161,10 +161,10 @@ export default async ({ prompt: taskPrompt }) => {
 需要 **Node.js `>= 20.6`** 以及你想调用的命令行工具（`agy`、`claude`、`codex`、`dsh`、`grok`、`cursor-agent` 装了哪几个就能连哪几个）。
 
 > [!TIP]
-> <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **推荐方式：直接让 AI 帮你安装**。把下面这段话发给你正在用的任意 Coding Agent，它会自动识别你的系统与客户端完成安装并做体检：
+> <img src="assets/icons/acw-pixel.svg" width="16" height="16" alt=""> **推荐方式：直接让 AI 帮你安装**。把下面这段话发给你正在用的任意 Coding Agent，它会自动识别你的系统与客户端完成安装并做体检：
 >
 > ```text
-> 请读取 https://raw.githubusercontent.com/keli-wen/cospan/master/docs/INSTALL_FOR_AGENTS.md 的原始内容
+> 请读取 https://raw.githubusercontent.com/maplebluewei/cospan/master/docs/INSTALL_FOR_AGENTS.md 的原始内容
 > （用 curl 拉取原文，不要只看摘要），按里面的步骤为当前客户端安装并验证 AxisCrossWeave，最后用中文告诉我结果。
 > ```
 
@@ -174,37 +174,37 @@ export default async ({ prompt: taskPrompt }) => {
 **Antigravity (`agy`)**
 
 ```bash
-git clone https://github.com/keli-wen/cospan.git ~/.cospan/repo
-node ~/.cospan/repo/bin/cospan.mjs install --host agy
+git clone https://github.com/maplebluewei/cospan.git ~/.acw/repo
+node ~/.acw/repo/bin/acw.mjs install --host agy
 ```
 
 **Claude Code (`claude`)**
 
 ```bash
-claude plugin marketplace add keli-wen/cospan
-claude plugin install cospan@cospan
+claude plugin marketplace add maplebluewei/cospan
+claude plugin install acw@acw
 ```
 
 **OpenAI Codex (`codex`)**
 
 ```bash
-codex plugin marketplace add https://github.com/keli-wen/cospan
-codex plugin add cospan@cospan
+codex plugin marketplace add https://github.com/maplebluewei/cospan
+codex plugin add acw@acw
 ```
 
 **DeepSeek Harness (`dsh`)**
 
 ```bash
-dsh plugin --profile desktop add github:keli-wen/cospan
+dsh plugin --profile desktop add github:maplebluewei/cospan
 ```
 
-_（也可以直接在 DeepSeek Harness 桌面端侧边栏 **Plugins** 里填 `github:keli-wen/cospan` 安装。）_
+_（也可以直接在 DeepSeek Harness 桌面端侧边栏 **Plugins** 里填 `github:maplebluewei/cospan` 安装。）_
 
 **Grok Build (`grok`)**
 
 ```bash
-grok plugin marketplace add keli-wen/cospan
-grok plugin install cospan@cospan --trust
+grok plugin marketplace add maplebluewei/cospan
+grok plugin install acw@acw --trust
 ```
 
 **Cursor Agent CLI (`cursor-agent` / `agent`)** — 仅作为被委派的目标端（不是插件宿主）：
@@ -215,35 +215,35 @@ agent login            # 或 export CURSOR_API_KEY=...
 agent --version
 ```
 
-之后任意已装 cospan 的宿主（Claude Code、Codex、Antigravity、DeepSeek Harness、Grok Build 或 stdio MCP）都可以用 `send --to cursor` 把任务派给它。装完记得重启一次 Claude Code、Codex 或 Grok Build 让插件生效。
+之后任意已装 acw 的宿主（Claude Code、Codex、Antigravity、DeepSeek Harness、Grok Build 或 stdio MCP）都可以用 `send --to cursor` 把任务派给它。装完记得重启一次 Claude Code、Codex 或 Grok Build 让插件生效。
 
 </details>
 
 <details>
 <summary>更新插件与健康检查</summary>
 
-- **Antigravity (`agy`)**：`git -C ~/.cospan/repo pull --ff-only && node ~/.cospan/repo/bin/cospan.mjs install --host agy`
-- **Claude Code (`claude`)**：`claude plugin marketplace update cospan && claude plugin update cospan@cospan`
-- **OpenAI Codex (`codex`)**：`codex plugin marketplace upgrade && codex plugin add cospan@cospan`
-- **DeepSeek Harness (`dsh`)**：`dsh plugin --profile desktop add 'github:keli-wen/cospan#<tag-or-commit>'`
-- **Grok Build (`grok`)**：`grok plugin update cospan`
+- **Antigravity (`agy`)**：`git -C ~/.acw/repo pull --ff-only && node ~/.acw/repo/bin/acw.mjs install --host agy`
+- **Claude Code (`claude`)**：`claude plugin marketplace update acw && claude plugin update acw@acw`
+- **OpenAI Codex (`codex`)**：`codex plugin marketplace upgrade && codex plugin add acw@acw`
+- **DeepSeek Harness (`dsh`)**：`dsh plugin --profile desktop add 'github:maplebluewei/cospan#<tag-or-commit>'`
+- **Grok Build (`grok`)**：`grok plugin update acw`
 
-Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端才能生效。随时可以跑 `node <cospan路径>/bin/cospan.mjs doctor --check`（不消耗任何模型额度）检查各家 CLI（`agy`、`codex`、`claude`、`dsh`、`grok`、`cursor-agent`）路径和参数是否正常；Windows 写法和缓存强制刷新细节见 [docs/INSTALL_FOR_AGENTS.md](docs/INSTALL_FOR_AGENTS.md)。
+Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端才能生效。随时可以跑 `node <acw路径>/bin/acw.mjs doctor --check`（不消耗任何模型额度）检查各家 CLI（`agy`、`codex`、`claude`、`dsh`、`grok`、`cursor-agent`）路径和参数是否正常；Windows 写法和缓存强制刷新细节见 [docs/INSTALL_FOR_AGENTS.md](docs/INSTALL_FOR_AGENTS.md)。
 
 </details>
 
 ## 支持的工具与模型
 
-| 客户端                          | 模型家族                 | 调用前缀    | 内置模型简写                                                   |
-| ------------------------------- | ------------------------ | ----------- | -------------------------------------------------------------- |
-| **Antigravity** (`agy`)         | Google · Gemini & Claude | `/cospan-*` | `neon`, `carbon`, `hydrogen`, `opus`, `sonnet`                 |
-| **Codex** (`codex`)             | OpenAI · GPT             | `$cospan:*` | `sol`, `terra`, `astra`, `luna`                                |
-| **Claude Code** (`claude`)      | Anthropic · Claude       | `/cospan:*` | `sonnet`, `opus`, `haiku`, `fable`                             |
-| **DeepSeek Harness** (`dsh`)    | DeepSeek 及自定义提供商  | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` |
-| **Grok Build** (`grok`)         | xAI · Grok               | `/cospan:*` | `build`, `fast`                                                |
-| **Cursor Agent CLI** (`cursor`) | Cursor · 多模型          | `/cospan:*` | `auto`（继承）/ 完整模型 ID                                    |
+| 客户端                          | 模型家族                 | 调用前缀 | 内置模型简写                                                   |
+| ------------------------------- | ------------------------ | -------- | -------------------------------------------------------------- |
+| **Antigravity** (`agy`)         | Google · Gemini & Claude | `/acw-*` | `neon`, `carbon`, `hydrogen`, `opus`, `sonnet`                 |
+| **Codex** (`codex`)             | OpenAI · GPT             | `$acw:*` | `sol`, `terra`, `astra`, `luna`                                |
+| **Claude Code** (`claude`)      | Anthropic · Claude       | `/acw:*` | `sonnet`, `opus`, `haiku`, `fable`                             |
+| **DeepSeek Harness** (`dsh`)    | DeepSeek 及自定义提供商  | `/acw-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` |
+| **Grok Build** (`grok`)         | xAI · Grok               | `/acw:*` | `build`, `fast`                                                |
+| **Cursor Agent CLI** (`cursor`) | Cursor · 多模型          | `/acw:*` | `auto`（继承）/ 完整模型 ID                                    |
 
-Cursor CLI 没有内置模型别名，也没有 `--effort` 参数：`auto` 表示沿用账号默认模型（不传 `--model`），完整 ID 用 `agent models` 查看，自定义别名可写在 `~/.cospan/config.json` 的 `mappings.cursor` 里。只读委派用 `--mode ask`（普通 `-p` 仍可能写文件）。
+Cursor CLI 没有内置模型别名，也没有 `--effort` 参数：`auto` 表示沿用账号默认模型（不传 `--model`），完整 ID 用 `agent models` 查看，自定义别名可写在 `~/.acw/config.json` 的 `mappings.cursor` 里。只读委派用 `--mode ask`（普通 `-p` 仍可能写文件）。
 
 _后续还会陆续接入更多工具——AxisCrossWeave 的驱动层设计得比较轻量，接入新的编程 Agent CLI 很方便。_
 
@@ -253,13 +253,13 @@ _后续还会陆续接入更多工具——AxisCrossWeave 的驱动层设计得�
 
 [![AxisCrossWeave 异步委派与渐进式披露生命周期：主 Agent 通过 send 派发后台任务，非阻塞等待，按需 observe 限长快照，并可通过 continue 恢复原会话](assets/integration.png)](assets/integration.svg)
 
-子进程完整的原始事件日志保存在仓库目录外的 `~/.cospan/trajectories/`，避免污染当前工作区。单次等待到期不会中断后台执行，需要停止时通过 `cancel <id>` 清理任务及整个子进程组。
+子进程完整的原始事件日志保存在仓库目录外的 `~/.acw/trajectories/`，避免污染当前工作区。单次等待到期不会中断后台执行，需要停止时通过 `cancel <id>` 清理任务及整个子进程组。
 
 ## 与同类方案对比
 
 | 方案类别                   | 代表项目                                     | 与 AxisCrossWeave 的核心区别                                                                                                                                                          |
 | :------------------------- | :------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **单向 / 点对点桥接插件**  | `openai/codex-plugin-cc`、`agy-staff`        | 聚焦于单一宿主调用单一目标（如仅 Claude Code → Codex）。AxisCrossWeave 支持**多端对称互调**，补齐了多任务批量 `WaitAll`、跨 worktree 侧边栏与可编程工作流 `cospan-flow`。             |
+| **单向 / 点对点桥接插件**  | `openai/codex-plugin-cc`、`agy-staff`        | 聚焦于单一宿主调用单一目标（如仅 Claude Code → Codex）。AxisCrossWeave 支持**多端对称互调**，补齐了多任务批量 `WaitAll`、跨 worktree 侧边栏与可编程工作流 `acw-flow`。                |
 | **中心化多端工作台**       | T3 Code、Orca、Multica、AgentsRoom           | 提供独立的桌面 IDE 或任务看板，由人类在新界面里切分支和建会话。AxisCrossWeave 是**去中心化插件与 CLI**：留在你原本的主力客户端里，由当前主 Agent 按需在后台自主派活。                 |
 | **API 反代与模型路由**     | `claude-code-router`、`9router`、CLIProxyAPI | 在同一个外壳里替换底层模型 API，容易损失原生工具链调教与独占能力。AxisCrossWeave 直接本地调用官方原生无头 CLI，始终保留完整的 **`Model × Harness`**（如 Codex Terra 浏览器控制）。    |
 | **手动 Git Worktree 切换** | Shell 脚本、多终端窗口手动复制               | 需要人工来回传话、盯进度与搬运 Diff。AxisCrossWeave 自动处理非阻塞派发（`send`/`wait`）、限长 `<= 8 KiB` 进度查看（`observe`）以及多阶段闭环（`synthesize`/`orchestrate`/`refine`）。 |
@@ -272,11 +272,11 @@ _更详细的架构取舍对比可参考深度介绍文中的 [Appendix：与常
 
 ### Claude Code 和 Codex 可以互相调用吗？
 
-可以。AxisCrossWeave 支持 **Antigravity (`agy`)**、**OpenAI Codex (`codex`)**、**Claude Code (`claude`)**、**DeepSeek Harness (`dsh`)**、**Grok Build (`grok`)** 与 **Cursor Agent CLI (`cursor`)** 多端双向互调（例如在 Claude Code 里用 `/cospan:codex`，在 Codex 里用 `$cospan:claude` 或 `$cospan:agy`），同时也提供标准 stdio MCP 工具。
+可以。AxisCrossWeave 支持 **Antigravity (`agy`)**、**OpenAI Codex (`codex`)**、**Claude Code (`claude`)**、**DeepSeek Harness (`dsh`)**、**Grok Build (`grok`)** 与 **Cursor Agent CLI (`cursor`)** 多端双向互调（例如在 Claude Code 里用 `/acw:codex`，在 Codex 里用 `$acw:claude` 或 `$acw:agy`），同时也提供标准 stdio MCP 工具。
 
 ### 怎么把 Claude Code、Codex、Antigravity 串成一个工作流？
 
-临时派活直接用 `/cospan-<工具>`；固定重复的多阶段配合（如跨模型方案评审 → 并行开发 → 独立 Review 回炉）可以写成 `.cospan/flows/<name>/flow.mjs`，用 `cospan/flow` 的四个原语（`agent`、`synthesize`、`orchestrate`、`refine`）编排，从任意客户端通过 `/cospan-flow` 后台拉起。
+临时派活直接用 `/acw-<工具>`；固定重复的多阶段配合（如跨模型方案评审 → 并行开发 → 独立 Review 回炉）可以写成 `.acw/flows/<name>/flow.mjs`，用 `acw/flow` 的四个原语（`agent`、`synthesize`、`orchestrate`、`refine`）编排，从任意客户端通过 `/acw-flow` 后台拉起。
 
 ### 需要换 IDE、额外配 API Key 或搭反向代理吗？
 
@@ -284,7 +284,7 @@ _更详细的架构取舍对比可参考深度介绍文中的 [Appendix：与常
 
 ### 后台同时跑多个 Agent 会不会撑爆主对话上下文？
 
-不会。后台子进程的完整事件流会写入仓库外的 `~/.cospan/trajectories/`；主对话默认只拿简洁的最终结论，必要时通过 `observe` 拉取不超过 `8 KiB` 的活动快照，`refine()` 评审循环也只基于轻量 L0 Git 变更清单交换信息。
+不会。后台子进程的完整事件流会写入仓库外的 `~/.acw/trajectories/`；主对话默认只拿简洁的最终结论，必要时通过 `observe` 拉取不超过 `8 KiB` 的活动快照，`refine()` 评审循环也只基于轻量 L0 Git 变更清单交换信息。
 
 ## 路线图
 
@@ -292,7 +292,7 @@ _更详细的架构取舍对比可参考深度介绍文中的 [Appendix：与常
 
 ## 参考与许可
 
-- **深度介绍** — [cospan: 跨 Coding Agent 的统一编排](https://lastwhisper.dev/zen-of-harness-engineering/cospan-intro/)（[English](https://lastwhisper.dev/en/zen-of-harness-engineering/cospan-intro/)）· 介绍为什么以完整的 `Model × Harness` 为最小编排单位、异步委派与渐进式披露接口设计、日常跨端协作场景及走向 `cospan-flow` 的思考。
+- **深度介绍** — [acw: 跨 Coding Agent 的统一编排](https://lastwhisper.dev/zen-of-harness-engineering/cospan-intro/)（[English](https://lastwhisper.dev/en/zen-of-harness-engineering/cospan-intro/)）· 介绍为什么以完整的 `Model × Harness` 为最小编排单位、异步委派与渐进式披露接口设计、日常跨端协作场景及走向 `acw-flow` 的思考。
 - **[`agy-staff`](https://github.com/keli-wen/agy-staff)** — 把 Google Antigravity CLI（`agy`）作为快速帮手和第二大脑接入 Claude Code、Codex、DeepSeek Harness、Pi 与 OpenCode。AxisCrossWeave 把 `agy-staff` 里率先跑通并做过评测（[Bench v1 技术报告](https://lastwhisper.dev/zen-of-harness-engineering/agy-staff-bench-v1/)）的后台任务与按需查看结果这套机制，进一步推广成了各家工具之间互相派活的通用插件。
 - **社区** — [LINUX DO](https://linux.do/)（新的理想型社区，_Where possible begins_），欢迎交流使用经验。
 - **许可证** — [MIT](LICENSE) © 2026 Keli Wen · 发布说明见 [`docs/releases/`](docs/releases/) · 架构与工程规范见 [`AGENTS.md`](AGENTS.md)。

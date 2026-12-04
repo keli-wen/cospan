@@ -21,13 +21,13 @@ export function normalizeDshEffort(effort, fallback) {
   if (e === 'none' || e === 'minimal') return 'off';
   if (e === 'medium') {
     process.stderr.write(
-      `cospan: dsh uses off|low|high|max reasoningEffort; mapping --effort medium -> high\n`
+      `acw: dsh uses off|low|high|max reasoningEffort; mapping --effort medium -> high\n`
     );
     return 'high';
   }
   if (e === 'xhigh') {
     process.stderr.write(
-      `cospan: dsh uses off|low|high|max reasoningEffort; mapping --effort xhigh -> max\n`
+      `acw: dsh uses off|low|high|max reasoningEffort; mapping --effort xhigh -> max\n`
     );
     return 'max';
   }

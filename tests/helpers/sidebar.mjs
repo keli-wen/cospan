@@ -3,14 +3,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { COSPAN_BIN, FAKE_FILES } from './paths.mjs';
+import { ACW_BIN, FAKE_FILES } from './paths.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX } = FAKE_FILES;
 
 export async function withTempWorkspaces(count, fn) {
   const repos = [];
   for (let i = 0; i < count; i += 1) {
-    const repo = fs.mkdtempSync(path.join(os.tmpdir(), `cospan-sidebar-${i}-`));
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), `acw-sidebar-${i}-`));
     const init = spawnSync('git', ['-c', 'core.fsmonitor=false', 'init', '-q'], {
       cwd: repo,
       encoding: 'utf8',
@@ -19,15 +19,15 @@ export async function withTempWorkspaces(count, fn) {
     assert.equal(init.status, 0, init.stderr || 'git init failed');
     repos.push(repo);
   }
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-sidebar-home-'));
-  const prevHome = process.env.COSPAN_HOME;
-  process.env.COSPAN_HOME = home;
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-sidebar-home-'));
+  const prevHome = process.env.ACW_HOME;
+  process.env.ACW_HOME = home;
   let cleanupErr = null;
   try {
     await fn({ repos, home });
   } finally {
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.ACW_HOME;
+    else process.env.ACW_HOME = prevHome;
     for (const dir of [...repos, home]) {
       try {
         fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
@@ -43,19 +43,19 @@ export async function withTempWorkspace(fn) {
   return withTempWorkspaces(1, ({ repos, home }) => fn({ repo: repos[0], home }));
 }
 
-export function runCospanInHome(args, { cwd, home, env = {} }) {
-  const r = spawnSync(process.execPath, [COSPAN_BIN, ...args], {
+export function runAcwInHome(args, { cwd, home, env = {} }) {
+  const r = spawnSync(process.execPath, [ACW_BIN, ...args], {
     cwd,
     encoding: 'utf8',
     windowsHide: true,
     env: {
       ...process.env,
-      COSPAN_HOME: home,
-      COSPAN_CONFIG_DIR: home,
+      ACW_HOME: home,
+      ACW_CONFIG_DIR: home,
       AGY_BIN: FAKE_AGY,
       CODEX_BIN: FAKE_CODEX,
-      COSPAN_CALLER_HOST: '',
-      COSPAN_CALLER_SESSION_ID: '',
+      ACW_CALLER_HOST: '',
+      ACW_CALLER_SESSION_ID: '',
       ANTIGRAVITY_CONVERSATION_ID: '',
       ...env,
     },
@@ -70,7 +70,7 @@ export function loadDshClientModule(clientCode, { runEffects = false, firstRefCu
   globalThis.window = {
     __ModuleLoader__: {
       load(def) {
-        assert.equal(def.id, 'cospan-dsh');
+        assert.equal(def.id, 'acw-dsh');
         loadedModule = def.factory((modName) => {
           assert.equal(modName, 'react');
           return {

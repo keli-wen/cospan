@@ -101,7 +101,7 @@ export function isInspectionUnavailable() {
 function markInspectionUnavailable() {
   if (!inspectionUnavailable) {
     process.stderr.write(
-      'cospan warning: process-tree inspection unavailable; ' +
+      'acw warning: process-tree inspection unavailable; ' +
         'run unsandboxed to verify descendant cleanup.\n'
     );
   }

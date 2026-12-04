@@ -1,6 +1,6 @@
 import { BUILTIN_CONFIG } from '../config.mjs';
 import { stripAgyEffortSuffix } from '../drivers/agy-protocol.mjs';
-import { cliCommandPrefix, COSPAN_BIN_PATH } from '../installer-templates.mjs';
+import { cliCommandPrefix, ACW_BIN_PATH } from '../installer-templates.mjs';
 
 const agyBaseModel = (shortcut) =>
   stripAgyEffortSuffix(BUILTIN_CONFIG.mappings.agy[shortcut] || shortcut);
@@ -11,7 +11,7 @@ const GROK_BUILD_MODEL = BUILTIN_CONFIG.mappings.grok?.build || 'grok-4.7';
 
 const FLOW_EXAMPLE_SNIPPET = [
   '```js',
-  "import { agent, refine } from 'cospan/flow';",
+  "import { agent, refine } from 'acw/flow';",
   "import devPrompt from './dev.md'; // colocated .md/.txt prompts import directly as strings",
   '',
   '// Prefer globally unique `<harness>/<exact-model-id>` identifiers for version determinism:',
@@ -70,7 +70,7 @@ const CORE_FLOW_PRINCIPLES =
   `1. **Keep \`.mjs\` pure orchestration**: Do not bury giant multi-line prompt string ` +
   `arrays inside \`.mjs\`. Reference repo-native docs via path pointers ` +
   `(\`Follow REVIEW.md\`, \`Follow .agents/skills/...\`) or package flow-specific prompts ` +
-  `alongside \`flow.mjs\` in \`.cospan/flows/<name>/\` and import them via ` +
+  `alongside \`flow.mjs\` in \`.acw/flows/<name>/\` and import them via ` +
   `\`import devPrompt from './dev.md'\` (\`.md\` and \`.txt\` imports resolve to UTF-8 ` +
   `strings natively).\n` +
   `2. **Progressive disclosure over prompt stuffing**: Pass compact L0 pointers/manifests ` +
@@ -118,7 +118,7 @@ const CORE_FLOW_PRINCIPLES =
 function renderPrimitivesBody() {
   return (
     `## Four Orthogonal Primitives ` +
-    `(\`import { agent, synthesize, orchestrate, refine } from 'cospan/flow'\`)\n\n` +
+    `(\`import { agent, synthesize, orchestrate, refine } from 'acw/flow'\`)\n\n` +
     `Mapped directly to Anthropic's effective agent workflow patterns:\n\n` +
     `1. **\`agent('<harness>/<model-id>', options)\` (Chaining / Routing / Parallelism)**: ` +
     `Stateless preset using globally unique \`<harness>/<exact-model-id>\` (e.g. ` +
@@ -138,7 +138,7 @@ function renderPrimitivesBody() {
     `(Dynamic Orchestrator-Workers)**: Pass \`workers: { explorer: explorerAgent, ` +
     `coder: coderAgent }\` (or \`{ agent, description }\` entries to populate the lead's ` +
     `Worker Selection Table); \`lead\` dynamically spawns \`0..N\` parallel workers via ` +
-    `\`cospan flow spawn\` and collects batches via \`cospan wait <id1> <id2> ...\`, ` +
+    `\`acw flow spawn\` and collects batches via \`acw wait <id1> <id2> ...\`, ` +
     `returning \`lead\`'s resumable \`Session\` (\`leadSession\`) so subsequent \`refine()\` ` +
     `or \`.continue()\` talks directly to \`lead\` while retaining access to the worker ` +
     `roster. \`isolation\` (\`"auto"\` default | \`"shared"\` | \`"worktree"\`) is a ` +
@@ -154,24 +154,21 @@ function renderPrimitivesBody() {
     `(e.g. shell checks or \`synthesize()\` panels). Set \`maxRounds: 0\` for one-shot ` +
     `evaluation without rework.\n\n` +
     CORE_FLOW_PRINCIPLES +
-    `## Chainable Example (\`.cospan/flows/dev/flow.mjs\` + colocated \`./dev.md\`)\n\n` +
+    `## Chainable Example (\`.acw/flows/dev/flow.mjs\` + colocated \`./dev.md\`)\n\n` +
     `${FLOW_EXAMPLE_SNIPPET}\n`
   );
 }
 
 const FLOW_STORAGE_NOTE =
-  'Run saved flows — folder-packaged (`<workspace>/.cospan/flows/<name>/flow.mjs` or ' +
-  '`~/.cospan/flows/<name>/flow.mjs` with colocated `.md` prompts) or single-file ' +
+  'Run saved flows — folder-packaged (`<workspace>/.acw/flows/<name>/flow.mjs` or ' +
+  '`~/.acw/flows/<name>/flow.mjs` with colocated `.md` prompts) or single-file ' +
   '(`<name>.mjs`) — or pass an explicit `.mjs` file / flow directory path';
 
-export function renderAgyFlowSkill({
-  cospanBin = COSPAN_BIN_PATH,
-  platform = process.platform,
-} = {}) {
-  const cmd = cliCommandPrefix(cospanBin);
+export function renderAgyFlowSkill({ acwBin = ACW_BIN_PATH, platform = process.platform } = {}) {
+  const cmd = cliCommandPrefix(acwBin);
   const useInlineWait = platform === 'win32';
   const desc =
-    'Programmable cross-harness workflows (`cospan-flow`). ' +
+    'Programmable cross-harness workflows (`acw-flow`). ' +
     'Orchestrate `agy`, `codex`, `claude`, `dsh`, `grok`, and `cursor` with `agent`, ' +
     '`synthesize`, ' +
     '`orchestrate`, and `refine` primitives out-of-process without bloating host context.';
@@ -196,25 +193,25 @@ export function renderAgyFlowSkill({
       `- Stage profile & PR diagram: \`${cmd} flow trace [<flow-id>] [--markdown|--json]\` ` +
       `(every completed flow also appends a bottleneck profile footer automatically)\n\n`;
   return (
-    `---\nname: cospan-flow\ndescription: ${desc}\n---\n\n` +
-    `# cospan-flow — Cross-Harness Programmable Workflows\n\n` +
+    `---\nname: acw-flow\ndescription: ${desc}\n---\n\n` +
+    `# acw-flow — Cross-Harness Programmable Workflows\n\n` +
     `${FLOW_STORAGE_NOTE} for multi-step orchestration.\n\n` +
     launchSection +
     renderPrimitivesBody()
   );
 }
 
-export function renderCodexFlowSkill({ cospanBin = COSPAN_BIN_PATH } = {}) {
-  const cmd = cliCommandPrefix(cospanBin);
+export function renderCodexFlowSkill({ acwBin = ACW_BIN_PATH } = {}) {
+  const cmd = cliCommandPrefix(acwBin);
   const desc =
-    'Programmable cross-harness workflows via AxisCrossWeave (`cospan_flow` MCP ' +
-    'or `cospan flow` CLI) using `agent`, `synthesize`, `orchestrate`, and `refine` primitives.';
+    'Programmable cross-harness workflows via AxisCrossWeave (`acw_flow` MCP ' +
+    'or `acw flow` CLI) using `agent`, `synthesize`, `orchestrate`, and `refine` primitives.';
   return (
     `---\nname: flow\ndescription: ${desc}\n---\n\n` +
-    `# $cospan:flow — Cross-Harness Programmable Workflows\n\n` +
-    `${FLOW_STORAGE_NOTE} via \`cospan_flow\` (preferred) or CLI:\n\n` +
-    `- **MCP**: \`cospan_flow({ cwd, flow: "<name-or-path>", prompt: "<prompt>" })\` -> ` +
-    `\`cospan_wait({ cwd, id: "<flow-id>", timeout: "30m" })\`\n` +
+    `# $acw:flow — Cross-Harness Programmable Workflows\n\n` +
+    `${FLOW_STORAGE_NOTE} via \`acw_flow\` (preferred) or CLI:\n\n` +
+    `- **MCP**: \`acw_flow({ cwd, flow: "<name-or-path>", prompt: "<prompt>" })\` -> ` +
+    `\`acw_wait({ cwd, id: "<flow-id>", timeout: "30m" })\`\n` +
     `- **CLI fallback**: \`${cmd} flow <name-or-path> --prompt "<prompt>"\` -> ` +
     `\`${cmd} wait <flow-id> --timeout 30m\` (profile: \`${cmd} flow trace [<flow-id>] ` +
     `[--markdown|--json]\`)\n\n` +

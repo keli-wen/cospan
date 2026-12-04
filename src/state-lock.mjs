@@ -130,8 +130,8 @@ export function withStateLock(lock, change) {
       if (Date.now() - start > 10000) {
         const detail = lastError?.code ? ` (last error: ${lastError.code})` : '';
         throw new Error(
-          `Timed out acquiring cospan state lock${detail}: ${lock}. ` +
-            'If no cospan process is running, inspect and remove the stale lock.'
+          `Timed out acquiring acw state lock${detail}: ${lock}. ` +
+            'If no acw process is running, inspect and remove the stale lock.'
         );
       }
       pause();
@@ -147,7 +147,7 @@ export function withStateLock(lock, change) {
       } catch (cleanupErr) {
         if (!primaryError) {
           process.stderr.write(
-            `cospan warning: failed releasing state lock ${lock}: ${cleanupErr.message}\n`
+            `acw warning: failed releasing state lock ${lock}: ${cleanupErr.message}\n`
           );
         }
       }

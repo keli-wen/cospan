@@ -4,12 +4,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { ACW_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX } = FAKE_FILES;
 
 function makeTempGitRepo() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-ask-test-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-ask-test-'));
   spawnSync('git', ['init', '-q'], { cwd: dir });
   spawnSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir });
   spawnSync('git', ['config', 'user.name', 'Test'], { cwd: dir });
@@ -53,8 +53,8 @@ async function waitUntilDead(pid, maxMs = 2000) {
   return !pidAlive(pid);
 }
 
-function runCospan(args, { cwd, env = {}, input, timeout = 30_000 } = {}) {
-  const cfgDir = `${cwd}-cospan-cfg`;
+function runAcw(args, { cwd, env = {}, input, timeout = 30_000 } = {}) {
+  const cfgDir = `${cwd}-acw-cfg`;
   const r = spawnSync(process.execPath, [BIN, ...args], {
     cwd,
     input,
@@ -64,7 +64,7 @@ function runCospan(args, { cwd, env = {}, input, timeout = 30_000 } = {}) {
       ...process.env,
       AGY_BIN: FAKE_AGY,
       CODEX_BIN: FAKE_CODEX,
-      COSPAN_CONFIG_DIR: cfgDir,
+      ACW_CONFIG_DIR: cfgDir,
       ...env,
     },
   });
@@ -78,9 +78,9 @@ function runCospan(args, { cwd, env = {}, input, timeout = 30_000 } = {}) {
 
 async function withAskRepo(fn) {
   const repo = makeTempGitRepo();
-  const cfgDir = `${repo}-cospan-cfg`;
+  const cfgDir = `${repo}-acw-cfg`;
   const rmOpts = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 };
-  const baseEnv = { COSPAN_HOME: cfgDir, COSPAN_NO_UPDATE_CHECK: '1' };
+  const baseEnv = { ACW_HOME: cfgDir, ACW_NO_UPDATE_CHECK: '1' };
   const pidFiles = [];
   const pidFile = (name) => {
     const file = path.join(cfgDir, name);
@@ -99,7 +99,7 @@ async function withAskRepo(fn) {
 
 test('ask foreground works for agy and codex (unrestricted default + --restricted)', () =>
   withAskRepo(({ repo, baseEnv }) => {
-    const agyRes = runCospan(['ask', '--to', 'agy', '--prompt', 'hello agy'], {
+    const agyRes = runAcw(['ask', '--to', 'agy', '--prompt', 'hello agy'], {
       cwd: repo,
       env: baseEnv,
     });
@@ -109,7 +109,7 @@ test('ask foreground works for agy and codex (unrestricted default + --restricte
       /AGY_ASK_OK model=gemini-4-hydrogen-medium mode=plan skip_perms=true sandbox=false/
     );
 
-    const codexRes = runCospan(['ask', '--to', 'codex', '--prompt', 'hello codex'], {
+    const codexRes = runAcw(['ask', '--to', 'codex', '--prompt', 'hello codex'], {
       cwd: repo,
       env: baseEnv,
     });
@@ -117,7 +117,7 @@ test('ask foreground works for agy and codex (unrestricted default + --restricte
     assert.match(codexRes.stdout, /codex_model=gpt-6\.2-sol/);
     assert.match(codexRes.stdout, /bypass=true/);
 
-    const restrictedCodex = runCospan(
+    const restrictedCodex = runAcw(
       ['ask', '--to', 'codex', '--restricted', '--prompt', 'hello restricted'],
       { cwd: repo, env: baseEnv }
     );
@@ -129,7 +129,7 @@ test('ask bounds post-exit pipe drain with lingering descendant and preserves UT
   withAskRepo(({ repo, baseEnv, pidFile }) => {
     const holderPidFile = pidFile('holder.pid');
     const cjkPrompt = '中文边界测试 — 确认 UTF-8 多字节完整性';
-    const res = runCospan(['ask', '--to', 'codex', '--prompt', cjkPrompt], {
+    const res = runAcw(['ask', '--to', 'codex', '--prompt', cjkPrompt], {
       cwd: repo,
       timeout: 10_000,
       env: {
@@ -152,14 +152,14 @@ test('ask handles launch failure, combined maxBuffer, truncated stdin, long time
     const workerPidFile = pidFile('overflow-worker.pid');
     const stdinHolderPidFile = pidFile('stdin-holder.pid');
 
-    const missingRes = runCospan(['ask', '--to', 'codex', '--prompt', 'hello'], {
+    const missingRes = runAcw(['ask', '--to', 'codex', '--prompt', 'hello'], {
       cwd: repo,
       env: { ...baseEnv, CODEX_BIN: path.join(repo, 'missing-codex-binary') },
     });
     assert.equal(missingRes.code, 1, missingRes.stderr);
     assert.match(missingRes.stderr, /failed to launch codex:/);
 
-    const overflowRes = runCospan(['ask', '--to', 'codex', '--prompt', 'hello'], {
+    const overflowRes = runAcw(['ask', '--to', 'codex', '--prompt', 'hello'], {
       cwd: repo,
       env: {
         ...baseEnv,
@@ -175,7 +175,7 @@ test('ask handles launch failure, combined maxBuffer, truncated stdin, long time
     assert.equal(await waitUntilDead(workerPid), true, `worker ${workerPid} survived maxBuffer`);
 
     const largePrompt = 'p'.repeat(400 * 1024);
-    const epipeRes = runCospan(['ask', '--to', 'codex', '--stdin'], {
+    const epipeRes = runAcw(['ask', '--to', 'codex', '--stdin'], {
       cwd: repo,
       input: largePrompt,
       env: { ...baseEnv, FAKE_CODEX_CLOSE_STDIN_EARLY: '1' },
@@ -183,7 +183,7 @@ test('ask handles launch failure, combined maxBuffer, truncated stdin, long time
     assert.equal(epipeRes.code, 1, epipeRes.stderr);
     assert.match(epipeRes.stderr, /failed to write prompt to codex:/);
 
-    const heldStdinRes = runCospan(['ask', '--to', 'codex', '--stdin'], {
+    const heldStdinRes = runAcw(['ask', '--to', 'codex', '--stdin'], {
       cwd: repo,
       timeout: 10_000,
       input: largePrompt,
@@ -200,7 +200,7 @@ test('ask handles launch failure, combined maxBuffer, truncated stdin, long time
       /failed to write prompt to codex: stdin did not finish writing before exit/
     );
 
-    const longTimeoutRes = runCospan(
+    const longTimeoutRes = runAcw(
       ['ask', '--to', 'codex', '--timeout', '600h', '--prompt', 'long timeout ok'],
       { cwd: repo, env: baseEnv }
     );
@@ -224,7 +224,7 @@ test(
             ...process.env,
             ...baseEnv,
             CODEX_BIN: FAKE_CODEX,
-            COSPAN_CONFIG_DIR: cfgDir,
+            ACW_CONFIG_DIR: cfgDir,
             FAKE_CODEX_HANG: '1',
             FAKE_CODEX_SPAWN_WORKER_PID_FILE: workerPidFile,
           },

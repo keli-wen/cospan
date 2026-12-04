@@ -79,10 +79,10 @@ function extractCleanTaskPrompt(rawPrompt) {
   if (!text) return '';
   const taskTag = '\n\n[Task]\n';
   const taskIdx = text.indexOf(taskTag);
-  if (taskIdx !== -1 && text.startsWith('[cospan delegation context]')) {
+  if (taskIdx !== -1 && text.startsWith('[acw delegation context]')) {
     return text.slice(taskIdx + taskTag.length).trim();
   }
-  const followPrefix = /^\[cospan follow-up \|[^\]]*\]\s*/u;
+  const followPrefix = /^\[acw follow-up \|[^\]]*\]\s*/u;
   if (followPrefix.test(text)) {
     return text.replace(followPrefix, '').trim();
   }

@@ -51,7 +51,7 @@ export function resolveGrokModelAndEffort({ kind = 'send', model, effort, config
 
 function buildGrokPermissionFlags({ readonly, permissions }) {
   // Deliberate boundary: unrestricted --readonly uses dontAsk + explicit tool/bash denies
-  // (with cospan's gitPorcelain delta as outer net); --sandbox is scoped to --restricted
+  // (with acw's gitPorcelain delta as outer net); --sandbox is scoped to --restricted
   // because upstream Grok sandbox enforcement varies by OS (e.g. warning-only on Windows).
   const restricted = permissions === 'restricted';
   if (readonly) {

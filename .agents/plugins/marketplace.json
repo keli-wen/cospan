@@ -1,11 +1,11 @@
 {
-  "name": "cospan",
+  "name": "acw",
   "interface": {
     "displayName": "AxisCrossWeave"
   },
   "plugins": [
     {
-      "name": "cospan",
+      "name": "acw",
       "source": {
         "source": "local",
         "path": "."

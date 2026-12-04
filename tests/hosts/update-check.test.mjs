@@ -13,14 +13,14 @@ import {
   PACKAGE_VERSION,
   readUpdateCache,
 } from '../../src/update-check.mjs';
-import { COSPAN_BIN, FAKE_FILES, MCP_SERVER, ROOT_DIR } from '../helpers/paths.mjs';
+import { ACW_BIN, FAKE_FILES, MCP_SERVER, ROOT_DIR } from '../helpers/paths.mjs';
 
 const FAKE_AGY = FAKE_FILES.agy;
 const NEWER_VERSION = '99.0.0';
 
 function makeTempEnv() {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-upd-'));
-  const home = path.join(base, 'cospan-home');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-upd-'));
+  const home = path.join(base, 'acw-home');
   const repo = path.join(base, 'repo');
   fs.mkdirSync(home, { recursive: true });
   fs.mkdirSync(repo, { recursive: true });
@@ -67,7 +67,7 @@ test('checkForUpdate uses HTTP server, respects TTL cache, and handles opt-out',
   const { server, url } = await startJsonServer((_req, res) => {
     hits += 1;
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ name: 'cospan', version: NEWER_VERSION }));
+    res.end(JSON.stringify({ name: 'acw', version: NEWER_VERSION }));
   });
   const cachePath = path.join(home, 'update-check.json');
   try {
@@ -98,9 +98,9 @@ test('checkForUpdate uses HTTP server, respects TTL cache, and handles opt-out',
   }
 });
 
-function runCospanAsync(args, { cwd, env }) {
+function runAcwAsync(args, { cwd, env }) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [COSPAN_BIN, ...args], { cwd, env });
+    const child = spawn(process.execPath, [ACW_BIN, ...args], { cwd, env });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (c) => {
@@ -118,7 +118,7 @@ test('doctor, send, and MCP surface update notices and stale legacy config overr
   const { base, home, repo } = makeTempEnv();
   const { server, url } = await startJsonServer((_req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ name: 'cospan', version: NEWER_VERSION }));
+    res.end(JSON.stringify({ name: 'acw', version: NEWER_VERSION }));
   });
 
   try {
@@ -137,23 +137,23 @@ test('doctor, send, and MCP surface update notices and stale legacy config overr
 
     const env = {
       ...process.env,
-      COSPAN_HOME: home,
-      COSPAN_UPDATE_URL: url,
+      ACW_HOME: home,
+      ACW_UPDATE_URL: url,
       AGY_BIN: FAKE_AGY,
     };
 
-    const docRes = await runCospanAsync(['doctor', '--json'], { cwd: repo, env });
+    const docRes = await runAcwAsync(['doctor', '--json'], { cwd: repo, env });
     assert.equal(docRes.status, 0, docRes.stderr);
     const docJson = JSON.parse(docRes.stdout);
     assert.equal(docJson.update.update_available, true);
     assert.equal(docJson.update.latest_version, NEWER_VERSION);
     assert.equal(docJson.stale_overrides.length, 2);
 
-    const cfgText = await runCospanAsync(['config'], { cwd: repo, env });
+    const cfgText = await runAcwAsync(['config'], { cwd: repo, env });
     assert.equal(cfgText.status, 0);
-    assert.match(cfgText.stdout, /cospan config --init --global --force/);
+    assert.match(cfgText.stdout, /acw config --init --global --force/);
 
-    const send1 = await runCospanAsync(
+    const send1 = await runAcwAsync(
       ['send', '--to', 'agy', '--readonly', '--prompt', 'hello', '--json'],
       { cwd: repo, env }
     );
@@ -161,10 +161,10 @@ test('doctor, send, and MCP surface update notices and stale legacy config overr
     const send1Id = JSON.parse(send1.stdout).job_id;
     assert.ok(send1Id);
     assert.ok(
-      send1.stderr.includes(`[cospan] update available: ${PACKAGE_VERSION} -> ${NEWER_VERSION}`)
+      send1.stderr.includes(`[acw] update available: ${PACKAGE_VERSION} -> ${NEWER_VERSION}`)
     );
 
-    const send2 = await runCospanAsync(
+    const send2 = await runAcwAsync(
       ['send', '--to', 'agy', '--readonly', '--prompt', 'hello again', '--json'],
       { cwd: repo, env }
     );
@@ -207,7 +207,7 @@ test('doctor, send, and MCP surface update notices and stale legacy config overr
     try {
       await rpc('initialize', { protocolVersion: '2024-11-05', capabilities: {} });
       const call = await rpc('tools/call', {
-        name: 'cospan_send',
+        name: 'acw_send',
         arguments: { cwd: repo, to: 'agy', readonly: true, prompt: 'MCP update smoke' },
       });
       assert.equal(call.result.isError, false);
@@ -226,15 +226,15 @@ test('doctor, send, and MCP surface update notices and stale legacy config overr
     }
 
     for (const id of [send1Id, send2Id, mcpJobId].filter(Boolean)) {
-      await runCospanAsync(['wait', id, '--timeout', '10s'], { cwd: repo, env });
+      await runAcwAsync(['wait', id, '--timeout', '10s'], { cwd: repo, env });
     }
 
-    const reset = await runCospanAsync(['config', '--init', '--global', '--force'], {
+    const reset = await runAcwAsync(['config', '--init', '--global', '--force'], {
       cwd: repo,
       env,
     });
     assert.equal(reset.status, 0);
-    const afterDoc = await runCospanAsync(['doctor', '--offline', '--json'], { cwd: repo, env });
+    const afterDoc = await runAcwAsync(['doctor', '--offline', '--json'], { cwd: repo, env });
     assert.equal(afterDoc.status, 0);
     assert.equal(JSON.parse(afterDoc.stdout).stale_overrides.length, 0);
   } finally {

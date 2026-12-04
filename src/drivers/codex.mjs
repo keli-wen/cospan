@@ -18,7 +18,7 @@ function normalizeCodexEffort(effort, fallback) {
   if (VALID_EFFORTS.has(e)) return e;
   if (e === 'max') {
     process.stderr.write(
-      `cospan: codex uses low|medium|high|xhigh reasoning effort; mapping --effort max -> xhigh\n`
+      `acw: codex uses low|medium|high|xhigh reasoning effort; mapping --effort max -> xhigh\n`
     );
     return 'xhigh';
   }

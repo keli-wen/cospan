@@ -19,7 +19,7 @@ import {
   listWorkspaceBoard,
   readBoardJobDetail,
 } from '../../src/sidebar-state.mjs';
-import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { ACW_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
 import { rmTree } from '../helpers/windows.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX } = FAKE_FILES;
@@ -29,18 +29,18 @@ function runGit(args, cwd) {
   assert.equal(r.status, 0, `git ${args.join(' ')} failed: ${r.stderr}`);
 }
 
-function runCospanInHome(args, { cwd, home, env = {} }) {
+function runAcwInHome(args, { cwd, home, env = {} }) {
   const r = spawnSync(process.execPath, [BIN, ...args], {
     cwd,
     encoding: 'utf8',
     env: {
       ...process.env,
-      COSPAN_HOME: home,
-      COSPAN_CONFIG_DIR: home,
+      ACW_HOME: home,
+      ACW_CONFIG_DIR: home,
       AGY_BIN: FAKE_AGY,
       CODEX_BIN: FAKE_CODEX,
-      COSPAN_CALLER_HOST: '',
-      COSPAN_CALLER_SESSION_ID: '',
+      ACW_CALLER_HOST: '',
+      ACW_CALLER_SESSION_ID: '',
       ANTIGRAVITY_CONVERSATION_ID: '',
       ...env,
     },
@@ -49,15 +49,15 @@ function runCospanInHome(args, { cwd, home, env = {} }) {
 }
 
 async function withWorktreeFixture(fn) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-wt-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-wt-'));
   const home = path.join(tmp, 'home');
   const mainRepo = path.join(tmp, 'main-repo');
   const wtDir = path.join(tmp, 'wt-feat');
   fs.mkdirSync(home, { recursive: true });
   fs.mkdirSync(mainRepo, { recursive: true });
 
-  const prevHome = process.env.COSPAN_HOME;
-  process.env.COSPAN_HOME = home;
+  const prevHome = process.env.ACW_HOME;
+  process.env.ACW_HOME = home;
   clearRepoFamilyCaches();
 
   try {
@@ -70,25 +70,25 @@ async function withWorktreeFixture(fn) {
     runGit(['worktree', 'add', '-q', '-b', 'feat-wt', wtDir], mainRepo);
     await fn({ tmp, home, mainRepo, wtDir });
   } finally {
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.ACW_HOME;
+    else process.env.ACW_HOME = prevHome;
     clearRepoFamilyCaches();
     rmTree(tmp);
   }
 }
 
 function sendAndWaitAgy(cwd, home, prompt, sessionId = 'sess-shared') {
-  const sendRes = runCospanInHome(
+  const sendRes = runAcwInHome(
     ['send', '--to', 'agy', '--readonly', '--json', '--prompt', prompt],
     {
       cwd,
       home,
-      env: { COSPAN_CALLER_HOST: 'dsh', COSPAN_CALLER_SESSION_ID: sessionId },
+      env: { ACW_CALLER_HOST: 'dsh', ACW_CALLER_SESSION_ID: sessionId },
     }
   );
   assert.equal(sendRes.code, 0, sendRes.stderr);
   const jobId = JSON.parse(sendRes.stdout).job_id;
-  assert.equal(runCospanInHome(['wait', jobId, '--timeout', '10s'], { cwd, home }).code, 0);
+  assert.equal(runAcwInHome(['wait', jobId, '--timeout', '10s'], { cwd, home }).code, 0);
   return jobId;
 }
 
@@ -97,7 +97,7 @@ test('repo-family aggregates main + linked worktrees (even after worktree remova
     const mainJobId = sendAndWaitAgy(mainRepo, home, 'Main task');
     const wtDoneId = sendAndWaitAgy(wtDir, home, 'Worktree task');
 
-    const sendWtHang = runCospanInHome(
+    const sendWtHang = runAcwInHome(
       ['send', '--to', 'codex', '--json', '--prompt', 'Worktree hang'],
       { cwd: wtDir, home, env: { FAKE_CODEX_HANG: '1' } }
     );
@@ -143,7 +143,7 @@ test('repo-family keeps CLI isolated, handles subdirs, and falls back cleanly', 
     const wtJobId = sendAndWaitAgy(wtDir, home, 'Worktree CLI job', 'sess-a');
 
     // CLI `status` remains strictly isolated per worktree so `--last` never crosses branches
-    const mainStatus = runCospanInHome(['status'], { cwd: mainRepo, home });
+    const mainStatus = runAcwInHome(['status'], { cwd: mainRepo, home });
     assert.equal(mainStatus.code, 0, mainStatus.stderr);
     assert.ok(mainStatus.stdout.includes(mainJobId));
     assert.ok(!mainStatus.stdout.includes(wtJobId));
@@ -171,7 +171,7 @@ test('repo-family keeps CLI isolated, handles subdirs, and falls back cleanly', 
   });
 });
 
-test('repo-index registration is idempotent and /cospan-ctl surfaces worktree jobs', async () => {
+test('repo-index registration is idempotent and /acw-ctl surfaces worktree jobs', async () => {
   await withWorktreeFixture(async ({ home, mainRepo, wtDir }) => {
     const wtJobId = sendAndWaitAgy(wtDir, home, 'DSH worktree task', 'dsh-wt-sess');
 
@@ -183,7 +183,7 @@ test('repo-index registration is idempotent and /cospan-ctl surfaces worktree jo
     const indexPayload = JSON.parse(fs.readFileSync(repoIndexFilePath(commonDir), 'utf8'));
     assert.equal(indexPayload.trajectories.length, 1);
 
-    // DSH /cospan-ctl called from mainRepo returns the worktree job and its detail
+    // DSH /acw-ctl called from mainRepo returns the worktree job and its detail
     const cmds = [];
     applyDshPlugin({
       inject(deps, fn) {
@@ -192,7 +192,7 @@ test('repo-index registration is idempotent and /cospan-ctl surfaces worktree jo
         }
       },
     });
-    const ctl = cmds.find((c) => c.name === 'cospan-ctl');
+    const ctl = cmds.find((c) => c.name === 'acw-ctl');
     const fakeMainAgent = { session: { id: 'dsh-wt-sess', header: { cwd: mainRepo } } };
 
     const listRes = await ctl.handler({ agent: fakeMainAgent, rawInput: '{"action":"list"}' });
@@ -218,109 +218,105 @@ test('explicit <job-id> CLI commands resolve sibling worktrees; no-ID stays isol
     const canonicalWt = fs.realpathSync.native(wtDir);
 
     // No-ID commands from mainRepo (0 jobs) stay strictly isolated and never cross branches
-    assert.match(runCospanInHome(['status'], { cwd: mainRepo, home }).stdout, /No cospan jobs/);
-    assert.equal(runCospanInHome(['wait', '--timeout', '1s'], { cwd: mainRepo, home }).code, 1);
-    assert.equal(runCospanInHome(['result'], { cwd: mainRepo, home }).code, 1);
-    assert.equal(runCospanInHome(['observe'], { cwd: mainRepo, home }).code, 1);
+    assert.match(runAcwInHome(['status'], { cwd: mainRepo, home }).stdout, /No acw jobs/);
+    assert.equal(runAcwInHome(['wait', '--timeout', '1s'], { cwd: mainRepo, home }).code, 1);
+    assert.equal(runAcwInHome(['result'], { cwd: mainRepo, home }).code, 1);
+    assert.equal(runAcwInHome(['observe'], { cwd: mainRepo, home }).code, 1);
     assert.equal(
-      runCospanInHome(['continue', '--last', '--prompt', 'should fail'], { cwd: mainRepo, home })
-        .code,
+      runAcwInHome(['continue', '--last', '--prompt', 'should fail'], { cwd: mainRepo, home }).code,
       1
     );
 
     // Explicit <wt-job-id> succeeds from mainRepo for observe, status, result
-    const obs = runCospanInHome(['observe', wtDoneId], { cwd: mainRepo, home });
+    const obs = runAcwInHome(['observe', wtDoneId], { cwd: mainRepo, home });
     assert.equal(obs.code, 0, obs.stderr);
     assert.equal(JSON.parse(obs.stdout).job_id, wtDoneId);
 
-    const st = runCospanInHome(['status', wtDoneId], { cwd: mainRepo, home });
+    const st = runAcwInHome(['status', wtDoneId], { cwd: mainRepo, home });
     assert.equal(st.code, 0, st.stderr);
     assert.equal(JSON.parse(st.stdout).id, wtDoneId);
 
-    const res = runCospanInHome(['result', wtDoneId], { cwd: mainRepo, home });
+    const res = runAcwInHome(['result', wtDoneId], { cwd: mainRepo, home });
     assert.equal(res.code, 0, res.stderr);
     assert.match(res.stdout, /Sibling done task/);
 
     // Explicit wait & cancel work from mainRepo on running sibling worktree jobs
-    const sendDelay = runCospanInHome(
+    const sendDelay = runAcwInHome(
       ['send', '--to', 'agy', '--readonly', '--json', '--prompt', 'Sibling delayed task'],
       { cwd: wtDir, home, env: { FAKE_AGY_DELAY_MS: '250' } }
     );
     const wtDelayedId = JSON.parse(sendDelay.stdout).job_id;
-    const waitRes = runCospanInHome(['wait', wtDelayedId, '--timeout', '10s'], {
+    const waitRes = runAcwInHome(['wait', wtDelayedId, '--timeout', '10s'], {
       cwd: mainRepo,
       home,
     });
     assert.equal(waitRes.code, 0, waitRes.stderr);
     assert.match(waitRes.stdout, /Sibling delayed task/);
 
-    const sendHang = runCospanInHome(['send', '--to', 'codex', '--json', '--prompt', 'Hang wt'], {
+    const sendHang = runAcwInHome(['send', '--to', 'codex', '--json', '--prompt', 'Hang wt'], {
       cwd: wtDir,
       home,
       env: { FAKE_CODEX_HANG: '1' },
     });
     const wtHangId = JSON.parse(sendHang.stdout).job_id;
-    const cancelRes = runCospanInHome(['cancel', wtHangId], { cwd: mainRepo, home });
+    const cancelRes = runAcwInHome(['cancel', wtHangId], { cwd: mainRepo, home });
     assert.equal(cancelRes.code, 0, cancelRes.stderr);
     assert.equal(
-      JSON.parse(runCospanInHome(['status', wtHangId], { cwd: mainRepo, home }).stdout).status,
+      JSON.parse(runAcwInHome(['status', wtHangId], { cwd: mainRepo, home }).stdout).status,
       'canceled'
     );
 
     // Explicit continue --id and restart preserve sibling worktree cwd and trajectory
-    const contRes = runCospanInHome(
+    const contRes = runAcwInHome(
       ['continue', '--id', wtDoneId, '--json', '--prompt', 'Sibling follow-up'],
       { cwd: mainRepo, home }
     );
     assert.equal(contRes.code, 0, contRes.stderr);
     const contId = JSON.parse(contRes.stdout).job_id;
-    const contWait = runCospanInHome(['wait', contId, '--timeout', '10s'], { cwd: mainRepo, home });
+    const contWait = runAcwInHome(['wait', contId, '--timeout', '10s'], { cwd: mainRepo, home });
     assert.equal(contWait.code, 0, contWait.stderr);
     assert.match(contWait.stdout, /Sibling follow-up/);
-    const contStatus = JSON.parse(
-      runCospanInHome(['status', contId], { cwd: mainRepo, home }).stdout
-    );
+    const contStatus = JSON.parse(runAcwInHome(['status', contId], { cwd: mainRepo, home }).stdout);
     assert.equal(fs.realpathSync.native(contStatus.cwd), canonicalWt);
 
-    const restartRes = runCospanInHome(['restart', wtDoneId], { cwd: mainRepo, home });
+    const restartRes = runAcwInHome(['restart', wtDoneId], { cwd: mainRepo, home });
     assert.equal(restartRes.code, 0, restartRes.stderr);
     const restartedId = /new job (agy-[^\s]+)/.exec(restartRes.stdout)?.[1];
     assert.ok(restartedId);
     assert.equal(
-      runCospanInHome(['wait', restartedId, '--timeout', '10s'], { cwd: mainRepo, home }).code,
+      runAcwInHome(['wait', restartedId, '--timeout', '10s'], { cwd: mainRepo, home }).code,
       0
     );
     assert.equal(
       fs.realpathSync.native(
-        JSON.parse(runCospanInHome(['status', restartedId], { cwd: mainRepo, home }).stdout).cwd
+        JSON.parse(runAcwInHome(['status', restartedId], { cwd: mainRepo, home }).stdout).cwd
       ),
       canonicalWt
     );
 
     // Main worktree still has 0 local jobs; adding a main job keeps --last pinned to mainRepo
-    assert.match(runCospanInHome(['status'], { cwd: mainRepo, home }).stdout, /No cospan jobs/);
+    assert.match(runAcwInHome(['status'], { cwd: mainRepo, home }).stdout, /No acw jobs/);
     const mainJobId = sendAndWaitAgy(mainRepo, home, 'Main only task', 'sess-cli');
-    const lastCont = runCospanInHome(
-      ['continue', '--last', '--json', '--prompt', 'Main follow-up'],
-      { cwd: mainRepo, home }
-    );
+    const lastCont = runAcwInHome(['continue', '--last', '--json', '--prompt', 'Main follow-up'], {
+      cwd: mainRepo,
+      home,
+    });
     assert.equal(lastCont.code, 0, lastCont.stderr);
     const lastParsed = JSON.parse(lastCont.stdout);
     assert.equal(lastParsed.continued_from, mainJobId);
     assert.equal(
-      runCospanInHome(['wait', lastParsed.job_id, '--timeout', '10s'], { cwd: mainRepo, home })
-        .code,
+      runAcwInHome(['wait', lastParsed.job_id, '--timeout', '10s'], { cwd: mainRepo, home }).code,
       0
     );
 
     // Removed worktree jobs remain readable via explicit ID, while continue fails cleanly
     runGit(['worktree', 'remove', '--force', wtDir], mainRepo);
-    assert.equal(runCospanInHome(['result', wtDoneId], { cwd: mainRepo, home }).code, 0);
-    assert.equal(runCospanInHome(['observe', wtDoneId], { cwd: mainRepo, home }).code, 0);
-    const deadCont = runCospanInHome(
-      ['continue', '--id', wtDoneId, '--prompt', 'After wt removal'],
-      { cwd: mainRepo, home }
-    );
+    assert.equal(runAcwInHome(['result', wtDoneId], { cwd: mainRepo, home }).code, 0);
+    assert.equal(runAcwInHome(['observe', wtDoneId], { cwd: mainRepo, home }).code, 0);
+    const deadCont = runAcwInHome(['continue', '--id', wtDoneId, '--prompt', 'After wt removal'], {
+      cwd: mainRepo,
+      home,
+    });
     assert.equal(deadCont.code, 1);
     assert.match(deadCont.stderr, /no longer exists/);
   });

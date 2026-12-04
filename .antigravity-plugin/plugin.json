@@ -1,15 +1,15 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "cospan",
+  "name": "acw",
   "displayName": "AxisCrossWeave",
   "version": "0.2.0",
-  "description": "Unified orchestration across coding agents — connect Antigravity (agy), OpenAI Codex, Claude Code, DeepSeek Harness (dsh), and Grok Build (grok) via async delegation and programmable cross-harness workflows (cospan-flow).",
+  "description": "Unified orchestration across coding agents — connect Antigravity (agy), OpenAI Codex, Claude Code, DeepSeek Harness (dsh), and Grok Build (grok) via async delegation and programmable cross-harness workflows (acw-flow).",
   "logo": "assets/icon.svg",
   "author": "Keli Wen",
-  "repository": "https://github.com/keli-wen/cospan",
+  "repository": "https://github.com/maplebluewei/cospan",
   "suggestedPrompts": [
-    "Use cospan-codex in --readonly mode to review our current git diff",
-    "Use cospan-agy with --model hydrogen --effort xhigh to review this design",
-    "Use cospan-flow to list or run saved cross-harness workflows in this workspace"
+    "Use acw-codex in --readonly mode to review our current git diff",
+    "Use acw-agy with --model hydrogen --effort xhigh to review this design",
+    "Use acw-flow to list or run saved cross-harness workflows in this workspace"
   ]
 }

@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 const UI_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(UI_DIR, '..', '..');
 
-const BOARD_CSS_PATH = path.join(UI_DIR, 'cospan-board.css');
-const BOARD_JS_PATH = path.join(UI_DIR, 'cospan-board.js');
+const BOARD_CSS_PATH = path.join(UI_DIR, 'acw-board.css');
+const BOARD_JS_PATH = path.join(UI_DIR, 'acw-board.js');
 const DSH_BRIDGE_PATH = path.join(REPO_ROOT, 'dsh', 'client-bridge.js');
 const DSH_CLIENT_PATH = path.join(REPO_ROOT, 'dsh', 'client.js');
 
@@ -36,11 +36,11 @@ export function buildDshClientBundle() {
   const boardJs = normalizeLf(fs.readFileSync(BOARD_JS_PATH, 'utf8'));
   const bridge = normalizeLf(fs.readFileSync(DSH_BRIDGE_PATH, 'utf8'));
 
-  const cssMarker = "'__COSPAN_BOARD_CSS_PLACEHOLDER__'";
+  const cssMarker = "'__ACW_BOARD_CSS_PLACEHOLDER__'";
   if (!bridge.includes(cssMarker)) {
     throw new Error('Missing CSS injection marker in dsh/client-bridge.js');
   }
-  const jsMarkerRe = / {4}\/\* __COSPAN_JS_START__ \*\/[\s\S]*?\/\* __COSPAN_JS_END__ \*\//;
+  const jsMarkerRe = / {4}\/\* __ACW_JS_START__ \*\/[\s\S]*?\/\* __ACW_JS_END__ \*\//;
   if (!jsMarkerRe.test(bridge)) {
     throw new Error('Missing JS injection marker in dsh/client-bridge.js');
   }

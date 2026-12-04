@@ -1,11 +1,11 @@
 export const FLOW_MCP_TOOL = {
-  name: 'cospan_flow',
+  name: 'acw_flow',
   description:
-    'Launch a detached `cospan-flow` programmable multi-agent `.mjs` workflow ' +
-    '(`<workspace>/.cospan/flows/<name>/flow.mjs`, `~/.cospan/flows/<name>/flow.mjs`, ' +
+    'Launch a detached `acw-flow` programmable multi-agent `.mjs` workflow ' +
+    '(`<workspace>/.acw/flows/<name>/flow.mjs`, `~/.acw/flows/<name>/flow.mjs`, ' +
     'single-file `<name>.mjs`, or explicit `.mjs`/directory path), list flows (`list: true`), ' +
     'or inspect a run trace (`trace: "<flow-id>"`). Returns `job_id` (`flow-xxxx`); ' +
-    'collect with `cospan_wait`, peek with `cospan_observe`, or abort with `cospan_cancel`.',
+    'collect with `acw_wait`, peek with `acw_observe`, or abort with `acw_cancel`.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -41,7 +41,7 @@ export const FLOW_MCP_TOOL = {
         type: 'boolean',
         description:
           'Set true to propagate restricted target permissions (`--restricted`) across all ' +
-          'spawned child harness executions; false/omitted uses cospan config default ' +
+          'spawned child harness executions; false/omitted uses acw config default ' +
           '("unrestricted").',
       },
     },
@@ -61,14 +61,14 @@ function hasValidFlowLaunchId(stdout) {
   }
 }
 
-export async function runFlowMcpTool(runCliAsync, formatTextOutcome, cospanBin, args, cwd, env) {
+export async function runFlowMcpTool(runCliAsync, formatTextOutcome, acwBin, args, cwd, env) {
   if (args.list) {
-    const res = await runCliAsync(cospanBin, ['flow', 'list', '--json'], { cwd, env });
+    const res = await runCliAsync(acwBin, ['flow', 'list', '--json'], { cwd, env });
     return formatTextOutcome(res, res.exitCode !== 0);
   }
   if (args.trace) {
     const fmt = args.markdown ? '--markdown' : '--json';
-    const res = await runCliAsync(cospanBin, ['flow', 'trace', String(args.trace), fmt], {
+    const res = await runCliAsync(acwBin, ['flow', 'trace', String(args.trace), fmt], {
       cwd,
       env,
     });
@@ -79,14 +79,14 @@ export async function runFlowMcpTool(runCliAsync, formatTextOutcome, cospanBin, 
     return {
       isError: true,
       content: [
-        { type: 'text', text: 'cospan_flow requires `flow` (or `list: true` / `trace: "<id>"`).' },
+        { type: 'text', text: 'acw_flow requires `flow` (or `list: true` / `trace: "<id>"`).' },
       ],
     };
   }
   if (flowSpec.startsWith('-')) {
     return {
       isError: true,
-      content: [{ type: 'text', text: `cospan_flow: invalid flow specifier "${flowSpec}".` }],
+      content: [{ type: 'text', text: `acw_flow: invalid flow specifier "${flowSpec}".` }],
     };
   }
   const cliArgs = ['flow', 'run', '--stdin', '--json'];
@@ -94,7 +94,7 @@ export async function runFlowMcpTool(runCliAsync, formatTextOutcome, cospanBin, 
   else if (args.restricted === false) cliArgs.push('--unrestricted');
   if (args.timeout) cliArgs.push('--timeout', String(args.timeout));
   cliArgs.push('--', flowSpec);
-  const res = await runCliAsync(cospanBin, cliArgs, {
+  const res = await runCliAsync(acwBin, cliArgs, {
     cwd,
     stdinText: String(args.prompt ?? ''),
     env,

@@ -1,27 +1,27 @@
 ---
 name: flow
-description: Programmable cross-harness workflows via AxisCrossWeave (`cospan_flow` MCP or `cospan flow` CLI) using `agent`, `synthesize`, `orchestrate`, and `refine` primitives.
+description: Programmable cross-harness workflows via AxisCrossWeave (`acw_flow` MCP or `acw flow` CLI) using `agent`, `synthesize`, `orchestrate`, and `refine` primitives.
 ---
 
-# $cospan:flow — Cross-Harness Programmable Workflows
+# $acw:flow — Cross-Harness Programmable Workflows
 
-Run saved flows — folder-packaged (`<workspace>/.cospan/flows/<name>/flow.mjs` or `~/.cospan/flows/<name>/flow.mjs` with colocated `.md` prompts) or single-file (`<name>.mjs`) — or pass an explicit `.mjs` file / flow directory path via `cospan_flow` (preferred) or CLI:
+Run saved flows — folder-packaged (`<workspace>/.acw/flows/<name>/flow.mjs` or `~/.acw/flows/<name>/flow.mjs` with colocated `.md` prompts) or single-file (`<name>.mjs`) — or pass an explicit `.mjs` file / flow directory path via `acw_flow` (preferred) or CLI:
 
-- **MCP**: `cospan_flow({ cwd, flow: "<name-or-path>", prompt: "<prompt>" })` -> `cospan_wait({ cwd, id: "<flow-id>", timeout: "30m" })`
-- **CLI fallback**: `node "<skill-dir>/../../bin/cospan.mjs" flow <name-or-path> --prompt "<prompt>"` -> `node "<skill-dir>/../../bin/cospan.mjs" wait <flow-id> --timeout 30m` (profile: `node "<skill-dir>/../../bin/cospan.mjs" flow trace [<flow-id>] [--markdown|--json]`)
+- **MCP**: `acw_flow({ cwd, flow: "<name-or-path>", prompt: "<prompt>" })` -> `acw_wait({ cwd, id: "<flow-id>", timeout: "30m" })`
+- **CLI fallback**: `node "<skill-dir>/../../bin/acw.mjs" flow <name-or-path> --prompt "<prompt>"` -> `node "<skill-dir>/../../bin/acw.mjs" wait <flow-id> --timeout 30m` (profile: `node "<skill-dir>/../../bin/acw.mjs" flow trace [<flow-id>] [--markdown|--json]`)
 
-## Four Orthogonal Primitives (`import { agent, synthesize, orchestrate, refine } from 'cospan/flow'`)
+## Four Orthogonal Primitives (`import { agent, synthesize, orchestrate, refine } from 'acw/flow'`)
 
 Mapped directly to Anthropic's effective agent workflow patterns:
 
 1. **`agent('<harness>/<model-id>', options)` (Chaining / Routing / Parallelism)**: Stateless preset using globally unique `<harness>/<exact-model-id>` (e.g. `codex/gpt-6.2-sol`, `agy/gemini-4-neon`, `claude/claude-sonnet-5-5`, `dsh/<provider>/<model>`, `grok/grok-4.7`), with optional `{ effort, readonly, timeout, cwd, instructions, description, schema, role }`. Compose with plain JS `await`, `if`, `Promise.all`, and `session.touches(globs)`. Calling `await coderAgent.run(prompt, turnOpts?)` (optionally passing `{ cwd }` for worktree-isolated parallelism) returns a resumable `Session` (`{ text, data, resumable, cwd, baseHead, touchedFiles, touches(globs), diff, turnDiff, continue(nextPrompt, turnOpts?) }`).
 2. **`synthesize(prompt, { agents, synthesizer, stage? })` (Blind Parallel Analysis & Synthesis)**: Runs `agents` independently in parallel under `readonly: true`, then synthesizes consensus and trade-offs via `synthesizer`.
-3. **`orchestrate(prompt, { lead, workers, isolation?, stage? })` (Dynamic Orchestrator-Workers)**: Pass `workers: { explorer: explorerAgent, coder: coderAgent }` (or `{ agent, description }` entries to populate the lead's Worker Selection Table); `lead` dynamically spawns `0..N` parallel workers via `cospan flow spawn` and collects batches via `cospan wait <id1> <id2> ...`, returning `lead`'s resumable `Session` (`leadSession`) so subsequent `refine()` or `.continue()` talks directly to `lead` while retaining access to the worker roster. `isolation` (`"auto"` default | `"shared"` | `"worktree"`) is a prompt-level coordination suggestion injected into `lead` (not runtime-enforced).
+3. **`orchestrate(prompt, { lead, workers, isolation?, stage? })` (Dynamic Orchestrator-Workers)**: Pass `workers: { explorer: explorerAgent, coder: coderAgent }` (or `{ agent, description }` entries to populate the lead's Worker Selection Table); `lead` dynamically spawns `0..N` parallel workers via `acw flow spawn` and collects batches via `acw wait <id1> <id2> ...`, returning `lead`'s resumable `Session` (`leadSession`) so subsequent `refine()` or `.continue()` talks directly to `lead` while retaining access to the worker roster. `isolation` (`"auto"` default | `"shared"` | `"worktree"`) is a prompt-level coordination suggestion injected into `lead` (not runtime-enforced).
 4. **`refine(session, { evaluator, criteria?, maxRounds = 2, stage? })` (General `Session -> Session` Evaluator-Optimizer)**: Accepts any `Session` handle (`agent.run`, `orchestrate`, or prior `refine`) and returns a chainable `Session` with `.passed`, `.blocked`, `.verdict` (`'pass' | 'revise' | 'blocked'`), `.rounds` (fix cycles executed, `0..=maxRounds`), `.summary`, `.feedback`, and `.evaluations`. `evaluator` accepts an `agent(...)` preset (`readonly: true`, L0 git workspace pointer with `baseHead` and evaluator session reuse via `.continue()`) or a JS function `(session, { round, stage, criteria }) => { pass, summary?, feedback? }` (e.g. shell checks or `synthesize()` panels). Set `maxRounds: 0` for one-shot evaluation without rework.
 
 ## Core Flow Principles
 
-1. **Keep `.mjs` pure orchestration**: Do not bury giant multi-line prompt string arrays inside `.mjs`. Reference repo-native docs via path pointers (`Follow REVIEW.md`, `Follow .agents/skills/...`) or package flow-specific prompts alongside `flow.mjs` in `.cospan/flows/<name>/` and import them via `import devPrompt from './dev.md'` (`.md` and `.txt` imports resolve to UTF-8 strings natively).
+1. **Keep `.mjs` pure orchestration**: Do not bury giant multi-line prompt string arrays inside `.mjs`. Reference repo-native docs via path pointers (`Follow REVIEW.md`, `Follow .agents/skills/...`) or package flow-specific prompts alongside `flow.mjs` in `.acw/flows/<name>/` and import them via `import devPrompt from './dev.md'` (`.md` and `.txt` imports resolve to UTF-8 strings natively).
 2. **Progressive disclosure over prompt stuffing**: Pass compact L0 pointers/manifests (issue ID, `baseHead`, changed/untracked file list, `diff --stat`) and let agents fetch diffs and files via commands on demand instead of pasting raw diffs or full manuals.
 3. **Closed session pipelines**: Chain `let coderSession = await coderAgent.run(...); coderSession = await refine(coderSession, ...); return await coderSession.continue(...)` directly with zero wrapper unwrapping.
 4. **Occam's Razor on primitives**: Use plain JS `await` / `if` / `Promise.all` for simple chaining, branching, and fan-out; reach for `synthesize`, `orchestrate`, or `refine` only when blind deliberation, dynamic fan-out, or stateful evaluation-optimization loops add real value.
@@ -31,10 +31,10 @@ Mapped directly to Anthropic's effective agent workflow patterns:
 8. **Keep machine facts out of LLM copy-paste**: Prefer deterministic tool/JS ground truth over asking LLMs to transcribe structured payloads or regex-parsing their prose—`refine()` builds L0 git manifests automatically, and post-step telemetry (such as attaching `trace.toMarkdown()` / `trace.upsertIn(body)` to a PR/MR via `gh pr edit`) should run in best-effort JS (`try/catch`) *after* the publishing turn finishes so the timeline is complete, verbatim, and never fails delivery.
 9. **Self-evident, unabbreviated names in `.mjs`**: Since `.mjs` has no static type annotations, avoid abbreviations or vague names (`work`, `task`, `note`, `res`) in the core loop—name agents by role (`coderAgent`, `codeReviewer`, `diffSimplifier`), resumable handles `...Session` (`coderSession`), model inputs `...Prompt` / `...Instructions` (`issuePrompt`, `openPrPrompt`), and intermediate data by full domain nouns (`unresolvedReviewNotes`).
 
-## Chainable Example (`.cospan/flows/dev/flow.mjs` + colocated `./dev.md`)
+## Chainable Example (`.acw/flows/dev/flow.mjs` + colocated `./dev.md`)
 
 ```js
-import { agent, refine } from 'cospan/flow';
+import { agent, refine } from 'acw/flow';
 import devPrompt from './dev.md'; // colocated .md/.txt prompts import directly as strings
 
 // Prefer globally unique `<harness>/<exact-model-id>` identifiers for version determinism:

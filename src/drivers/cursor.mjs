@@ -26,7 +26,7 @@ export function resolveCursorModelAndEffort({ kind = 'send', model, config } = {
       ? mappings[rawModel]
       : rawModel;
   // Deliberately always null: upstream has no --effort flag, and passing one would
-  // make every cospan --effort override fail on an unknown option.
+  // make every acw --effort override fail on an unknown option.
   return { model: resolvedModel, effort: null };
 }
 

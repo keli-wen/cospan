@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { cospanHomeDir } from '../config.mjs';
+import { acwHomeDir } from '../config.mjs';
 import { PACKAGE_ROOT } from '../installer-templates.mjs';
 
 let importHookRegistered = false;
@@ -20,7 +20,7 @@ export async function ensureFlowImportHook({
   if (importHookRegistered && !force) return true;
   const nodeModule = await loadModule();
   if (typeof nodeModule?.register !== 'function') {
-    throw new Error('cospan/flow requires Node.js >= 20.6 (node:module register support).');
+    throw new Error('acw/flow requires Node.js >= 20.6 (node:module register support).');
   }
   const { flowUrl, cliUrl } = packageModuleUrls();
   const hookCode = [
@@ -28,10 +28,10 @@ export async function ensureFlowImportHook({
     "import { fileURLToPath } from 'node:url';",
     'const TEXT_IMPORT_RE = /\\.(?:md|txt)$/iu;',
     'export async function resolve(specifier, context, nextResolve) {',
-    `  if (specifier === 'cospan/flow') {`,
+    `  if (specifier === 'acw/flow') {`,
     `    return { shortCircuit: true, url: ${JSON.stringify(flowUrl)} };`,
     '  }',
-    `  if (specifier === 'cospan') return { shortCircuit: true, url: ${JSON.stringify(cliUrl)} };`,
+    `  if (specifier === 'acw') return { shortCircuit: true, url: ${JSON.stringify(cliUrl)} };`,
     '  return nextResolve(specifier, context);',
     '}',
     'export async function load(url, context, nextLoad) {',
@@ -118,11 +118,11 @@ export function resolveFlowFile(specifier, workspaceRoot = process.cwd()) {
   }
 
   const cleanName = raw.replace(/\.mjs$/iu, '');
-  const wsDir = path.join(workspaceRoot, '.cospan', 'flows');
+  const wsDir = path.join(workspaceRoot, '.acw', 'flows');
   const wsHit = resolveNamedFlowInDir(wsDir, cleanName);
   if (wsHit) return { name: cleanName, filePath: wsHit, scope: 'workspace' };
 
-  const globalDir = path.join(cospanHomeDir(), 'flows');
+  const globalDir = path.join(acwHomeDir(), 'flows');
   const globalHit = resolveNamedFlowInDir(globalDir, cleanName);
   if (globalHit) return { name: cleanName, filePath: globalHit, scope: 'global' };
 
@@ -173,8 +173,8 @@ function scanFlowDir(dirPath, scope, seenNames) {
 
 export function listFlows(workspaceRoot = process.cwd()) {
   const seen = new Set();
-  const wsFlows = scanFlowDir(path.join(workspaceRoot, '.cospan', 'flows'), 'workspace', seen);
-  const globalFlows = scanFlowDir(path.join(cospanHomeDir(), 'flows'), 'global', seen);
+  const wsFlows = scanFlowDir(path.join(workspaceRoot, '.acw', 'flows'), 'workspace', seen);
+  const globalFlows = scanFlowDir(path.join(acwHomeDir(), 'flows'), 'global', seen);
   return [...wsFlows, ...globalFlows];
 }
 

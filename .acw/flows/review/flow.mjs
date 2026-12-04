@@ -1,4 +1,4 @@
-import { agent } from 'cospan/flow';
+import { agent } from 'acw/flow';
 import scopeInstructions from './scope.md';
 
 const codeReviewer = agent('codex/gpt-6.2-sol', {

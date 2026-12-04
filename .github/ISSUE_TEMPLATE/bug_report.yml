@@ -1,18 +1,18 @@
 name: Bug Report
-description: Report broken behavior, crashes, driver flag drift, or cross-platform issues in cospan.
+description: Report broken behavior, crashes, driver flag drift, or cross-platform issues in acw.
 title: 'bug(<area>): '
 labels: ['bug']
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting a bug! For CLI / driver issues, running `cospan doctor --check --json` (zero tokens) helps diagnose most problems immediately.
+        Thanks for reporting a bug! For CLI / driver issues, running `acw doctor --check --json` (zero tokens) helps diagnose most problems immediately.
 
   - type: dropdown
     id: area
     attributes:
       label: Area
-      description: Which part of cospan is affected?
+      description: Which part of acw is affected?
       options:
         - core (async job runtime, CLI, state store, wait/observe/cancel)
         - drivers (agy, codex, claude, dsh flags or model/effort mapping)
@@ -27,7 +27,7 @@ body:
     attributes:
       label: What happened?
       description: Concise description of the bug and the observed behavior.
-      placeholder: Running `cospan continue --id <wt-job-id>` from the main worktree fails with `no job recorded in this repository`...
+      placeholder: Running `acw continue --id <wt-job-id>` from the main worktree fails with `no job recorded in this repository`...
     validations:
       required: true
 
@@ -45,8 +45,8 @@ body:
       label: Steps to reproduce
       description: Exact commands, flags, or minimal setup needed to reproduce.
       placeholder: |
-        1. Run `cospan send --to codex ...`
-        2. Run `cospan wait ...`
+        1. Run `acw send --to codex ...`
+        2. Run `acw wait ...`
         3. Observe error: ...
     validations:
       required: true
@@ -54,14 +54,14 @@ body:
   - type: input
     id: environment
     attributes:
-      label: Environment (OS, Node version, cospan version, host & target CLIs)
-      placeholder: macOS 15 / Windows 11, Node v22.x, cospan v0.1.2, host=agy, target=codex
+      label: Environment (OS, Node version, acw version, host & target CLIs)
+      placeholder: macOS 15 / Windows 11, Node v22.x, acw v0.1.2, host=agy, target=codex
     validations:
       required: true
 
   - type: textarea
     id: diagnostics
     attributes:
-      label: Diagnostics (`cospan doctor --check --json` / `cospan observe <id>` / logs)
+      label: Diagnostics (`acw doctor --check --json` / `acw observe <id>` / logs)
       description: Optional zero-token diagnostic output or relevant log tail (redact any private paths or secrets).
       render: text

@@ -1,10 +1,10 @@
 /* global document, navigator, localStorage, IntersectionObserver, setTimeout, clearTimeout, setInterval, clearInterval */
-const CospanBoard = (function () {
+const AcwBoard = (function () {
   const RUNNING_POLL_MS = 2000;
   const IDLE_POLL_MS = 8000;
   const TICK_MS = 1000;
-  const LANG_STORAGE_KEY = 'cospan-board-lang';
-  const CAP_STORAGE_KEY = 'cospan-board-cap-open';
+  const LANG_STORAGE_KEY = 'acw-board-lang';
+  const CAP_STORAGE_KEY = 'acw-board-cap-open';
 
   const I18N = {
     zh: {
@@ -120,7 +120,7 @@ const CospanBoard = (function () {
     );
   }
 
-  const PIXEL_COSPAN_SVG =
+  const PIXEL_ACW_SVG =
     '<svg width="17" height="17" viewBox="0 0 20 20" fill="none" shape-rendering="crispEdges" aria-hidden="true">' +
     '<g fill="#3B35B5"><rect x="3" y="1" width="14" height="1"/><rect x="2" y="2" width="16" height="1"/>' +
     '<rect x="0" y="3" width="20" height="4"/><rect x="5" y="7" width="10" height="1"/>' +
@@ -361,12 +361,12 @@ const CospanBoard = (function () {
 
   function createDisclosureEl(open, size) {
     const px = size === 'sm' ? 14 : 16;
-    const span = el('span', 'cospan-disclosure');
+    const span = el('span', 'acw-disclosure');
     span.dataset.open = String(Boolean(open));
     span.dataset.size = size || 'md';
     span.setAttribute('aria-hidden', 'true');
-    const main = open ? '#F6912E' : 'var(--cospan-muted)';
-    const dot = open ? '#F6912E' : 'var(--cospan-border-strong)';
+    const main = open ? '#F6912E' : 'var(--acw-muted)';
+    const dot = open ? '#F6912E' : 'var(--acw-border-strong)';
     span.appendChild(
       svgNode(
         `<svg width="${px}" height="${px}" viewBox="0 0 16 16" shape-rendering="crispEdges">` +
@@ -382,14 +382,14 @@ const CospanBoard = (function () {
 
   function createPixelStatusIcon(status) {
     const s = String(status || 'done').toLowerCase();
-    const wrap = el('span', 'cospan-status-icon-wrap');
+    const wrap = el('span', 'acw-status-icon-wrap');
     if (s === 'running' || s === 'queued') {
-      wrap.classList.add('cospan-pixel-hourglass');
+      wrap.classList.add('acw-pixel-hourglass');
       wrap.title = 'Running';
       wrap.appendChild(
         svgNode(
           '<svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges">' +
-            '<g fill="var(--cospan-secondary)">' +
+            '<g fill="var(--acw-secondary)">' +
             '<rect x="2" y="1" width="12" height="2"/><rect x="2" y="13" width="12" height="2"/>' +
             '<rect x="3" y="3" width="2" height="3"/><rect x="11" y="3" width="2" height="3"/>' +
             '<rect x="5" y="6" width="2" height="2"/><rect x="9" y="6" width="2" height="2"/>' +
@@ -576,7 +576,7 @@ const CospanBoard = (function () {
     const parts = String(line).split(/(`[^`]+`|\*\*[^*]+\*\*)/gu);
     for (const part of parts) {
       if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
-        parent.appendChild(el('code', 'cospan-md-code-inline', part.slice(1, -1)));
+        parent.appendChild(el('code', 'acw-md-code-inline', part.slice(1, -1)));
       } else if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
         parent.appendChild(el('strong', '', part.slice(2, -2)));
       } else if (part) {
@@ -587,7 +587,7 @@ const CospanBoard = (function () {
 
   function renderFormattedMarkdown(rawText) {
     const text = String(rawText || '').trim();
-    const root = el('div', 'cospan-md');
+    const root = el('div', 'acw-md');
     if (!text) return root;
     const lines = text.split(/\r?\n/u);
     let listEl = null;
@@ -605,7 +605,7 @@ const CospanBoard = (function () {
       if (line.trim().startsWith('```')) {
         flushList();
         if (inCode) {
-          root.appendChild(el('pre', 'cospan-md-pre', codeLines.join('\n')));
+          root.appendChild(el('pre', 'acw-md-pre', codeLines.join('\n')));
           codeLines = [];
           inCode = false;
         } else {
@@ -625,26 +625,26 @@ const CospanBoard = (function () {
       const hMatch = /^(#{1,4})\s+(.+)$/u.exec(trimmed);
       if (hMatch) {
         flushList();
-        const hEl = el('div', 'cospan-md-h');
+        const hEl = el('div', 'acw-md-h');
         appendInlineRichNodes(hEl, hMatch[2]);
         root.appendChild(hEl);
         continue;
       }
       const bMatch = /^(?:[-*]|\d+\.)\s+(.+)$/u.exec(trimmed);
       if (bMatch) {
-        if (!listEl) listEl = el('ul', 'cospan-md-list');
+        if (!listEl) listEl = el('ul', 'acw-md-list');
         const li = el('li');
         appendInlineRichNodes(li, bMatch[1]);
         listEl.appendChild(li);
         continue;
       }
       flushList();
-      const pEl = el('p', 'cospan-md-p');
+      const pEl = el('p', 'acw-md-p');
       appendInlineRichNodes(pEl, trimmed);
       root.appendChild(pEl);
     }
     flushList();
-    if (codeLines.length > 0) root.appendChild(el('pre', 'cospan-md-pre', codeLines.join('\n')));
+    if (codeLines.length > 0) root.appendChild(el('pre', 'acw-md-pre', codeLines.join('\n')));
     return root;
   }
 
@@ -678,7 +678,7 @@ const CospanBoard = (function () {
   }
 
   function mount(container, adapter) {
-    if (!container) throw new Error('CospanBoard.mount requires a container element');
+    if (!container) throw new Error('AcwBoard.mount requires a container element');
     const host = adapter && adapter.host === 'dsh' ? 'dsh' : 'agy';
     const initial = (adapter && adapter.getInitialState && adapter.getInitialState()) || {};
 
@@ -711,82 +711,82 @@ const CospanBoard = (function () {
     const t = () => I18N[state.lang] || I18N.en;
 
     container.textContent = '';
-    const root = el('div', 'cospan-board');
-    root.dataset.cospanHost = host;
-    const scrollEl = el('div', 'cospan-scroll');
+    const root = el('div', 'acw-board');
+    root.dataset.acwHost = host;
+    const scrollEl = el('div', 'acw-scroll');
     root.appendChild(scrollEl);
     container.appendChild(root);
 
     // CUJ 1: Collapsible Quick Dispatch Card
-    const capCard = el('div', 'cospan-cap-card');
-    const capHeader = el('div', 'cospan-cap-header');
-    const capToggle = el('button', 'cospan-cap-toggle');
+    const capCard = el('div', 'acw-cap-card');
+    const capHeader = el('div', 'acw-cap-header');
+    const capToggle = el('button', 'acw-cap-toggle');
     capToggle.type = 'button';
     let capChevron = createDisclosureEl(state.capExpanded, 'md');
-    const capLogo = svgNode(PIXEL_COSPAN_SVG);
-    const capTitle = el('span', 'cospan-cap-title', 'cospan');
-    const capSub = el('span', 'cospan-cap-subtitle');
+    const capLogo = svgNode(PIXEL_ACW_SVG);
+    const capTitle = el('span', 'acw-cap-title', 'acw');
+    const capSub = el('span', 'acw-cap-subtitle');
     capToggle.append(capChevron, capLogo, capTitle, capSub);
 
-    const langBtn = el('button', 'cospan-lang-btn cospan-mono');
+    const langBtn = el('button', 'acw-lang-btn acw-mono');
     langBtn.type = 'button';
     langBtn.title = '切换中英文 (中 / EN)';
-    const zhOpt = el('span', 'cospan-lang-opt');
+    const zhOpt = el('span', 'acw-lang-opt');
     zhOpt.appendChild(svgNode(PIXEL_ZH_SVG));
-    const slashOpt = el('span', 'cospan-lang-sep');
+    const slashOpt = el('span', 'acw-lang-sep');
     slashOpt.appendChild(svgNode(PIXEL_SLASH_SVG));
-    const enOpt = el('span', 'cospan-lang-opt');
+    const enOpt = el('span', 'acw-lang-opt');
     enOpt.appendChild(svgNode(PIXEL_EN_SVG));
     langBtn.append(zhOpt, slashOpt, enOpt);
-    const capActions = el('div', 'cospan-cap-header-actions');
+    const capActions = el('div', 'acw-cap-header-actions');
     capActions.appendChild(langBtn);
     capHeader.append(capToggle, capActions);
 
-    const capBody = el('div', 'cospan-cap-body');
-    const capGrid = el('div', 'cospan-cap-grid');
-    const capHintRow = el('div', 'cospan-cap-hint');
+    const capBody = el('div', 'acw-cap-body');
+    const capGrid = el('div', 'acw-cap-grid');
+    const capHintRow = el('div', 'acw-cap-hint');
     capBody.append(capGrid, capHintRow);
     capCard.append(capHeader, capBody);
 
     // CUJ 2: Delegated Tasks Section
-    const section = el('div', 'cospan-section');
-    const sectionBar = el('div', 'cospan-section-bar');
-    const sectionTitle = el('span', 'cospan-section-title');
-    const sectionGlyph = el('span', 'cospan-section-glyph');
+    const section = el('div', 'acw-section');
+    const sectionBar = el('div', 'acw-section-bar');
+    const sectionTitle = el('span', 'acw-section-title');
+    const sectionGlyph = el('span', 'acw-section-glyph');
     sectionGlyph.appendChild(svgNode(TASKS_GLYPH_SVG));
     const sectionTitleText = el('span');
     sectionTitle.append(sectionGlyph, sectionTitleText);
 
-    const sectionControls = el('div', 'cospan-section-controls');
-    const segmented = el('div', 'cospan-segmented');
+    const sectionControls = el('div', 'acw-section-controls');
+    const segmented = el('div', 'acw-segmented');
     segmented.setAttribute('role', 'tablist');
 
-    const sessionBtn = el('button', 'cospan-seg-btn');
+    const sessionBtn = el('button', 'acw-seg-btn');
     sessionBtn.type = 'button';
     const sessionBtnText = el('span');
-    const sessionCountEl = el('span', 'cospan-seg-count cospan-mono', '0');
+    const sessionCountEl = el('span', 'acw-seg-count acw-mono', '0');
     sessionBtn.append(sessionBtnText, sessionCountEl);
 
-    const workspaceBtn = el('button', 'cospan-seg-btn');
+    const workspaceBtn = el('button', 'acw-seg-btn');
     workspaceBtn.type = 'button';
     const workspaceBtnText = el('span');
-    const workspaceCountEl = el('span', 'cospan-seg-count cospan-mono', '0');
+    const workspaceCountEl = el('span', 'acw-seg-count acw-mono', '0');
     workspaceBtn.append(workspaceBtnText, workspaceCountEl);
     segmented.append(sessionBtn, workspaceBtn);
 
-    const refreshBtn = el('button', 'cospan-icon-btn cospan-mono');
+    const refreshBtn = el('button', 'acw-icon-btn acw-mono');
     refreshBtn.type = 'button';
-    const refreshGlyph = el('span', 'cospan-refresh-glyph');
+    const refreshGlyph = el('span', 'acw-refresh-glyph');
     refreshGlyph.appendChild(svgNode(REFRESH_GLYPH_SVG));
     refreshBtn.appendChild(refreshGlyph);
 
     sectionControls.append(segmented, refreshBtn);
     sectionBar.append(sectionTitle, sectionControls);
 
-    const workspaceStrip = el('div', 'cospan-workspace-strip cospan-mono');
-    const errorBanner = el('div', 'cospan-error-banner');
+    const workspaceStrip = el('div', 'acw-workspace-strip acw-mono');
+    const errorBanner = el('div', 'acw-error-banner');
     errorBanner.hidden = true;
-    const listEl = el('div', 'cospan-task-list');
+    const listEl = el('div', 'acw-task-list');
     section.append(sectionBar, workspaceStrip, errorBanner, listEl);
     scrollEl.append(capCard, section);
 
@@ -909,35 +909,35 @@ const CospanBoard = (function () {
       detailRec.liveSig = nextSig;
       strip.textContent = '';
       if (steps.length === 0) {
-        const ph = el('span', 'cospan-step-pill is-current is-placeholder');
-        ph.appendChild(el('span', 'cospan-step-pill-label', tr.liveWaiting));
+        const ph = el('span', 'acw-step-pill is-current is-placeholder');
+        ph.appendChild(el('span', 'acw-step-pill-label', tr.liveWaiting));
         strip.appendChild(ph);
         return;
       }
       steps.forEach((step, idx) => {
-        const pill = el('span', idx === 0 ? 'cospan-step-pill is-current' : 'cospan-step-pill');
+        const pill = el('span', idx === 0 ? 'acw-step-pill is-current' : 'acw-step-pill');
         pill.title = step.label;
-        pill.appendChild(el('span', 'cospan-step-pill-label', step.label));
+        pill.appendChild(el('span', 'acw-step-pill-label', step.label));
         if (step.count > 1) {
-          pill.appendChild(el('span', 'cospan-step-pill-count cospan-mono', `×${step.count}`));
+          pill.appendChild(el('span', 'acw-step-pill-count acw-mono', `×${step.count}`));
         }
         strip.appendChild(pill);
       });
     }
 
     function createQaCardRecord(kind, jobId, blockKey, isReply) {
-      const card = el('div', 'cospan-qa-card');
+      const card = el('div', 'acw-qa-card');
       card.dataset.kind = kind;
 
-      const head = el('div', 'cospan-qa-head');
-      const badge = el('span', 'cospan-qa-badge');
-      const glyph = el('span', 'cospan-qa-glyph');
+      const head = el('div', 'acw-qa-head');
+      const badge = el('span', 'acw-qa-badge');
+      const glyph = el('span', 'acw-qa-glyph');
       glyph.dataset.kind = kind;
       glyph.appendChild(svgNode(isReply ? REPLY_GLYPH_SVG : QUERY_GLYPH_SVG));
       const labelEl = el('span', '');
       badge.append(glyph, labelEl);
 
-      const actions = el('div', 'cospan-qa-actions');
+      const actions = el('div', 'acw-qa-actions');
       const toggleBlock = (ev) => {
         ev.stopPropagation();
         if (state.expandedBlocks.has(blockKey)) state.expandedBlocks.delete(blockKey);
@@ -945,19 +945,19 @@ const CospanBoard = (function () {
         renderCardById(jobId);
       };
 
-      const expHead = el('button', 'cospan-link-btn');
+      const expHead = el('button', 'acw-link-btn');
       expHead.type = 'button';
       expHead.hidden = true;
       expHead.addEventListener('click', toggleBlock);
 
       const copyKey = `copy:${blockKey}`;
-      const copyBtn = el('button', 'cospan-link-btn');
+      const copyBtn = el('button', 'acw-link-btn');
       copyBtn.type = 'button';
 
-      const viewport = el('div', 'cospan-qa-viewport');
+      const viewport = el('div', 'acw-qa-viewport');
       viewport.dataset.kind = kind;
 
-      const expBar = el('button', 'cospan-expand-bar');
+      const expBar = el('button', 'acw-expand-bar');
       expBar.type = 'button';
       expBar.hidden = true;
       expBar.addEventListener('click', toggleBlock);
@@ -1062,23 +1062,23 @@ const CospanBoard = (function () {
     }
 
     function createDetailRecord(jobId) {
-      const wrap = el('div', 'cospan-task-detail');
-      const liveStrip = el('div', 'cospan-live-strip');
+      const wrap = el('div', 'acw-task-detail');
+      const liveStrip = el('div', 'acw-live-strip');
       liveStrip.hidden = true;
 
-      const qaStack = el('div', 'cospan-qa-stack');
+      const qaStack = el('div', 'acw-qa-stack');
       const queryCard = createQaCardRecord('query', jobId, `${jobId}:q`, false);
       const replyCard = createQaCardRecord('reply', jobId, `${jobId}:r`, true);
       qaStack.append(queryCard.card, replyCard.card);
 
-      const filesList = el('div', 'cospan-files-list');
+      const filesList = el('div', 'acw-files-list');
       filesList.hidden = true;
 
-      const footer = el('div', 'cospan-continue-bar');
-      const meta = el('div', 'cospan-footer-meta');
-      const footerActions = el('div', 'cospan-footer-actions');
+      const footer = el('div', 'acw-continue-bar');
+      const meta = el('div', 'acw-footer-meta');
+      const footerActions = el('div', 'acw-footer-actions');
 
-      const cancelBtn = el('button', 'cospan-cancel-btn');
+      const cancelBtn = el('button', 'acw-cancel-btn');
       cancelBtn.type = 'button';
       cancelBtn.hidden = true;
       cancelBtn.addEventListener('click', (ev) => {
@@ -1086,7 +1086,7 @@ const CospanBoard = (function () {
         void handleCancel(jobId);
       });
 
-      const contBtn = el('button', 'cospan-continue-btn');
+      const contBtn = el('button', 'acw-continue-btn');
       contBtn.type = 'button';
 
       const detailRec = {
@@ -1149,7 +1149,7 @@ const CospanBoard = (function () {
           detailRec.filesSig = nextFilesSig;
           detailRec.filesList.textContent = '';
           for (const f of visibleFiles) {
-            detailRec.filesList.appendChild(el('span', 'cospan-file-pill cospan-mono', f));
+            detailRec.filesList.appendChild(el('span', 'acw-file-pill acw-mono', f));
           }
         }
       }
@@ -1164,14 +1164,14 @@ const CospanBoard = (function () {
       if (detailRec.metaSig !== nextMetaSig) {
         detailRec.metaSig = nextMetaSig;
         detailRec.meta.textContent = '';
-        detailRec.meta.appendChild(el('span', 'cospan-meta-chip cospan-mono', job.id));
+        detailRec.meta.appendChild(el('span', 'acw-meta-chip acw-mono', job.id));
         if (job.flow_id && job.target !== 'flow') {
-          const flowChip = el('span', 'cospan-meta-chip cospan-mono', job.flow_id);
+          const flowChip = el('span', 'acw-meta-chip acw-mono', job.flow_id);
           flowChip.title = `Flow: ${job.flow_id}${job.flow_stage ? ` · ${job.flow_stage}` : ''}`;
           detailRec.meta.appendChild(flowChip);
         }
         if (job.conversation_id) {
-          const convChip = el('span', 'cospan-meta-chip cospan-mono', job.conversation_id);
+          const convChip = el('span', 'acw-meta-chip acw-mono', job.conversation_id);
           convChip.title = `Session: ${job.conversation_id}`;
           detailRec.meta.appendChild(convChip);
         }
@@ -1195,11 +1195,11 @@ const CospanBoard = (function () {
       const contCopied = state.copiedKeys.has(contKey);
       const contDraft = isFlowJob
         ? canInsert
-          ? `/cospan-flow Inspect trace for ${job.id} `
-          : `cospan flow trace ${job.id} --markdown`
+          ? `/acw-flow Inspect trace for ${job.id} `
+          : `acw flow trace ${job.id} --markdown`
         : canInsert
-          ? `/cospan-${job.target || 'agy'} Continue task ${job.id}: `
-          : `cospan continue --id ${job.id} --prompt "..."`;
+          ? `/acw-${job.target || 'agy'} Continue task ${job.id}: `
+          : `acw continue --id ${job.id} --prompt "..."`;
       const contLabel = isFlowJob
         ? canInsert
           ? tr.traceInsert
@@ -1225,25 +1225,25 @@ const CospanBoard = (function () {
     }
 
     function createCardRecord(jobId) {
-      const card = el('article', 'cospan-task-card');
-      const summary = el('button', 'cospan-task-summary');
+      const card = el('article', 'acw-task-card');
+      const summary = el('button', 'acw-task-summary');
       summary.type = 'button';
 
       let chevEl = createDisclosureEl(false, 'sm');
-      const iconBox = el('div', 'cospan-task-icon');
-      const main = el('div', 'cospan-task-main');
-      const top = el('div', 'cospan-task-top');
-      const roleEl = el('span', 'cospan-task-role cospan-mono');
+      const iconBox = el('div', 'acw-task-icon');
+      const main = el('div', 'acw-task-main');
+      const top = el('div', 'acw-task-top');
+      const roleEl = el('span', 'acw-task-role acw-mono');
       const pillsWrap = el('span', '');
       pillsWrap.style.display = 'inline-flex';
       pillsWrap.style.gap = '4px';
       top.append(roleEl, pillsWrap);
 
-      const preview = el('div', 'cospan-task-query-preview');
+      const preview = el('div', 'acw-task-query-preview');
       main.append(top, preview);
 
-      const right = el('div', 'cospan-task-right');
-      const timeEl = el('span', 'cospan-time-tag');
+      const right = el('div', 'acw-task-right');
+      const timeEl = el('span', 'acw-time-tag');
       let statusIcon = createPixelStatusIcon('done');
       right.append(timeEl, statusIcon);
 
@@ -1326,24 +1326,20 @@ const CospanBoard = (function () {
         rec.pillsSig = nextPillsSig;
         rec.pillsWrap.textContent = '';
         if (job.caller_match) {
-          rec.pillsWrap.appendChild(el('span', 'cospan-pill is-session', tr.thisSession));
+          rec.pillsWrap.appendChild(el('span', 'acw-pill is-session', tr.thisSession));
         }
         if (job.worktree_name) {
-          const wtPill = el(
-            'span',
-            'cospan-pill is-worktree cospan-mono',
-            `wt:${job.worktree_name}`
-          );
+          const wtPill = el('span', 'acw-pill is-worktree acw-mono', `wt:${job.worktree_name}`);
           wtPill.title = job.workspace_root || job.worktree_name;
           rec.pillsWrap.appendChild(wtPill);
         }
         if (job.target !== 'flow' && job.flow_stage) {
-          const stagePill = el('span', 'cospan-pill is-flow cospan-mono', job.flow_stage);
+          const stagePill = el('span', 'acw-pill is-flow acw-mono', job.flow_stage);
           stagePill.title = `${job.flow_id || 'flow'}${job.flow_role ? ` · ${job.flow_role}` : ''}`;
           rec.pillsWrap.appendChild(stagePill);
         }
         if (job.readonly) {
-          rec.pillsWrap.appendChild(el('span', 'cospan-pill', tr.readOnly));
+          rec.pillsWrap.appendChild(el('span', 'acw-pill', tr.readOnly));
         }
       }
 
@@ -1351,15 +1347,15 @@ const CospanBoard = (function () {
       if (rec.preview.textContent !== nextPreview) rec.preview.textContent = nextPreview;
 
       if (isRunning && job.started_at) {
-        if (rec.timeEl.className !== 'cospan-running-timer cospan-mono') {
-          rec.timeEl.className = 'cospan-running-timer cospan-mono';
+        if (rec.timeEl.className !== 'acw-running-timer acw-mono') {
+          rec.timeEl.className = 'acw-running-timer acw-mono';
         }
         rec.timeEl.dataset.runningStart = job.started_at;
         const nextClock = formatClockDuration(Date.now() - Date.parse(job.started_at));
         if (rec.timeEl.textContent !== nextClock) rec.timeEl.textContent = nextClock;
       } else {
-        if (rec.timeEl.className !== 'cospan-time-tag') {
-          rec.timeEl.className = 'cospan-time-tag';
+        if (rec.timeEl.className !== 'acw-time-tag') {
+          rec.timeEl.className = 'acw-time-tag';
         }
         delete rec.timeEl.dataset.runningStart;
         const tag = formatTimeTag(job.finished_at || job.started_at, tr);
@@ -1419,25 +1415,25 @@ const CospanBoard = (function () {
           capGridSig = nextCapGridSig;
           capGrid.textContent = '';
           const caps = [
-            { id: 'agy', cmd: '/cospan-agy' },
-            { id: 'codex', cmd: '/cospan-codex' },
-            { id: 'claude', cmd: '/cospan-claude' },
-            { id: 'dsh', cmd: '/cospan-dsh' },
-            { id: 'grok', cmd: '/cospan-grok' },
-            { id: 'flow', cmd: '/cospan-flow' },
+            { id: 'agy', cmd: '/acw-agy' },
+            { id: 'codex', cmd: '/acw-codex' },
+            { id: 'claude', cmd: '/acw-claude' },
+            { id: 'dsh', cmd: '/acw-dsh' },
+            { id: 'grok', cmd: '/acw-grok' },
+            { id: 'flow', cmd: '/acw-flow' },
           ];
           for (const cap of caps) {
             const copyKey = `cap:${cap.id}`;
             const copied = state.copiedKeys.has(copyKey);
-            const item = el('button', 'cospan-cap-item');
+            const item = el('button', 'acw-cap-item');
             item.type = 'button';
             item.dataset.copied = String(copied);
-            const icon = el('div', 'cospan-cap-icon');
+            const icon = el('div', 'acw-cap-icon');
             icon.appendChild(svgNode(TARGET_PIXEL_SVGS[cap.id]));
-            const cmdRow = el('div', 'cospan-cap-cmd cospan-mono');
+            const cmdRow = el('div', 'acw-cap-cmd acw-mono');
             cmdRow.appendChild(el('span', '', cap.cmd));
             if (copied) {
-              const doneTag = el('span', 'cospan-cap-copied');
+              const doneTag = el('span', 'acw-cap-copied');
               doneTag.append(
                 svgNode(CHECK_INLINE_SVG),
                 el('span', '', canInsert ? tr.insertedInline : tr.copiedInline)
@@ -1477,25 +1473,25 @@ const CospanBoard = (function () {
       const tr = t();
       cardRecords.clear();
       listEl.textContent = '';
-      const box = el('div', 'cospan-empty-state');
+      const box = el('div', 'acw-empty-state');
       if (state.notice) {
         box.append(
-          el('div', 'cospan-empty-title', tr.waitingSessionTitle),
-          el('div', 'cospan-empty-sub', state.notice)
+          el('div', 'acw-empty-title', tr.waitingSessionTitle),
+          el('div', 'acw-empty-sub', state.notice)
         );
       } else if (state.scope === 'session' && state.jobs.length > 0) {
         box.append(
-          el('div', 'cospan-empty-title', tr.emptySessionTitle),
-          el('div', 'cospan-empty-sub', tr.emptySessionSub)
+          el('div', 'acw-empty-title', tr.emptySessionTitle),
+          el('div', 'acw-empty-sub', tr.emptySessionSub)
         );
-        const btn = el('button', 'cospan-action-btn', tr.showWorkspaceBtn(state.jobs.length));
+        const btn = el('button', 'acw-action-btn', tr.showWorkspaceBtn(state.jobs.length));
         btn.type = 'button';
         btn.addEventListener('click', () => applyScopeSelection('workspace', true));
         box.appendChild(btn);
       } else {
         box.append(
-          el('div', 'cospan-empty-title', tr.emptyWorkspaceTitle),
-          el('div', 'cospan-empty-sub', tr.emptyWorkspaceSub)
+          el('div', 'acw-empty-title', tr.emptyWorkspaceTitle),
+          el('div', 'acw-empty-sub', tr.emptyWorkspaceSub)
         );
       }
       listEl.appendChild(box);
@@ -1508,7 +1504,7 @@ const CospanBoard = (function () {
         state.scope === 'session' ? state.jobs.filter((j) => j.caller_match) : state.jobs;
       if (renderEmptyState(visibleJobs)) return;
 
-      const emptyNode = listEl.querySelector('.cospan-empty-state');
+      const emptyNode = listEl.querySelector('.acw-empty-state');
       if (emptyNode) emptyNode.remove();
 
       const visibleIds = new Set(visibleJobs.map((j) => j.id));
@@ -1754,5 +1750,5 @@ const CospanBoard = (function () {
 })();
 
 if (typeof globalThis !== 'undefined') {
-  globalThis.CospanBoard = CospanBoard;
+  globalThis.AcwBoard = AcwBoard;
 }

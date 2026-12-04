@@ -2,10 +2,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { COSPAN_BIN, ROOT_DIR, TESTS_DIR } from './paths.mjs';
+import { ACW_BIN, ROOT_DIR, TESTS_DIR } from './paths.mjs';
 
 export { ROOT_DIR };
-export const BIN = COSPAN_BIN;
+export const BIN = ACW_BIN;
 export const FAKE_FLOW_CLI = path.join(TESTS_DIR, 'fakes', 'fake-flow-cli.mjs');
 export const RM_OPTS = { recursive: true, force: true, maxRetries: 20, retryDelay: 100 };
 
@@ -24,7 +24,7 @@ export function rmFlowDir(dir) {
   }
 }
 
-export function makeTempGitRepo(prefix = 'cospan-flow-test-', readme = '# flow test repo\n') {
+export function makeTempGitRepo(prefix = 'acw-flow-test-', readme = '# flow test repo\n') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   spawnSync('git', ['init', '-q'], { cwd: dir, windowsHide: true });
   spawnSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir, windowsHide: true });
@@ -35,8 +35,8 @@ export function makeTempGitRepo(prefix = 'cospan-flow-test-', readme = '# flow t
   return dir;
 }
 
-export function runFlowCospan(args, { cwd, env = {}, input } = {}) {
-  const cfgDir = `${cwd}-cospan-cfg`;
+export function runFlowAcw(args, { cwd, env = {}, input } = {}) {
+  const cfgDir = `${cwd}-acw-cfg`;
   const r = spawnSync(process.execPath, [BIN, ...args], {
     cwd,
     input,
@@ -44,12 +44,12 @@ export function runFlowCospan(args, { cwd, env = {}, input } = {}) {
     windowsHide: true,
     env: {
       ...process.env,
-      COSPAN_BIN: BIN,
+      ACW_BIN: BIN,
       AGY_BIN: FAKE_FLOW_CLI,
       CODEX_BIN: FAKE_FLOW_CLI,
-      COSPAN_HOME: cfgDir,
-      COSPAN_CONFIG_DIR: cfgDir,
-      COSPAN_NO_UPDATE_CHECK: '1',
+      ACW_HOME: cfgDir,
+      ACW_CONFIG_DIR: cfgDir,
+      ACW_NO_UPDATE_CHECK: '1',
       ...env,
     },
   });

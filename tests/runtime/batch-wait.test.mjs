@@ -9,13 +9,13 @@ import {
   collectUniqueWaitIds,
   computeBatchExitCode,
 } from '../../src/batch-wait.mjs';
-import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { ACW_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
 import { rmTree } from '../helpers/windows.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX } = FAKE_FILES;
 
 function makeTempGitRepo() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-batch-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-batch-'));
   spawnSync('git', ['init', '-q'], { cwd: dir });
   spawnSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir });
   spawnSync('git', ['config', 'user.name', 'Test'], { cwd: dir });
@@ -25,8 +25,8 @@ function makeTempGitRepo() {
   return dir;
 }
 
-function runCospan(args, { cwd, env = {} } = {}) {
-  const cfgDir = `${cwd}-cospan-cfg`;
+function runAcw(args, { cwd, env = {} } = {}) {
+  const cfgDir = `${cwd}-acw-cfg`;
   const r = spawnSync(process.execPath, [BIN, ...args], {
     cwd,
     encoding: 'utf8',
@@ -34,8 +34,8 @@ function runCospan(args, { cwd, env = {} } = {}) {
       ...process.env,
       AGY_BIN: FAKE_AGY,
       CODEX_BIN: FAKE_CODEX,
-      COSPAN_HOME: cfgDir,
-      COSPAN_CONFIG_DIR: cfgDir,
+      ACW_HOME: cfgDir,
+      ACW_CONFIG_DIR: cfgDir,
       ...env,
     },
   });
@@ -43,7 +43,7 @@ function runCospan(args, { cwd, env = {} } = {}) {
 }
 
 function sendJson(cwd, args, env = {}) {
-  const res = runCospan(['send', '--json', ...args], { cwd, env });
+  const res = runAcw(['send', '--json', ...args], { cwd, env });
   assert.equal(res.code, 0, res.stderr);
   return JSON.parse(res.stdout).job_id;
 }
@@ -90,14 +90,14 @@ test('batch WaitAll orders slow+fast outputs, deduplicates IDs, fails fast on un
     const fastId = sendJson(repo, ['--to', 'agy', '--readonly', '--prompt', 'BATCH_FAST_SECOND']);
 
     // Unknown ID fails fast with exit 1 before waiting
-    const missing = runCospan(['wait', slowId, 'nonexistent-job-id', '--timeout', '5s'], {
+    const missing = runAcw(['wait', slowId, 'nonexistent-job-id', '--timeout', '5s'], {
       cwd: repo,
     });
     assert.equal(missing.code, 1);
     assert.match(missing.stderr, /no job "nonexistent-job-id"/);
 
     // Caller order [slowId, fastId, slowId] is preserved & deduplicated, separated by \n---\n\n
-    const waitRes = runCospan(['wait', slowId, fastId, slowId, '--timeout', '15s'], { cwd: repo });
+    const waitRes = runAcw(['wait', slowId, fastId, slowId, '--timeout', '15s'], { cwd: repo });
     assert.equal(waitRes.code, 0, waitRes.stderr);
     const sections = waitRes.stdout.split('\n---\n\n');
     assert.equal(sections.length, 2, `expected 2 deliverables, got:\n${waitRes.stdout}`);
@@ -107,7 +107,7 @@ test('batch WaitAll orders slow+fast outputs, deduplicates IDs, fails fast on un
     assert.match(sections[1], /BATCH_FAST_SECOND/);
   } finally {
     rmTree(repo);
-    rmTree(`${repo}-cospan-cfg`);
+    rmTree(`${repo}-acw-cfg`);
   }
 });
 
@@ -123,7 +123,7 @@ test('batch WaitAll uses allSettled (early failure never cancels slow sibling, e
       { FAKE_CODEX_DELAY_MS: '500' }
     );
 
-    const waitRes = runCospan(['wait', failFastId, slowOkId, '--timeout', '15s'], { cwd: repo });
+    const waitRes = runAcw(['wait', failFastId, slowOkId, '--timeout', '15s'], { cwd: repo });
     assert.equal(waitRes.code, 3, waitRes.stdout);
     const sections = waitRes.stdout.split('\n---\n\n');
     assert.equal(sections.length, 2);
@@ -132,7 +132,7 @@ test('batch WaitAll uses allSettled (early failure never cancels slow sibling, e
     assert.match(sections[1], /SLOW_SURVIVOR_JOB/);
   } finally {
     rmTree(repo);
-    rmTree(`${repo}-cospan-cfg`);
+    rmTree(`${repo}-acw-cfg`);
   }
 });
 
@@ -147,13 +147,13 @@ test('batch WaitAll partial timeout returns bounded <= 8 KiB JSON (exit 2) witho
       '--prompt',
       'COMPLETED_SECRET_MARKER_BODY',
     ]);
-    assert.equal(runCospan(['wait', fastId, '--timeout', '10s'], { cwd: repo }).code, 0);
+    assert.equal(runAcw(['wait', fastId, '--timeout', '10s'], { cwd: repo }).code, 0);
 
     hangId = sendJson(repo, ['--to', 'codex', '--readonly', '--prompt', 'LONG_PENDING_JOB'], {
       FAKE_CODEX_HANG: '1',
     });
 
-    const partial = runCospan(['wait', fastId, hangId, '--timeout', '150ms'], { cwd: repo });
+    const partial = runAcw(['wait', fastId, hangId, '--timeout', '150ms'], { cwd: repo });
     assert.equal(partial.code, 2, partial.stderr);
     assert.ok(Buffer.byteLength(partial.stdout, 'utf8') <= 8192);
     assert.ok(!partial.stdout.includes('COMPLETED_SECRET_MARKER_BODY'));
@@ -166,15 +166,15 @@ test('batch WaitAll partial timeout returns bounded <= 8 KiB JSON (exit 2) witho
     assert.equal(summary.jobs.find((j) => j.job_id === hangId).status, 'running');
 
     // Cancel hanging job -> subsequent batch wait settles with canceled precedence (exit 4)
-    assert.equal(runCospan(['cancel', hangId], { cwd: repo }).code, 0);
-    const settled = runCospan(['wait', fastId, hangId, '--timeout', '5s'], { cwd: repo });
+    assert.equal(runAcw(['cancel', hangId], { cwd: repo }).code, 0);
+    const settled = runAcw(['wait', fastId, hangId, '--timeout', '5s'], { cwd: repo });
     assert.equal(settled.code, 4, settled.stdout);
     assert.match(settled.stdout, /COMPLETED_SECRET_MARKER_BODY/);
     assert.match(settled.stdout, new RegExp(`# Job ${hangId}.*status=canceled`));
   } finally {
-    if (hangId) runCospan(['cancel', hangId], { cwd: repo });
+    if (hangId) runAcw(['cancel', hangId], { cwd: repo });
     rmTree(repo);
-    rmTree(`${repo}-cospan-cfg`);
+    rmTree(`${repo}-acw-cfg`);
   }
 });
 
@@ -187,21 +187,21 @@ test('batch WaitAll resolves mixed main + sibling worktree job IDs together', ()
       encoding: 'utf8',
     });
     assert.equal(wtAdd.status, 0, wtAdd.stderr);
-    const sharedHome = `${repo}-cospan-cfg`;
-    const env = { COSPAN_HOME: sharedHome, COSPAN_CONFIG_DIR: sharedHome };
+    const sharedHome = `${repo}-acw-cfg`;
+    const env = { ACW_HOME: sharedHome, ACW_CONFIG_DIR: sharedHome };
     const mainId = sendJson(repo, ['--to', 'agy', '--readonly', '--prompt', 'MAIN_BATCH_WT'], env);
     const wtId = sendJson(wtDir, ['--to', 'codex', '--readonly', '--prompt', 'SIBLING_BATCH_WT'], {
       ...env,
       FAKE_CODEX_DELAY_MS: '250',
     });
 
-    const res = runCospan(['wait', mainId, wtId, '--timeout', '15s'], { cwd: repo, env });
+    const res = runAcw(['wait', mainId, wtId, '--timeout', '15s'], { cwd: repo, env });
     assert.equal(res.code, 0, res.stderr);
     assert.match(res.stdout, /MAIN_BATCH_WT/);
     assert.match(res.stdout, /SIBLING_BATCH_WT/);
   } finally {
     rmTree(wtDir);
     rmTree(repo);
-    rmTree(`${repo}-cospan-cfg`);
+    rmTree(`${repo}-acw-cfg`);
   }
 });

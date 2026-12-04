@@ -77,7 +77,7 @@ export async function waitForSingleJob(
     die(
       initialId
         ? `no job "${initialId}" in this repository`
-        : 'no cospan jobs recorded in this repository'
+        : 'no acw jobs recorded in this repository'
     );
   }
   const targetId = job.id;
@@ -145,11 +145,11 @@ export function cmdResult(opts) {
     job = [...(state.jobs || [])].reverse().find((j) => j.status !== 'running') || null;
   }
   if (!job)
-    die(id ? `no job "${id}" in this repository` : 'no finished cospan jobs in this repository');
+    die(id ? `no job "${id}" in this repository` : 'no finished acw jobs in this repository');
   if (job.status === 'running') {
     die(
-      `job ${job.id} is still running — collect with \`cospan wait ${job.id}\` ` +
-        `or peek with \`cospan observe ${job.id}\``
+      `job ${job.id} is still running — collect with \`acw wait ${job.id}\` ` +
+        `or peek with \`acw observe ${job.id}\``
     );
   }
   if (!fileExistsRetry(job.result_file)) {
@@ -177,7 +177,7 @@ export function cmdStatus(opts) {
   const jobs = state.jobs || [];
 
   if (!jobs.length) {
-    process.stdout.write('No cospan jobs recorded in this repository.\n');
+    process.stdout.write('No acw jobs recorded in this repository.\n');
     return;
   }
   process.stdout.write('id | target | access | status | started | finished\n');
@@ -207,7 +207,7 @@ async function waitForCancelTreeSettlement(id, targetRoot, rootChanged) {
     if (rootChanged && status !== 'running' && status !== 'canceled') {
       die(
         `Cancellation requested, but job transitioned to ${status}; ` +
-          `inspect \`cospan observe ${id}\`.`
+          `inspect \`acw observe ${id}\`.`
       );
     }
     await new Promise((r) => setTimeout(r, 100));
@@ -218,18 +218,18 @@ async function waitForCancelTreeSettlement(id, targetRoot, rootChanged) {
   if (remaining.length > 0) {
     die(
       `Cancellation requested, but descendant job(s) still running: ${remaining.join(', ')}; ` +
-        `inspect \`cospan observe ${id}\`.`
+        `inspect \`acw observe ${id}\`.`
     );
   }
   die(
     'Cancellation requested, but worker has not published a terminal report yet; ' +
-      `inspect \`cospan observe ${id}\`.`
+      `inspect \`acw observe ${id}\`.`
   );
 }
 
 export async function cmdCancel(opts) {
   const id = opts._[0] || opts.id;
-  if (!id) die('`cancel` requires a job id (see `cospan status`)');
+  if (!id) die('`cancel` requires a job id (see `acw status`)');
   const found = lookupJob(id, repoRoot());
   if (!found) die(`no job "${id}" in this repository`);
   const targetRoot = found.root;

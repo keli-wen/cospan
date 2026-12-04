@@ -1,9 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 
-const OPEN_TAG = '<cospan-json>';
-const CLOSE_TAG = '</cospan-json>';
-const OPEN_TAG_RE = /<cospan-json>/giu;
-const CLOSE_TAG_RE = /<\/cospan-json>/iu;
+const OPEN_TAG = '<acw-json>';
+const CLOSE_TAG = '</acw-json>';
+const OPEN_TAG_RE = /<acw-json>/giu;
+const CLOSE_TAG_RE = /<\/acw-json>/iu;
 const FENCE_REGEX = /```(?:json)?\s*\r?\n([\s\S]*?)```/giu;
 
 const SUPPORTED_SCHEMA_KEYWORDS = new Set([

@@ -8,13 +8,13 @@ import { pathToFileURL } from 'node:url';
 import { checkTargetCliContract } from '../../src/contract-check.mjs';
 import { grokDriver, resolveGrokModelAndEffort } from '../../src/drivers/grok.mjs';
 import { BUILTIN_CONFIG } from '../../src/targets.mjs';
-import { COSPAN_BIN as BIN, FAKE_FILES, SRC_DIR } from '../helpers/paths.mjs';
+import { ACW_BIN as BIN, FAKE_FILES, SRC_DIR } from '../helpers/paths.mjs';
 
 const { grok: FAKE_GROK } = FAKE_FILES;
 const RM_OPTS = { recursive: true, force: true, maxRetries: 5, retryDelay: 50 };
 
 function makeTempGitRepo() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-grok-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-grok-'));
   const gitOpts = { cwd: dir, windowsHide: true };
   spawnSync('git', ['init', '-q'], gitOpts);
   spawnSync('git', ['config', 'user.email', 'test@example.com'], gitOpts);
@@ -25,8 +25,8 @@ function makeTempGitRepo() {
   return dir;
 }
 
-function runCospan(args, { cwd, env = {}, input } = {}) {
-  const cfgDir = `${cwd}-cospan-cfg`;
+function runAcw(args, { cwd, env = {}, input } = {}) {
+  const cfgDir = `${cwd}-acw-cfg`;
   const r = spawnSync(process.execPath, [BIN, ...args], {
     cwd,
     input,
@@ -35,9 +35,9 @@ function runCospan(args, { cwd, env = {}, input } = {}) {
     env: {
       ...process.env,
       GROK_BIN: FAKE_GROK,
-      COSPAN_HOME: cfgDir,
-      COSPAN_CONFIG_DIR: cfgDir,
-      COSPAN_NO_UPDATE_CHECK: '1',
+      ACW_HOME: cfgDir,
+      ACW_CONFIG_DIR: cfgDir,
+      ACW_NO_UPDATE_CHECK: '1',
       ...env,
     },
   });
@@ -323,7 +323,7 @@ test('grok CLI contract check validates 11 flags and ~/.grok/bin fallback resolv
   assert.equal(okRes.ok, true, JSON.stringify(okRes));
   assert.ok(okRes.verified_flags >= 11);
 
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-grok-disc-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-grok-disc-'));
   try {
     const drifted = path.join(tmpDir, 'drifted-grok.mjs');
     fs.writeFileSync(drifted, `#!/usr/bin/env node\nprocess.stdout.write('--single --cwd\\n');\n`);
@@ -350,7 +350,7 @@ test('grok CLI contract check validates 11 flags and ~/.grok/bin fallback resolv
         encoding: 'utf8',
         windowsHide: true,
         env: {
-          COSPAN_HOME: path.join(tmpDir, 'cospan-home'),
+          ACW_HOME: path.join(tmpDir, 'acw-home'),
           PATH: '',
           HOME: tmpDir,
           USERPROFILE: tmpDir,
@@ -367,38 +367,38 @@ test('grok CLI contract check validates 11 flags and ~/.grok/bin fallback resolv
 test('grok offline runtime handles ask, send->wait->continue, unauth, and error modes', () => {
   const repo = makeTempGitRepo();
   try {
-    const askRes = runCospan(['ask', '--to', 'grok', '--model', 'fast', '--prompt', 'hello'], {
+    const askRes = runAcw(['ask', '--to', 'grok', '--model', 'fast', '--prompt', 'hello'], {
       cwd: repo,
     });
     assert.equal(askRes.code, 0, askRes.stderr);
     assert.match(askRes.stdout, /grok_model=grok-4\.7-build-fast effort=low/);
 
-    const askFail = runCospan(['ask', '--to', 'grok', '--prompt', 'fail'], {
+    const askFail = runAcw(['ask', '--to', 'grok', '--prompt', 'fail'], {
       cwd: repo,
       env: { FAKE_GROK_FAIL: '1' },
     });
     assert.equal(askFail.code, 1);
     assert.match(askFail.stderr, /Simulated grok ask failure/);
 
-    const askUnauth = runCospan(['ask', '--to', 'grok', '--prompt', 'unauth'], {
+    const askUnauth = runAcw(['ask', '--to', 'grok', '--prompt', 'unauth'], {
       cwd: repo,
       env: { FAKE_GROK_UNAUTH: '1' },
     });
     assert.equal(askUnauth.code, 1);
     assert.match(askUnauth.stderr, /Not logged in/);
 
-    const sendRes = runCospan(
+    const sendRes = runAcw(
       ['send', '--to', 'grok', '--readonly', '--json', '--prompt', 'Inspect src'],
       { cwd: repo, env: { FAKE_GROK_TOUCH_FILE: 'note.txt' } }
     );
     assert.equal(sendRes.code, 0, sendRes.stderr);
     const { job_id: job1 } = JSON.parse(sendRes.stdout);
-    const wait1 = runCospan(['wait', job1, '--timeout', '10s'], { cwd: repo });
+    const wait1 = runAcw(['wait', job1, '--timeout', '10s'], { cwd: repo });
     assert.equal(wait1.code, 0, wait1.stderr);
     assert.match(wait1.stdout, /status=done/);
     assert.match(wait1.stdout, /note\.txt/);
-    assert.match(wait1.stdout, /\[cospan warning\] Job ran with --readonly/);
-    const obs1 = JSON.parse(runCospan(['observe', job1], { cwd: repo }).stdout);
+    assert.match(wait1.stdout, /\[acw warning\] Job ran with --readonly/);
+    const obs1 = JSON.parse(runAcw(['observe', job1], { cwd: repo }).stdout);
     assert.equal(obs1.status, 'done');
     assert.equal(obs1.native.stop_reason, 'end_turn');
     const prog1 = JSON.parse(
@@ -406,7 +406,7 @@ test('grok offline runtime handles ask, send->wait->continue, unauth, and error 
     );
     assert.deepEqual(prog1.touched_files, ['note.txt']);
 
-    const contRes = runCospan(
+    const contRes = runAcw(
       ['continue', '--last', '--to', 'grok', '--effort', 'low', '--json', '--prompt', 'Follow-up'],
       { cwd: repo }
     );
@@ -415,7 +415,7 @@ test('grok offline runtime handles ask, send->wait->continue, unauth, and error 
     assert.equal(contInfo.conversation_id, 'grok-sess-999');
     assert.equal(contInfo.model, null);
     assert.equal(contInfo.effort, 'low');
-    const wait2 = runCospan(['wait', contInfo.job_id, '--timeout', '10s'], { cwd: repo });
+    const wait2 = runAcw(['wait', contInfo.job_id, '--timeout', '10s'], { cwd: repo });
     assert.equal(wait2.code, 0, wait2.stderr);
     assert.match(wait2.stdout, /grok_model=inherit effort=low/);
     assert.match(wait2.stdout, /resumed=true session=grok-sess-999/);
@@ -428,18 +428,18 @@ test('grok offline runtime handles ask, send->wait->continue, unauth, and error 
       [{ FAKE_GROK_MAX_TOKENS: '1' }, /max_tokens/],
       [{ FAKE_GROK_PARTIAL_CRASH: '1' }, /exited with code 1/],
     ]) {
-      const s = runCospan(['send', '--to', 'grok', '--json', '--prompt', 'Fail'], {
+      const s = runAcw(['send', '--to', 'grok', '--json', '--prompt', 'Fail'], {
         cwd: repo,
         env: errEnv,
       });
       assert.equal(s.code, 0, s.stderr);
-      const w = runCospan(['wait', JSON.parse(s.stdout).job_id, '--timeout', '10s'], { cwd: repo });
+      const w = runAcw(['wait', JSON.parse(s.stdout).job_id, '--timeout', '10s'], { cwd: repo });
       assert.equal(w.code, 3, w.stdout);
       assert.doesNotMatch(w.stdout, /status=done/);
       assert.match(w.stdout, matchRe);
     }
   } finally {
     fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(`${repo}-cospan-cfg`, RM_OPTS);
+    fs.rmSync(`${repo}-acw-cfg`, RM_OPTS);
   }
 });

@@ -211,7 +211,7 @@
     <text x="34" y="75" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700" fill="#58A6FF">❯</text>
     <g clip-path="url(#prompt-clip)">
       <text x="50" y="75" textLength="374" lengthAdjust="spacing" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="11.5" fill="#F0F6FC">
-        <tspan fill="#79C0FF" font-weight="700">/cospan-codex</tspan> Fan out 2 sol reviews: webhook/ &amp; retry/
+        <tspan fill="#79C0FF" font-weight="700">/acw-codex</tspan> Fan out 2 sol reviews: webhook/ &amp; retry/
       </text>
       <g class="curtain" opacity="0">
         <rect x="50" y="60" width="394" height="22" fill="#0F141B" shape-rendering="crispEdges"/>

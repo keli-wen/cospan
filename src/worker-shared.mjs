@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { JOB_EXIT_CODES, setWorkerMode } from './cli-args.mjs';
-import { resolveCospanBinPath } from './installer-templates.mjs';
+import { resolveAcwBinPath } from './installer-templates.mjs';
 import { diagnosticPacket, isTimeoutReason, readObservation } from './job-diagnostics.mjs';
 import { finishJob, loadState, pidAlive, repoRoot, updateJob } from './job-store.mjs';
 import { isProcessIdentityAlive, processIdentity } from './process-tree.mjs';
@@ -22,7 +22,7 @@ export function buildJobArtifactPaths(jobsDir, id) {
 export function spawnDetachedWorkerProcess(id, cwd, logFile, subcmd = '_worker') {
   const logFd = fs.openSync(logFile, 'a');
   try {
-    const child = spawn(process.execPath, [resolveCospanBinPath(), subcmd, id], {
+    const child = spawn(process.execPath, [resolveAcwBinPath(), subcmd, id], {
       cwd,
       env: process.env,
       detached: true,
@@ -42,15 +42,15 @@ function setIfTruthy(obj, key, value) {
 
 export function resolveJobAttribution(callerHost, callerSessionId, flowMeta = null) {
   const attr = {
-    caller_host: callerHost || process.env.COSPAN_CALLER_HOST || null,
+    caller_host: callerHost || process.env.ACW_CALLER_HOST || null,
     caller_session_id:
       callerSessionId ||
-      process.env.COSPAN_CALLER_SESSION_ID ||
+      process.env.ACW_CALLER_SESSION_ID ||
       process.env.ANTIGRAVITY_CONVERSATION_ID ||
       null,
   };
-  setIfTruthy(attr, 'flow_id', flowMeta?.flowId || process.env.COSPAN_FLOW_ID);
-  setIfTruthy(attr, 'parent_job_id', flowMeta?.parentJobId || process.env.COSPAN_PARENT_JOB_ID);
+  setIfTruthy(attr, 'flow_id', flowMeta?.flowId || process.env.ACW_FLOW_ID);
+  setIfTruthy(attr, 'parent_job_id', flowMeta?.parentJobId || process.env.ACW_PARENT_JOB_ID);
   setIfTruthy(attr, 'flow_stage', flowMeta?.flowStage);
   setIfTruthy(attr, 'flow_role', flowMeta?.flowRole);
   setIfTruthy(attr, 'owner_pid', flowMeta?.ownerPid);
@@ -116,7 +116,7 @@ export function publishWorkerStartup(jobId, root) {
     { pid: process.pid, worker_identity: identity, worker_started_at: new Date().toISOString() },
     root
   );
-  process.stderr.write(`[cospan] worker started ${jobId} pid=${process.pid}\n`);
+  process.stderr.write(`[acw] worker started ${jobId} pid=${process.pid}\n`);
 }
 
 export function wireWorkerCancelSignal(specFile, onAbort = null, opts = {}) {

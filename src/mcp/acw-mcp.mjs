@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Zero-dependency stdio MCP server for `cospan`.
+ * Zero-dependency stdio MCP server for `acw`.
  *
  * Supports both MCP standard newline-delimited JSON-RPC 2.0 and LSP-style
  * `Content-Length` framed JSON-RPC 2.0 automatically.
@@ -15,16 +15,15 @@ import { callTool, TOOLS } from './tools.mjs';
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
 
-function resolveCospanBin() {
-  if (process.env.COSPAN_BIN) return process.env.COSPAN_BIN;
+function resolveAcwBin() {
+  if (process.env.ACW_BIN) return process.env.ACW_BIN;
   try {
     const runtimeJson = JSON.parse(
-      fs.readFileSync(path.join(SELF_DIR, 'cospan-runtime.json'), 'utf8')
+      fs.readFileSync(path.join(SELF_DIR, 'acw-runtime.json'), 'utf8')
     );
-    if (runtimeJson?.cospanBin && fs.existsSync(runtimeJson.cospanBin))
-      return runtimeJson.cospanBin;
+    if (runtimeJson?.acwBin && fs.existsSync(runtimeJson.acwBin)) return runtimeJson.acwBin;
   } catch {}
-  return path.resolve(SELF_DIR, '..', '..', 'bin', 'cospan.mjs');
+  return path.resolve(SELF_DIR, '..', '..', 'bin', 'acw.mjs');
 }
 
 function resolvePackageVersion() {
@@ -36,20 +35,20 @@ function resolvePackageVersion() {
   return '0.2.0';
 }
 
-const COSPAN_BIN = resolveCospanBin();
-const COSPAN_VERSION = resolvePackageVersion();
+const ACW_BIN = resolveAcwBin();
+const ACW_VERSION = resolvePackageVersion();
 
 let framingMode = 'jsonl';
 let clientCallerHost = null;
 
 function triggerUpdateCheckOnce() {
   const disabled = ['1', 'true'].includes(
-    String(process.env.COSPAN_NO_UPDATE_CHECK || '').toLowerCase()
+    String(process.env.ACW_NO_UPDATE_CHECK || '').toLowerCase()
   );
   if (disabled) return;
-  if (!process.env.COSPAN_UPDATE_URL && (process.env.NODE_TEST_CONTEXT || process.env.CI)) return;
+  if (!process.env.ACW_UPDATE_URL && (process.env.NODE_TEST_CONTEXT || process.env.CI)) return;
   try {
-    const child = spawn(process.execPath, [COSPAN_BIN, '_update_check'], {
+    const child = spawn(process.execPath, [ACW_BIN, '_update_check'], {
       cwd: os.tmpdir(),
       detached: true,
       stdio: 'ignore',
@@ -80,11 +79,11 @@ const RPC_METHODS = {
     return {
       protocolVersion: negotiated,
       capabilities: { tools: {} },
-      serverInfo: { name: 'cospan', version: COSPAN_VERSION },
+      serverInfo: { name: 'acw', version: ACW_VERSION },
       instructions:
-        'Use cospan_send + cospan_wait (always passing your workspace `cwd`) to delegate tasks ' +
+        'Use acw_send + acw_wait (always passing your workspace `cwd`) to delegate tasks ' +
         'to external headless harnesses (`agy`, `codex`, `claude`, `dsh`, `grok`, `cursor`), or ' +
-        'cospan_flow + cospan_wait to run programmable cross-harness workflows, and collect ' +
+        'acw_flow + acw_wait to run programmable cross-harness workflows, and collect ' +
         'results cleanly without polling.',
     };
   },
@@ -96,10 +95,10 @@ const RPC_METHODS = {
   },
   'tools/call'(params) {
     const env =
-      !process.env.COSPAN_CALLER_HOST && clientCallerHost
-        ? { COSPAN_CALLER_HOST: clientCallerHost }
+      !process.env.ACW_CALLER_HOST && clientCallerHost
+        ? { ACW_CALLER_HOST: clientCallerHost }
         : null;
-    return callTool(COSPAN_BIN, params?.name, params?.arguments || {}, { env });
+    return callTool(ACW_BIN, params?.name, params?.arguments || {}, { env });
   },
 };
 

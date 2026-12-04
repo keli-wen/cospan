@@ -6,20 +6,20 @@ import path from 'node:path';
 import { extractStructuredJson, validateJsonSchema } from '../../src/flow/schema.mjs';
 import { loadState, updateState, workspaceStateDir } from '../../src/job-store.mjs';
 import { callTool } from '../../src/mcp/tools.mjs';
-import { BIN, makeTempGitRepo, RM_OPTS, runFlowCospan } from '../helpers/flow.mjs';
+import { BIN, makeTempGitRepo, RM_OPTS, runFlowAcw } from '../helpers/flow.mjs';
 
 test('access preservation: .continue() readonly, --readonly, --restricted, --config', () => {
-  const repo = makeTempGitRepo('cospan-access-');
-  const cfgDir = `${repo}-cospan-cfg`;
-  const prevHome = process.env.COSPAN_HOME;
+  const repo = makeTempGitRepo('acw-access-');
+  const cfgDir = `${repo}-acw-cfg`;
+  const prevHome = process.env.ACW_HOME;
   try {
-    const flowDir = path.join(repo, '.cospan', 'flows');
+    const flowDir = path.join(repo, '.acw', 'flows');
     fs.mkdirSync(flowDir, { recursive: true });
     fs.writeFileSync(
       path.join(flowDir, 'access.mjs'),
       [
         "import assert from 'node:assert/strict';",
-        "import { agent, orchestrate } from 'cospan/flow';",
+        "import { agent, orchestrate } from 'acw/flow';",
         "const writablePreset = agent('agy/custom-alias', { effort: 'high' });",
         "const lead = agent('agy/gemini-4-neon');",
         "const worker = agent('agy/custom-alias', { readonly: true });",
@@ -36,18 +36,18 @@ test('access preservation: .continue() readonly, --readonly, --restricted, --con
       ].join('\n')
     );
 
-    const roReject = runFlowCospan(['flow', 'access', '--readonly', '--prompt', 'go'], {
+    const roReject = runFlowAcw(['flow', 'access', '--readonly', '--prompt', 'go'], {
       cwd: repo,
     });
     assert.notEqual(roReject.code, 0);
     assert.match(roReject.stderr, /agent\(\.\.\., \{ readonly: true \}\)/);
 
-    const customCfg = path.join(repo, 'custom-cospan.json');
+    const customCfg = path.join(repo, 'custom-acw.json');
     fs.writeFileSync(
       customCfg,
       JSON.stringify({ mappings: { agy: { 'custom-alias': 'gemini-9-test' } } }) + '\n'
     );
-    const res = runFlowCospan(
+    const res = runFlowAcw(
       [
         'flow',
         'access',
@@ -63,7 +63,7 @@ test('access preservation: .continue() readonly, --readonly, --restricted, --con
     assert.equal(res.code, 0, res.stderr);
     assert.match(res.stdout, /ACCESS_OK model=gemini-9-test-high/);
 
-    process.env.COSPAN_HOME = cfgDir;
+    process.env.ACW_HOME = cfgDir;
     const jobs = loadState(repo).jobs || [];
     const childJobs = jobs.filter((j) => j.target !== 'flow');
     assert.ok(childJobs.length >= 4);
@@ -74,34 +74,34 @@ test('access preservation: .continue() readonly, --readonly, --restricted, --con
     assert.ok(rosterWorker);
     assert.equal(rosterWorker.model, 'gemini-9-test-medium');
   } finally {
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.ACW_HOME;
+    else process.env.ACW_HOME = prevHome;
     fs.rmSync(repo, RM_OPTS);
     fs.rmSync(cfgDir, RM_OPTS);
   }
 });
 
 test('MCP cwd boundary validation and flow spawn repo/owner rejection', async () => {
-  const repoA = makeTempGitRepo('cospan-bound-a-');
-  const repoB = makeTempGitRepo('cospan-bound-b-');
-  const cfgDir = `${repoA}-cospan-cfg`;
-  const prevHome = process.env.COSPAN_HOME;
+  const repoA = makeTempGitRepo('acw-bound-a-');
+  const repoB = makeTempGitRepo('acw-bound-b-');
+  const cfgDir = `${repoA}-acw-cfg`;
+  const prevHome = process.env.ACW_HOME;
   try {
-    const missingDir = path.join(os.tmpdir(), `cospan-missing-${Date.now()}`);
-    const badMissing = await callTool(BIN, 'cospan_status', { cwd: missingDir });
+    const missingDir = path.join(os.tmpdir(), `acw-missing-${Date.now()}`);
+    const badMissing = await callTool(BIN, 'acw_status', { cwd: missingDir });
     assert.equal(badMissing.isError, true);
     assert.match(badMissing.content[0].text, /does not exist/);
 
     const filePath = path.join(repoA, 'README.md');
-    const badFile = await callTool(BIN, 'cospan_status', { cwd: filePath });
+    const badFile = await callTool(BIN, 'acw_status', { cwd: filePath });
     assert.equal(badFile.isError, true);
     assert.match(badFile.content[0].text, /not a directory/);
 
-    const noCwd = await callTool(BIN, 'cospan_status', {});
+    const noCwd = await callTool(BIN, 'acw_status', {});
     assert.equal(noCwd.isError, true);
     assert.match(noCwd.content[0].text, /Missing required `cwd`/);
 
-    process.env.COSPAN_HOME = cfgDir;
+    process.env.ACW_HOME = cfgDir;
     const jobsDir = path.join(workspaceStateDir(repoA), 'jobs');
     const rosterFile = path.join(jobsDir, 'flow-guard.roster.json');
     const mkStateJob = (id, status, target = 'flow') => ({
@@ -122,7 +122,7 @@ test('MCP cwd boundary validation and flow spawn repo/owner rejection', async ()
         mkStateJob('lead-done', 'done', 'agy')
       );
     }, repoA);
-    delete process.env.COSPAN_HOME;
+    delete process.env.ACW_HOME;
 
     const writeRoster = (flowId) =>
       fs.writeFileSync(
@@ -137,52 +137,52 @@ test('MCP cwd boundary validation and flow spawn repo/owner rejection', async ()
 
     writeRoster('flow-alive');
     const baseEnv = {
-      COSPAN_FLOW_ROSTER: rosterFile,
-      COSPAN_HOME: cfgDir,
-      COSPAN_CONFIG_DIR: cfgDir,
+      ACW_FLOW_ROSTER: rosterFile,
+      ACW_HOME: cfgDir,
+      ACW_CONFIG_DIR: cfgDir,
     };
-    const crossRepo = runFlowCospan(['flow', 'spawn', 'worker', '--prompt', 'hi'], {
+    const crossRepo = runFlowAcw(['flow', 'spawn', 'worker', '--prompt', 'hi'], {
       cwd: repoB,
       env: baseEnv,
     });
     assert.notEqual(crossRepo.code, 0);
     assert.match(crossRepo.stderr, /outside repository family/);
 
-    const deadLead = runFlowCospan(['flow', 'spawn', 'worker', '--prompt', 'hi'], {
+    const deadLead = runFlowAcw(['flow', 'spawn', 'worker', '--prompt', 'hi'], {
       cwd: repoA,
-      env: { ...baseEnv, COSPAN_PARENT_JOB_ID: 'lead-done' },
+      env: { ...baseEnv, ACW_PARENT_JOB_ID: 'lead-done' },
     });
     assert.notEqual(deadLead.code, 0);
     assert.match(deadLead.stderr, /owning lead job "lead-done" is no longer running/);
 
     writeRoster('flow-done');
-    const deadFlow = runFlowCospan(['flow', 'spawn', 'worker', '--prompt', 'hi'], {
+    const deadFlow = runFlowAcw(['flow', 'spawn', 'worker', '--prompt', 'hi'], {
       cwd: repoA,
       env: baseEnv,
     });
     assert.notEqual(deadFlow.code, 0);
     assert.match(deadFlow.stderr, /owning flow "flow-done" is no longer running/);
   } finally {
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.ACW_HOME;
+    else process.env.ACW_HOME = prevHome;
     fs.rmSync(repoA, RM_OPTS);
     fs.rmSync(repoB, RM_OPTS);
     fs.rmSync(cfgDir, RM_OPTS);
   }
 });
 
-test('schema.mjs authoritative last <cospan-json> block, deep equality, and string rules', () => {
+test('schema.mjs authoritative last <acw-json> block, deep equality, and string rules', () => {
   const twoValid = extractStructuredJson(
-    '<cospan-json>{"v":1}</cospan-json> revised: <cospan-json>{"v":2}</cospan-json>'
+    '<acw-json>{"v":1}</acw-json> revised: <acw-json>{"v":2}</acw-json>'
   );
   assert.deepEqual(twoValid, { ok: true, value: { v: 2 } });
 
   const lastBroken = extractStructuredJson(
-    '<cospan-json>{"v":1}</cospan-json> oops: <cospan-json>{broken}</cospan-json>'
+    '<acw-json>{"v":1}</acw-json> oops: <acw-json>{broken}</acw-json>'
   );
   assert.equal(lastBroken.ok, false);
 
-  const lastUnclosed = extractStructuredJson('```json\n{"v":1}\n```\n<cospan-json>{"v":2}');
+  const lastUnclosed = extractStructuredJson('```json\n{"v":1}\n```\n<acw-json>{"v":2}');
   assert.equal(lastUnclosed.ok, false);
 
   const deepSchema = {

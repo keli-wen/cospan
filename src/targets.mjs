@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { cospanHomeDir, targetsFilePath } from './config.mjs';
+import { acwHomeDir, targetsFilePath } from './config.mjs';
 
 export {
   BUILTIN_CONFIG,
   TARGET_MODEL_SHORTCUTS,
-  cospanHomeDir,
+  acwHomeDir,
   configDir,
   targetsFilePath,
   globalConfigFilePath,
@@ -31,7 +31,7 @@ export function loadPinnedTargets() {
 }
 
 export function savePinnedTargets(targets) {
-  const dir = cospanHomeDir();
+  const dir = acwHomeDir();
   fs.mkdirSync(dir, { recursive: true });
   const payload = {
     updated_at: new Date().toISOString(),

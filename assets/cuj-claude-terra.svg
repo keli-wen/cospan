@@ -3,7 +3,7 @@
     /* ===================================================================
        16s Screen Studio Choreography
        0% - 2%    : Full desktop -> zoom into Claude Code (left)
-       2% - 19%   : Shot 1 (1.50x on Claude Code): type /cospan:codex, spawn 7d3f, start local tests
+       2% - 19%   : Shot 1 (1.50x on Claude Code): type /acw:codex, spawn 7d3f, start local tests
        19% - 25%  : Smooth Screen Studio glide right onto Browser + Terra HUD
        25% - 46%  : Shot 2 (1.52x on Browser): Terra cursor clicks Promo, types SAVE20, clicks Apply
        46% - 66%  : Shot 3 (1.65x push on Mobile CTA): Terra clicks 375px, sticky banner overlaps Pay, red capture
@@ -261,7 +261,7 @@
     }
 
     /* Async AxisCrossWeave return pulse across windows at 67.5% - 70.5% */
-    .cospan-beam { animation: beam-ret 16s infinite; }
+    .acw-beam { animation: beam-ret 16s infinite; }
     @keyframes beam-ret {
       0%, 67.0% { opacity: 0; transform: translateX(0px); }
       67.6% { opacity: 1; transform: translateX(0px); }
@@ -372,7 +372,7 @@
         <!-- Row 1: Prompt -->
         <text x="53" y="98" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.8" font-weight="700" fill="#FFA657">❯</text>
         <g clip-path="url(#claude-prompt-clip)">
-          <text x="65" y="98" textLength="340" lengthAdjust="spacing" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.1" fill="#F0F6FC"><tspan fill="#FFA657" font-weight="700">/cospan:codex</tspan> Have terra test checkout coupon flow</text>
+          <text x="65" y="98" textLength="340" lengthAdjust="spacing" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.1" fill="#F0F6FC"><tspan fill="#FFA657" font-weight="700">/acw:codex</tspan> Have terra test checkout coupon flow</text>
           <g class="curtain" opacity="0">
             <rect x="65" y="85" width="352" height="18" fill="#121318"/>
             <rect class="blink-cur" x="65" y="87" width="6" height="13" fill="#D97757"/>
@@ -566,9 +566,9 @@
         </g>
 
         <!-- Async Wakeup Packet Flying Back from Browser to Claude -->
-        <g class="cospan-beam" opacity="0">
+        <g class="acw-beam" opacity="0">
           <rect x="470" y="192" width="54" height="18" rx="9" fill="#00C48C" stroke="#FFFFFF" stroke-width="1.2"/>
-          <text x="497" y="204" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5" font-weight="700" fill="#06281E">cospan</text>
+          <text x="497" y="204" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5" font-weight="700" fill="#06281E">acw</text>
         </g>
 
         <!-- Crisp 1px inner highlight on macOS display -->

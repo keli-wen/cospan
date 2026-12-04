@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { cospanHomeDir, realpathNative, workspaceTrajectoryDir } from './config.mjs';
+import { acwHomeDir, realpathNative, workspaceTrajectoryDir } from './config.mjs';
 import { sh } from './envelope.mjs';
 import { readTextRetry, replaceFile } from './state-lock.mjs';
 
@@ -48,7 +48,7 @@ export function isInSameRepoFamily(currentCwd, currentRoot, targetRoot, { fresh 
 
 export function repoIndexFilePath(commonDir) {
   const hash = createHash('sha256').update(commonDir).digest('hex').slice(0, 16);
-  return path.join(cospanHomeDir(), 'repo-index', `${hash}.json`);
+  return path.join(acwHomeDir(), 'repo-index', `${hash}.json`);
 }
 
 function readRepoIndex(filePath) {

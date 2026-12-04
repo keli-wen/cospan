@@ -1,12 +1,12 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
   "mcpServers": {
-    "cospan": {
+    "acw": {
       "type": "stdio",
       "command": "node",
       "cwd": "./",
       "args": [
-        "src/mcp/cospan-mcp.mjs"
+        "src/mcp/acw-mcp.mjs"
       ]
     }
   }

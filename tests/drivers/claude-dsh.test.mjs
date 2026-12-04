@@ -162,9 +162,9 @@ test('claude stream session projects tool_use, touched_files, tool_result, and r
 });
 
 test('dsh model/effort resolution, out-of-tree --patch overlay, and stream projection', () => {
-  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-dsh-unit-'));
-  const prevHome = process.env.COSPAN_HOME;
-  process.env.COSPAN_HOME = tmpHome;
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-dsh-unit-'));
+  const prevHome = process.env.ACW_HOME;
+  process.env.ACW_HOME = tmpHome;
   try {
     const emptyCfg = { defaults: {}, mappings: {} };
     assert.deepEqual(resolveDshModelAndEffort({ kind: 'send', config: emptyCfg }), {
@@ -222,7 +222,7 @@ test('dsh model/effort resolution, out-of-tree --patch overlay, and stream proje
     const jsonIdx = invPatched.args.indexOf('--json');
     assert.ok(patchIdx > 0 && patchIdx < jsonIdx, '--patch launcher flag must precede --json');
     const patchFile = invPatched.args[patchIdx + 1];
-    assert.ok(patchFile.startsWith(tmpHome), 'patch file must live out-of-tree under COSPAN_HOME');
+    assert.ok(patchFile.startsWith(tmpHome), 'patch file must live out-of-tree under ACW_HOME');
     const patchJson = JSON.parse(fs.readFileSync(patchFile, 'utf8'));
     assert.deepEqual(patchJson, [
       {
@@ -246,19 +246,19 @@ test('dsh model/effort resolution, out-of-tree --patch overlay, and stream proje
     assert.deepEqual(sess.snapshot().touched_files, ['a.txt']);
     assert.equal(sess.finalize(0).payload.response, 'Part 1 Part 2');
   } finally {
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.ACW_HOME;
+    else process.env.ACW_HOME = prevHome;
     rmTree(tmpHome);
   }
 });
 
 test('dsh inherit + --effort preserves DSH_HOME model without deepseek-flash fallback', () => {
-  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-dsh-inherit-'));
-  const tmpDsh = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-dsh-home-'));
-  const prevHome = process.env.COSPAN_HOME;
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-dsh-inherit-'));
+  const tmpDsh = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-dsh-home-'));
+  const prevHome = process.env.ACW_HOME;
   const prevDshHome = process.env.DSH_HOME;
   const prevDshBin = process.env.DSH_BIN;
-  process.env.COSPAN_HOME = tmpHome;
+  process.env.ACW_HOME = tmpHome;
   process.env.DSH_HOME = tmpDsh;
   process.env.DSH_BIN = FAKE_DSH;
   try {
@@ -329,8 +329,8 @@ test('dsh inherit + --effort preserves DSH_HOME model without deepseek-flash fal
       { provider: 'p1', model: 'm1' }
     );
   } finally {
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.ACW_HOME;
+    else process.env.ACW_HOME = prevHome;
     if (prevDshHome === undefined) delete process.env.DSH_HOME;
     else process.env.DSH_HOME = prevDshHome;
     if (prevDshBin === undefined) delete process.env.DSH_BIN;
@@ -353,7 +353,7 @@ test('zero-token CLI contract checker validates all 4 fakes and detects flag dri
   }
 
   // Simulate upstream CLI dropping `--verbose` and `--permission-prompts`
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-drift-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-drift-'));
   try {
     const driftedClaude = path.join(tmpDir, 'drifted-claude.mjs');
     fs.writeFileSync(

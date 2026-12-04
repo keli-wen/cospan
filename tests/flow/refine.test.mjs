@@ -5,10 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { captureGitBaseline, collectGitManifest } from '../../src/flow/git-delta.mjs';
 import { listFlows, resolveFlowFile } from '../../src/flow/loader.mjs';
-import { makeTempGitRepo, RM_OPTS, runFlowCospan } from '../helpers/flow.mjs';
+import { makeTempGitRepo, RM_OPTS, runFlowAcw } from '../helpers/flow.mjs';
 
 test('collectGitManifest captures untracked files and diff --stat without raw diffs', () => {
-  const repo = makeTempGitRepo('cospan-refine-test-');
+  const repo = makeTempGitRepo('acw-refine-test-');
   try {
     fs.writeFileSync(path.join(repo, 'unrelated-preexisting.txt'), 'leave me alone\n');
     const baseline = captureGitBaseline(repo);
@@ -34,13 +34,13 @@ test('collectGitManifest captures untracked files and diff --stat without raw di
 test('refine() Session -> Session chaining across evaluator, simplifier, and .continue()', () => {
   const repo = makeTempGitRepo();
   try {
-    const flowDir = path.join(repo, '.cospan', 'flows');
+    const flowDir = path.join(repo, '.acw', 'flows');
     fs.mkdirSync(flowDir, { recursive: true });
     fs.writeFileSync(
       path.join(flowDir, 'chain.mjs'),
       [
         "import assert from 'node:assert/strict';",
-        "import { agent, refine } from 'cospan/flow';",
+        "import { agent, refine } from 'acw/flow';",
         '',
         "const coderAgent = agent('agy/gemini-4-hydrogen', { effort: 'high' });",
         "const codeReviewer = agent('codex/gpt-6.2-sol', { effort: 'high', readonly: true });",
@@ -90,21 +90,21 @@ test('refine() Session -> Session chaining across evaluator, simplifier, and .co
       ].join('\n')
     );
 
-    const res = runFlowCospan(['flow', 'chain', '--foreground', '--prompt', 'CODER_DEV_TASK'], {
+    const res = runFlowAcw(['flow', 'chain', '--foreground', '--prompt', 'CODER_DEV_TASK'], {
       cwd: repo,
     });
     assert.equal(res.code, 0, res.stderr);
     assert.match(res.stdout, /Opened PR on session=.*resumed=true/);
   } finally {
     fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(`${repo}-cospan-cfg`, RM_OPTS);
+    fs.rmSync(`${repo}-acw-cfg`, RM_OPTS);
   }
 });
 
 test('refine() maxRounds=0, consecutive default stage separation, non-code & JS evaluators', () => {
   const repo = makeTempGitRepo();
   try {
-    const flowDir = path.join(repo, '.cospan', 'flows');
+    const flowDir = path.join(repo, '.acw', 'flows');
     fs.mkdirSync(flowDir, { recursive: true });
     fs.writeFileSync(
       path.join(flowDir, 'modes.mjs'),
@@ -112,7 +112,7 @@ test('refine() maxRounds=0, consecutive default stage separation, non-code & JS 
         "import assert from 'node:assert/strict';",
         "import fs from 'node:fs';",
         "import path from 'node:path';",
-        "import { agent, refine } from 'cospan/flow';",
+        "import { agent, refine } from 'acw/flow';",
         '',
         "const coder = agent('agy/gemini-4-hydrogen');",
         "const reviewer = agent('codex/gpt-6.2-sol', { readonly: true });",
@@ -189,28 +189,28 @@ test('refine() maxRounds=0, consecutive default stage separation, non-code & JS 
       ].join('\n')
     );
 
-    const res = runFlowCospan(['flow', 'modes', '--foreground', '--prompt', 'run modes'], {
+    const res = runFlowAcw(['flow', 'modes', '--foreground', '--prompt', 'run modes'], {
       cwd: repo,
     });
     assert.equal(res.code, 0, res.stderr);
     assert.match(res.stdout, /\[Refine: PASS in 1 fix round\(s\) — Prose refined/);
   } finally {
     fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(`${repo}-cospan-cfg`, RM_OPTS);
+    fs.rmSync(`${repo}-acw-cfg`, RM_OPTS);
   }
 });
 
 test('loader.mjs imports external .md and .txt files from workspace, global, explicit', () => {
   const repo = makeTempGitRepo();
-  const cfgDir = `${repo}-cospan-cfg`;
-  const explicitDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-explicit-flow-'));
+  const cfgDir = `${repo}-acw-cfg`;
+  const explicitDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acw-explicit-flow-'));
   try {
-    const wsPrompts = path.join(repo, '.cospan', 'flows', 'prompts');
+    const wsPrompts = path.join(repo, '.acw', 'flows', 'prompts');
     fs.mkdirSync(wsPrompts, { recursive: true });
     fs.writeFileSync(path.join(wsPrompts, 'review.md'), '# Review Checklist\nCheck nulls.\n');
     fs.writeFileSync(path.join(wsPrompts, 'note.txt'), 'Ship cleanly.');
     fs.writeFileSync(
-      path.join(repo, '.cospan', 'flows', 'ws-md.mjs'),
+      path.join(repo, '.acw', 'flows', 'ws-md.mjs'),
       [
         "import reviewMd from './prompts/review.md';",
         "import noteTxt from './prompts/note.txt';",
@@ -234,17 +234,17 @@ test('loader.mjs imports external .md and .txt files from workspace, global, exp
       "import e from './sub/exp.md';\nexport default async () => `EXP:${e}`;\n"
     );
 
-    const wsRes = runFlowCospan(['flow', 'ws-md', '--foreground', '--prompt', 'go'], { cwd: repo });
+    const wsRes = runFlowAcw(['flow', 'ws-md', '--foreground', '--prompt', 'go'], { cwd: repo });
     assert.equal(wsRes.code, 0, wsRes.stderr);
     assert.match(wsRes.stdout, /WS:# Review Checklist\nCheck nulls\.\|Ship cleanly\./);
 
-    const globRes = runFlowCospan(['flow', 'glob-md', '--foreground', '--prompt', 'go'], {
+    const globRes = runFlowAcw(['flow', 'glob-md', '--foreground', '--prompt', 'go'], {
       cwd: repo,
     });
     assert.equal(globRes.code, 0, globRes.stderr);
     assert.match(globRes.stdout, /GLOB:GLOBAL_MD_OK/);
 
-    const expRes = runFlowCospan(['flow', explicitFile, '--foreground', '--prompt', 'go'], {
+    const expRes = runFlowAcw(['flow', explicitFile, '--foreground', '--prompt', 'go'], {
       cwd: repo,
     });
     assert.equal(expRes.code, 0, expRes.stderr);
@@ -258,10 +258,10 @@ test('loader.mjs imports external .md and .txt files from workspace, global, exp
 
 test('folder-packaged flows: listFlows, precedence, explicit dir, and ./dev.md import', () => {
   const repo = makeTempGitRepo();
-  const cfgDir = `${repo}-cospan-cfg`;
-  const prevHome = process.env.COSPAN_HOME;
+  const cfgDir = `${repo}-acw-cfg`;
+  const prevHome = process.env.ACW_HOME;
   try {
-    const wsFlows = path.join(repo, '.cospan', 'flows');
+    const wsFlows = path.join(repo, '.acw', 'flows');
     const wsPack = path.join(wsFlows, 'planar-dev');
     fs.mkdirSync(wsPack, { recursive: true });
     fs.writeFileSync(path.join(wsPack, 'dev.md'), 'PLANAR_DEV_PROMPT');
@@ -286,7 +286,7 @@ test('folder-packaged flows: listFlows, precedence, explicit dir, and ./dev.md i
       'export default async () => "GLOBAL_ONLY";\n'
     );
 
-    process.env.COSPAN_HOME = cfgDir;
+    process.env.ACW_HOME = cfgDir;
     const discovered = listFlows(repo);
     assert.deepEqual(
       discovered.map((f) => `${f.scope}:${f.name}:${f.shadowed}`),
@@ -300,26 +300,26 @@ test('folder-packaged flows: listFlows, precedence, explicit dir, and ./dev.md i
       filePath: path.join(wsPack, 'flow.mjs'),
       scope: 'workspace',
     });
-    const explicitDir = resolveFlowFile('.cospan/flows/planar-dev', repo);
+    const explicitDir = resolveFlowFile('.acw/flows/planar-dev', repo);
     assert.deepEqual(explicitDir, {
       name: 'planar-dev',
       filePath: path.join(wsPack, 'flow.mjs'),
       scope: 'explicit',
     });
-    assert.throws(() => resolveFlowFile('.cospan/flows/prompts', repo), /missing flow\.mjs/);
+    assert.throws(() => resolveFlowFile('.acw/flows/prompts', repo), /missing flow\.mjs/);
 
-    const namedRun = runFlowCospan(['flow', 'planar-dev', '--foreground', '--prompt', 'T1'], {
+    const namedRun = runFlowAcw(['flow', 'planar-dev', '--foreground', '--prompt', 'T1'], {
       cwd: repo,
     });
     assert.equal(namedRun.code, 0, namedRun.stderr);
     assert.match(namedRun.stdout, /PLANAR_DEV_PROMPT:T1/);
-    const dirArgs = ['flow', '.cospan/flows/planar-dev', '--foreground', '--prompt', 'T2'];
-    const dirRun = runFlowCospan(dirArgs, { cwd: repo });
+    const dirArgs = ['flow', '.acw/flows/planar-dev', '--foreground', '--prompt', 'T2'];
+    const dirRun = runFlowAcw(dirArgs, { cwd: repo });
     assert.equal(dirRun.code, 0, dirRun.stderr);
     assert.match(dirRun.stdout, /PLANAR_DEV_PROMPT:T2/);
   } finally {
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.ACW_HOME;
+    else process.env.ACW_HOME = prevHome;
     fs.rmSync(repo, RM_OPTS);
     fs.rmSync(cfgDir, RM_OPTS);
   }

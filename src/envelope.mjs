@@ -2,8 +2,8 @@ import { spawnSync } from 'node:child_process';
 
 const MAX_DIRTY_STATUS_LINES = 100;
 const MAX_DIRTY_STATUS_BYTES = 16 * 1024;
-export const FOOTER_WARNING_HEADER = '[cospan warning]';
-export const FOOTER_DELTA_HEADER = '[cospan workspace delta]';
+export const FOOTER_WARNING_HEADER = '[acw warning]';
+export const FOOTER_DELTA_HEADER = '[acw workspace delta]';
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 const DELIVERABLE_FOOTER_RE = new RegExp(
   `\\n\\n---\\n(?:${escapeRegex(FOOTER_DELTA_HEADER)}|` +
@@ -117,14 +117,14 @@ export function wrapPrompt({
   if (raw) return prompt;
   if (isContinuation) {
     const modeNote = readonly
-      ? '[cospan follow-up | mode: readonly — do not create, edit, or delete files]'
-      : '[cospan follow-up | mode: writable — ' +
+      ? '[acw follow-up | mode: readonly — do not create, edit, or delete files]'
+      : '[acw follow-up | mode: writable — ' +
         'never run git commit/push/reset/checkout unless explicitly asked]';
     return `${modeNote}\n\n${prompt}`;
   }
 
   const lines = [
-    '[cospan delegation context]',
+    '[acw delegation context]',
     `- Workspace: ${cwd} (git branch: ${branch}, date: ${new Date().toISOString().slice(0, 10)})`,
     readonly
       ? '- Access mode: READ-ONLY. Inspect and analyze freely; ' +

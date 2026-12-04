@@ -3,9 +3,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { COSPAN_BIN, FAKE_FILES, MCP_SERVER, ROOT_DIR } from './paths.mjs';
+import { ACW_BIN, FAKE_FILES, MCP_SERVER, ROOT_DIR } from './paths.mjs';
 
-export { COSPAN_BIN, FAKE_FILES, MCP_SERVER, ROOT_DIR };
+export { ACW_BIN, FAKE_FILES, MCP_SERVER, ROOT_DIR };
 export const TARGET_BIN_ENV_VARS = [
   'AGY_BIN',
   'CODEX_BIN',
@@ -70,7 +70,7 @@ export function writeNpmCmdShim(binDir, name, scriptRelWinPath) {
 export function createCmdShimFixture(prefix) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   const repo = makeTempGitRepo(root);
-  const home = path.join(root, 'cospan-home');
+  const home = path.join(root, 'acw-home');
   const binDir = path.join(root, 'bin');
   const scriptsDir = path.join(binDir, 'scripts');
   fs.mkdirSync(home, { recursive: true });
@@ -100,9 +100,9 @@ export function createCmdShimFixture(prefix) {
   const nodeDir = path.dirname(process.execPath);
   const env = buildChildEnv(
     {
-      COSPAN_HOME: home,
-      COSPAN_CONFIG_DIR: home,
-      COSPAN_NO_UPDATE_CHECK: '1',
+      ACW_HOME: home,
+      ACW_CONFIG_DIR: home,
+      ACW_NO_UPDATE_CHECK: '1',
       USERPROFILE: home,
       PATH: [binDir, nodeDir, process.env.PATH || ''].filter(Boolean).join(path.delimiter),
     },
@@ -111,8 +111,8 @@ export function createCmdShimFixture(prefix) {
   return { root, repo, home, binDir, shims, env };
 }
 
-export function runCospan(args, { cwd, env, input } = {}) {
-  const r = spawnSync(process.execPath, [COSPAN_BIN, ...args], {
+export function runAcw(args, { cwd, env, input } = {}) {
+  const r = spawnSync(process.execPath, [ACW_BIN, ...args], {
     cwd,
     env,
     input,

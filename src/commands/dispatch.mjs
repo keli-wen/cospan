@@ -35,7 +35,7 @@ function validateWaitFlags(opts) {
 }
 
 async function waitForLaunchedJob(record, { root, timeout, detail }) {
-  process.stderr.write(`[cospan] job ${record.id} started (${detail})\n`);
+  process.stderr.write(`[acw] job ${record.id} started (${detail})\n`);
   // Keep the command alive past the worker's hard timeout so hard_timeout -> attention (exit 5)
   // finishes recording before the command exits (prevents Windows Job Object premature reaping).
   const budget = durationToMs(timeout) + WAIT_TEARDOWN_GRACE_MS;
@@ -102,7 +102,7 @@ export async function cmdSend(opts) {
   }
 
   process.stdout.write(
-    `Job ${record.id} started (${summary}).\nCollect with: cospan wait ${record.id}\n`
+    `Job ${record.id} started (${summary}).\nCollect with: acw wait ${record.id}\n`
   );
 }
 
@@ -335,7 +335,7 @@ export async function cmdAsk(opts) {
   const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
   maybeEmitUpdateNotice(config);
   process.stderr.write(
-    `[cospan] ask target=${driver.id} model=${resolvedCfg.model || 'default'}` +
+    `[acw] ask target=${driver.id} model=${resolvedCfg.model || 'default'}` +
       (resolvedCfg.effort ? ` effort=${resolvedCfg.effort}` : '') +
       ` permissions=${permissions} duration=${elapsed}s\n`
   );
@@ -362,7 +362,7 @@ function resolveContinuationSourceJob(opts, root) {
     die(
       opts.to
         ? `no previous resumable "${opts.to}" job found in this workspace`
-        : 'no previous resumable cospan job found in this workspace'
+        : 'no previous resumable acw job found in this workspace'
     );
   }
   return { job: prev, root };
@@ -437,7 +437,7 @@ export async function cmdContinue(opts) {
   }
 
   process.stdout.write(
-    `Job ${record.id} started (${detail}).\nCollect with: cospan wait ${record.id}\n`
+    `Job ${record.id} started (${detail}).\nCollect with: acw wait ${record.id}\n`
   );
 }
 
@@ -453,7 +453,7 @@ export async function cmdRestart(opts) {
     const flowTarget = /\s/u.test(rawTarget) ? JSON.stringify(rawTarget) : rawTarget;
     die(
       `cannot \`restart\` flow job ${prev.id}; ` +
-        `rerun with \`cospan flow ${flowTarget} --prompt "..."\``
+        `rerun with \`acw flow ${flowTarget} --prompt "..."\``
     );
   }
   if (liveJobStatus(prev) === 'running') {
@@ -488,6 +488,6 @@ export async function cmdRestart(opts) {
   }
   process.stdout.write(
     `Restarted ${prev.id} as new job ${record.id} (${record.target}).\n` +
-      `Collect with: cospan wait ${record.id}\n`
+      `Collect with: acw wait ${record.id}\n`
   );
 }

@@ -158,7 +158,7 @@ function resolveFlowRecord(flowId, root) {
     return found;
   }
   const latestFlow = [...(loadState(root).jobs || [])].reverse().find((j) => j.target === 'flow');
-  if (!latestFlow) die('no cospan flows recorded in this repository');
+  if (!latestFlow) die('no acw flows recorded in this repository');
   return { job: latestFlow, root };
 }
 

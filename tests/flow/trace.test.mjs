@@ -11,7 +11,7 @@ import {
 } from '../../src/flow/trace.mjs';
 import { shortModelLabel } from '../../src/flow/trace-render.mjs';
 import { loadState } from '../../src/job-store.mjs';
-import { makeTempGitRepo, rmFlowDir, runFlowCospan } from '../helpers/flow.mjs';
+import { makeTempGitRepo, rmFlowDir, runFlowAcw } from '../helpers/flow.mjs';
 
 function hasIncrementalStepOnDisk(savedTrace) {
   if (!fs.existsSync(savedTrace)) return false;
@@ -25,12 +25,12 @@ function hasIncrementalStepOnDisk(savedTrace) {
 
 async function waitForIncrementalTraceStep(liveId, repo, cfgDir, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
-  process.env.COSPAN_HOME = cfgDir;
+  process.env.ACW_HOME = cfgDir;
   const savedTrace = traceFilePath(liveId, repo);
-  delete process.env.COSPAN_HOME;
+  delete process.env.ACW_HOME;
   while (Date.now() < deadline) {
     if (hasIncrementalStepOnDisk(savedTrace)) {
-      const probe = runFlowCospan(['flow', 'trace', liveId, '--json'], { cwd: repo });
+      const probe = runFlowAcw(['flow', 'trace', liveId, '--json'], { cwd: repo });
       if (probe.code === 0) return JSON.parse(probe.stdout);
     }
     await new Promise((r) => setTimeout(r, 100));
@@ -96,9 +96,9 @@ test('summarizeTrace, renderTraceMarkdown, shortModelLabel, and renderTraceFoote
   assert.match(sum.conclusion, /followed by \*\*dev\*\* at \*\*10m 00s \(42%\)\*\*/);
 
   const md = renderTraceMarkdown(data);
-  assert.match(md, /^<!-- cospan-flow-trace:start -->\n/);
-  assert.match(md, /\n<!-- cospan-flow-trace:end -->$/);
-  assert.match(md, /### Agent Workflow Trace \(`cospan-flow: planar-dev` · `24m 00s`\)/);
+  assert.match(md, /^<!-- acw-flow-trace:start -->\n/);
+  assert.match(md, /\n<!-- acw-flow-trace:end -->$/);
+  assert.match(md, /### Agent Workflow Trace \(`acw-flow: planar-dev` · `24m 00s`\)/);
   assert.match(md, /```mermaid\nflowchart LR/);
   assert.match(md, /s0\["dev<br\/>gemini-4-neon · 10m 00s \(42%\)"\]/);
   assert.match(md, /s1\["review · PASS<br\/>gpt-6\.2-sol ↔ gemini-4-neon · 14m 00s \(58%\)"\]/);
@@ -106,7 +106,7 @@ test('summarizeTrace, renderTraceMarkdown, shortModelLabel, and renderTraceFoote
   assert.match(md, /Missing guard \\\| edge case/);
 
   const appended = trace.upsertIn('## Summary\nCloses #1');
-  assert.match(appended, /^## Summary\nCloses #1\n\n<!-- cospan-flow-trace:start -->/);
+  assert.match(appended, /^## Summary\nCloses #1\n\n<!-- acw-flow-trace:start -->/);
   trace.record({
     stage: 'pr',
     role: 'coder',
@@ -117,25 +117,25 @@ test('summarizeTrace, renderTraceMarkdown, shortModelLabel, and renderTraceFoote
   });
   trace.finish('2026-11-25T00:26:00.000Z');
   const replaced = trace.upsertIn(appended);
-  assert.equal((replaced.match(/cospan-flow-trace:start/gu) || []).length, 1);
+  assert.equal((replaced.match(/acw-flow-trace:start/gu) || []).length, 1);
   assert.match(replaced, /`26m 00s`/);
   assert.match(replaced, /s2\["pr<br\/>gemini-4-neon · 2m 00s/);
 
   const footer = renderTraceFooter(data);
-  assert.match(footer, /\[cospan flow profile: planar-dev \| total 24m 00s/);
-  assert.match(footer, /cospan flow trace flow-261125000000-abc123 --markdown/);
+  assert.match(footer, /\[acw flow profile: planar-dev \| total 24m 00s/);
+  assert.match(footer, /acw flow trace flow-261125000000-abc123 --markdown/);
 });
 
 test('flow persists compact .trace.json incrementally and handles missing files', async () => {
-  const repo = makeTempGitRepo('cospan-trace-test-', '# trace test\n');
-  const cfgDir = `${repo}-cospan-cfg`;
+  const repo = makeTempGitRepo('acw-trace-test-', '# trace test\n');
+  const cfgDir = `${repo}-acw-cfg`;
   try {
-    const flowDir = path.join(repo, '.cospan', 'flows', 'demo');
+    const flowDir = path.join(repo, '.acw', 'flows', 'demo');
     fs.mkdirSync(flowDir, { recursive: true });
     fs.writeFileSync(
       path.join(flowDir, 'flow.mjs'),
       [
-        "import { agent, refine } from 'cospan/flow';",
+        "import { agent, refine } from 'acw/flow';",
         "const coder = agent('agy/gemini-4-neon', { effort: 'high' });",
         "const reviewer = agent('codex/gpt-6.2-sol', { effort: 'high', readonly: true });",
         'export default async ({ prompt, trace }) => {',
@@ -153,26 +153,26 @@ test('flow persists compact .trace.json incrementally and handles missing files'
       ].join('\n')
     );
 
-    const startRes = runFlowCospan(['flow', 'demo', '--json', '--prompt', 'PROSE_TASK'], {
+    const startRes = runFlowAcw(['flow', 'demo', '--json', '--prompt', 'PROSE_TASK'], {
       cwd: repo,
     });
     assert.equal(startRes.code, 0, startRes.stderr);
     const { flow_id: flowId } = JSON.parse(startRes.stdout);
 
-    const waitRes = runFlowCospan(['wait', flowId, '--timeout', '60s'], { cwd: repo });
+    const waitRes = runFlowAcw(['wait', flowId, '--timeout', '60s'], { cwd: repo });
     assert.equal(waitRes.code, 0, waitRes.stderr);
     assert.match(waitRes.stdout, /INLINE_TRACE:/);
-    assert.match(waitRes.stdout, /### Agent Workflow Trace \(`cospan-flow: demo`/);
-    assert.match(waitRes.stdout, /\[cospan flow profile: demo \| total /);
+    assert.match(waitRes.stdout, /### Agent Workflow Trace \(`acw-flow: demo`/);
+    assert.match(waitRes.stdout, /\[acw flow profile: demo \| total /);
     assert.match(waitRes.stdout, /`gate`/);
 
-    const mdRes = runFlowCospan(['flow', 'trace', flowId, '--markdown'], { cwd: repo });
+    const mdRes = runFlowAcw(['flow', 'trace', flowId, '--markdown'], { cwd: repo });
     assert.equal(mdRes.code, 0, mdRes.stderr);
     assert.match(mdRes.stdout, /flowchart LR/);
     assert.match(mdRes.stdout, /review · PASS/);
     assert.match(mdRes.stdout, /s1 -\. "1 fix" \.-> s1/);
 
-    const latestRes = runFlowCospan(['flow', 'trace', '--json'], { cwd: repo });
+    const latestRes = runFlowAcw(['flow', 'trace', '--json'], { cwd: repo });
     assert.equal(latestRes.code, 0, latestRes.stderr);
     const parsed = JSON.parse(latestRes.stdout);
     assert.equal(parsed.flowId, flowId);
@@ -180,7 +180,7 @@ test('flow persists compact .trace.json incrementally and handles missing files'
     assert.equal(parsed.summary.stepCount, 5);
 
     // Compact disk format: raw .trace.json omits derived `summary`
-    process.env.COSPAN_HOME = cfgDir;
+    process.env.ACW_HOME = cfgDir;
     const savedTrace = traceFilePath(flowId, repo);
     assert.equal(fs.existsSync(savedTrace), true);
     const rawOnDisk = JSON.parse(fs.readFileSync(savedTrace, 'utf8'));
@@ -188,14 +188,14 @@ test('flow persists compact .trace.json incrementally and handles missing files'
     assert.equal(rawOnDisk.steps.length, 5);
     fs.unlinkSync(savedTrace);
     const childJob = loadState(repo).jobs.find((j) => j.flow_id === flowId && j.id !== flowId);
-    delete process.env.COSPAN_HOME;
+    delete process.env.ACW_HOME;
 
     // Missing .trace.json on finished flow fails cleanly with explicit message
-    const missingRes = runFlowCospan(['flow', 'trace', flowId], { cwd: repo });
+    const missingRes = runFlowAcw(['flow', 'trace', flowId], { cwd: repo });
     assert.notEqual(missingRes.code, 0);
     assert.match(missingRes.stderr, /trace file not found/);
 
-    const badRes = runFlowCospan(['flow', 'trace', childJob.id], { cwd: repo });
+    const badRes = runFlowAcw(['flow', 'trace', childJob.id], { cwd: repo });
     assert.notEqual(badRes.code, 0);
     assert.match(badRes.stderr, /not a flow/);
 
@@ -204,7 +204,7 @@ test('flow persists compact .trace.json incrementally and handles missing files'
     fs.writeFileSync(
       liveFile,
       [
-        "import { agent } from 'cospan/flow';",
+        "import { agent } from 'acw/flow';",
         "const a = agent('agy/gemini-4-neon', { readonly: true });",
         'export default async () => {',
         "  await a.run('PROSE_TASK', { stage: 'step1' });",
@@ -212,7 +212,7 @@ test('flow persists compact .trace.json incrementally and handles missing files'
         '};',
       ].join('\n')
     );
-    const liveStart = runFlowCospan(['flow', liveFile, '--json', '--prompt', 'live'], {
+    const liveStart = runFlowAcw(['flow', liveFile, '--json', '--prompt', 'live'], {
       cwd: repo,
     });
     assert.equal(liveStart.code, 0, liveStart.stderr);
@@ -223,11 +223,11 @@ test('flow persists compact .trace.json incrementally and handles missing files'
       assert.equal(liveTrace.steps[0].stage, 'step1');
       assert.equal(liveTrace.finishedAt, null);
     } finally {
-      assert.equal(runFlowCospan(['cancel', liveId], { cwd: repo }).code, 0);
-      runFlowCospan(['wait', liveId, '--timeout', '15s'], { cwd: repo });
+      assert.equal(runFlowAcw(['cancel', liveId], { cwd: repo }).code, 0);
+      runFlowAcw(['wait', liveId, '--timeout', '15s'], { cwd: repo });
     }
   } finally {
-    delete process.env.COSPAN_HOME;
+    delete process.env.ACW_HOME;
     rmFlowDir(repo);
     rmFlowDir(cfgDir);
   }

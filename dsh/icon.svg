@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
   <defs>
-    <clipPath id="cospan-squircle">
+    <clipPath id="acw-squircle">
       <rect x="0" y="0" width="24" height="24" rx="4" />
     </clipPath>
   </defs>
-  <g clip-path="url(#cospan-squircle)">
+  <g clip-path="url(#acw-squircle)">
     <!-- Upper & corner field: Electric Iris-Indigo -->
     <rect x="0" y="0" width="24" height="24" fill="#3B35B5" />
     <!-- Left morphism A (Swiss Emerald, r=8..16 around (0,24)); tucks cleanly inside vesica past (12, 13.417) to avoid coincident-arc fringing -->

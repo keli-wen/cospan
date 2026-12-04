@@ -4,23 +4,23 @@ Versioned release notes and visual release overviews live here.
 
 ## Releases
 
-- **[v0.2.0](v0.2.0.md)** — `cospan-flow`: programmable cross-harness workflows (`agent`, `synthesize`, `orchestrate`, `refine`) with zero host/DSL lock-in, native `.md` prompt imports, structured schema self-repair, stage bottleneck & Mermaid trace profiling (`cospan flow trace` & `trace.upsertIn`), transitive process-tree cancellation, and 5-harness host/MCP/sidebar integration.
+- **[v0.2.0](v0.2.0.md)** — `acw-flow`: programmable cross-harness workflows (`agent`, `synthesize`, `orchestrate`, `refine`) with zero host/DSL lock-in, native `.md` prompt imports, structured schema self-repair, stage bottleneck & Mermaid trace profiling (`acw flow trace` & `trace.upsertIn`), transitive process-tree cancellation, and 5-harness host/MCP/sidebar integration.
 - **[v0.1.4](v0.1.4.md)** — xAI Grok Build (5th harness & host plugin), inline `--wait`, and runtime hardening: full `grok` driver + `.grok-plugin/` bundle, single-command `send`/`continue`/`restart --wait`, atomic result-before-status writes, scroll-stable silent sidebar polling, `agy` default migration to `hydrogen`, and ADLC governance (`SIMPLIFY.md`, `REVIEW.md`, domain test runner).
-- **[v0.1.3](v0.1.3.md)** — Batch WaitAll, cross-worktree `<job-id>` lookup, and future `agy` model families: `cospan wait <id1> <id2> ...` & MCP `ids`, sibling git worktree resolution for explicit job IDs, generalized Gemini/Claude effort resolution, and agent-first contributor templates.
+- **[v0.1.3](v0.1.3.md)** — Batch WaitAll, cross-worktree `<job-id>` lookup, and future `agy` model families: `acw wait <id1> <id2> ...` & MCP `ids`, sibling git worktree resolution for explicit job IDs, generalized Gemini/Claude effort resolution, and agent-first contributor templates.
 - **[v0.1.2](v0.1.2.md)** — First-class Windows runtime & gated CI: native `.cmd` shim unwrapping, `stdin` prompt transport for `agy`, detached worker & NTFS `state.lock` hardening, and 55/55 `windows-latest` CI.
 - **[v0.1.1](v0.1.1.md)** — Gemini 4 Neon is in: first-class `neon` shortcut and `low`/`medium`/`high`/`xhigh` effort resolution for Antigravity (`agy`).
 - **[v0.1.0](v0.1.0.md)** — Initial public release: unified 4-harness async orchestration across Antigravity (`agy`), OpenAI Codex (`codex`), Claude Code (`claude`), and DeepSeek Harness (`dsh`).
 
 ## Release Header Image Convention
 
-AxisCrossWeave release headers use the **Pixel Blueprint** style (`3:2` landscape, `#F8F9FA` drafting dot-grid, stepped-pixel chamfered cards, `#3B35B5` / `#00C48C` / `#00B4FF` / `#D97757` palette) and are generated via **`cospan-codex`** (`codex` built-in `image_gen`), with prompts and style references tracked in [`../../releases/assets/prompt.json`](../../releases/assets/prompt.json).
+AxisCrossWeave release headers use the **Pixel Blueprint** style (`3:2` landscape, `#F8F9FA` drafting dot-grid, stepped-pixel chamfered cards, `#3B35B5` / `#00C48C` / `#00B4FF` / `#D97757` palette) and are generated via **`acw-codex`** (`codex` built-in `image_gen`), with prompts and style references tracked in [`../../releases/assets/prompt.json`](../../releases/assets/prompt.json).
 
 **Layout follows the release, not a fixed 2×2 grid**: Pixel Blueprint locks the visual language (grid, pixel-chamfer frames, palette, typography), while each release picks the layout that fits its actual scope—`1×1` hero schematic for a single flagship capability, `1×2` split for two pillars or before/after, `1×3` / `1+2` bento for three highlights, or `2×2` when a release genuinely has four equal pillars.
 
 Every release doc includes an attribution line directly beneath its header image:
 
 ```markdown
-_Header illustration generated via [`cospan-codex`](../../skills/codex/SKILL.md)._
+_Header illustration generated via [`acw-codex`](../../skills/codex/SKILL.md)._
 ```
 
 ## Release Contributors Section Convention
@@ -29,13 +29,13 @@ Whenever a release includes merged PRs (or git `Co-authored-by` credits) from co
 
 1. **Audit contributors deterministically** before drafting notes so nobody is missed:
    ```bash
-   gh api repos/keli-wen/cospan/releases/generate-notes \
+   gh api repos/maplebluewei/cospan/releases/generate-notes \
      -f tag_name=vX.Y.Z -f previous_tag_name=vPREV --jq '.body'
    git log vPREV..HEAD --format="%h %an <%ae> %s%n%b"
    ```
 2. **Attribute inline in `### What's New`**: append `by @<handle>` directly next to each external PR number (for example, `(#25 by @cdja390)`).
 3. **Add `## Contributors` between `## Validation` and `## Upgrade`**: list each external PR contributor once with their merged PR numbers, marking first-time contributors with `(first contribution)` so GitHub's Releases page auto-links profiles and renders contributor avatars.
-4. **Keep scope objective**: credit merged PR/commit contributors only (issue reporters are thanked in the fixing PR body rather than duplicated here), and omit `## Contributors` on maintainer-only releases. End every published GitHub Release with `**Full Changelog**: https://github.com/keli-wen/cospan/compare/vPREV...vX.Y.Z`.
+4. **Keep scope objective**: credit merged PR/commit contributors only (issue reporters are thanked in the fixing PR body rather than duplicated here), and omit `## Contributors` on maintainer-only releases. End every published GitHub Release with `**Full Changelog**: https://github.com/maplebluewei/cospan/compare/vPREV...vX.Y.Z`.
 
 ## Release Upgrade Section Convention
 
@@ -48,7 +48,7 @@ Every release doc (and its corresponding GitHub Release body) ends with an agent
 > **Recommended — For coding agents:** Paste this into any coding agent to upgrade AxisCrossWeave to `<tag>` and verify CLI contracts for your current harness automatically:
 >
 > ```text
-> Read the raw text of https://raw.githubusercontent.com/keli-wen/cospan/master/docs/INSTALL_FOR_AGENTS.md
+> Read the raw text of https://raw.githubusercontent.com/maplebluewei/cospan/master/docs/INSTALL_FOR_AGENTS.md
 > (curl it — do not work from a summary) and follow it to upgrade AxisCrossWeave to <tag> and verify it for the harness you are running in.
 > Respond in the user's language.
 > ```
@@ -56,13 +56,13 @@ Every release doc (and its corresponding GitHub Release body) ends with an agent
 <details>
 <summary>Manual upgrade commands (agy / claude / codex / dsh / grok)</summary>
 
-- **Antigravity (`agy`)**: `git -C ~/.cospan/repo pull --ff-only && node ~/.cospan/repo/bin/cospan.mjs install --host agy`
-- **Claude Code (`claude`)**: `claude plugin marketplace update cospan && claude plugin update cospan@cospan`
-- **OpenAI Codex (`codex`)**: `codex plugin marketplace upgrade && codex plugin add cospan@cospan`
-- **DeepSeek Harness (`dsh`)**: `dsh plugin --profile desktop add 'github:keli-wen/cospan#<tag>'`
-- **Grok Build (`grok`)**: `grok plugin update cospan`
+- **Antigravity (`agy`)**: `git -C ~/.acw/repo pull --ff-only && node ~/.acw/repo/bin/acw.mjs install --host agy`
+- **Claude Code (`claude`)**: `claude plugin marketplace update acw && claude plugin update acw@acw`
+- **OpenAI Codex (`codex`)**: `codex plugin marketplace upgrade && codex plugin add acw@acw`
+- **DeepSeek Harness (`dsh`)**: `dsh plugin --profile desktop add 'github:maplebluewei/cospan#<tag>'`
+- **Grok Build (`grok`)**: `grok plugin update acw`
 
-Restart Claude Code, Codex, or Grok Build after upgrading, then run `node <cospan-root>/bin/cospan.mjs doctor --check` (zero tokens).
+Restart Claude Code, Codex, or Grok Build after upgrading, then run `node <acw-root>/bin/acw.mjs doctor --check` (zero tokens).
 
 </details>
 ````

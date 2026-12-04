@@ -20,7 +20,7 @@ export function repoRoot(cwd = process.cwd()) {
 }
 
 /**
- * Out-of-workspace trajectory & state directory (`~/.cospan/trajectories/<slug>-<sha256_16>/`).
+ * Out-of-workspace trajectory & state directory (`~/.acw/trajectories/<slug>-<sha256_16>/`).
  * Keeps user repositories 100% clean while preserving state and raw delegation trajectories.
  */
 export function workspaceStateDir(root = repoRoot()) {
@@ -48,7 +48,7 @@ export function loadState(root = repoRoot()) {
   }
   const parsed = JSON.parse(raw);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error(`Invalid cospan state file: ${file}`);
+    throw new Error(`Invalid acw state file: ${file}`);
   }
   return parsed;
 }
@@ -221,9 +221,7 @@ export function resolveJob(id, root = repoRoot()) {
   const found = lookupJob(id, root);
   if (!found) {
     die(
-      id
-        ? `no job "${id}" recorded in this repository`
-        : 'no cospan jobs recorded in this repository'
+      id ? `no job "${id}" recorded in this repository` : 'no acw jobs recorded in this repository'
     );
   }
   return found;

@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" role="img" aria-label="AxisCrossWeave Flow">
   <title>AxisCrossWeave Flow</title>
   <g shape-rendering="crispEdges">
-    <!-- Base squircle: Electric Iris-Indigo (#3B35B5) matching cospan-pixel.svg -->
+    <!-- Base squircle: Electric Iris-Indigo (#3B35B5) matching acw-pixel.svg -->
     <g fill="#3B35B5">
       <rect x="3" y="1" width="14" height="1" />
       <rect x="2" y="2" width="16" height="1" />

@@ -1,6 +1,6 @@
 /* global window, document, fetch */
 window.__ModuleLoader__.load({
-  id: 'cospan-dsh',
+  id: 'acw-dsh',
   factory: (require) => {
     var module = { exports: {} };
     var exports = module.exports;
@@ -9,15 +9,15 @@ window.__ModuleLoader__.load({
     const React = require('react');
     const h = React.createElement;
 
-    const TAB_ID = 'cospan-dsh';
-    const TAB_KIND = 'cospan';
-    const STYLE_TAG_ID = 'cospan-dsh/board.css';
+    const TAB_ID = 'acw-dsh';
+    const TAB_KIND = 'acw';
+    const STYLE_TAG_ID = 'acw-dsh/board.css';
 
-    const COSPAN_BOARD_CSS = '__COSPAN_BOARD_CSS_PLACEHOLDER__';
+    const ACW_BOARD_CSS = '__ACW_BOARD_CSS_PLACEHOLDER__';
 
-    /* __COSPAN_JS_START__ */
-    const CospanBoard = globalThis.CospanBoard;
-    /* __COSPAN_JS_END__ */
+    /* __ACW_JS_START__ */
+    const AcwBoard = globalThis.AcwBoard;
+    /* __ACW_JS_END__ */
 
     function ensureStyles() {
       if (typeof document === 'undefined' || !document.head) return;
@@ -27,12 +27,12 @@ window.__ModuleLoader__.load({
         styleEl.id = STYLE_TAG_ID;
         document.head.appendChild(styleEl);
       }
-      if (styleEl.textContent !== COSPAN_BOARD_CSS) {
-        styleEl.textContent = COSPAN_BOARD_CSS;
+      if (styleEl.textContent !== ACW_BOARD_CSS) {
+        styleEl.textContent = ACW_BOARD_CSS;
       }
     }
 
-    function CospanEmblem(props) {
+    function AcwEmblem(props) {
       const size = (props && props.size) || 15;
       return h(
         'svg',
@@ -117,23 +117,23 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function CospanTabTitle(props) {
+    function AcwTabTitle(props) {
       const info = props && typeof props.useTabInfo === 'function' ? props.useTabInfo() : null;
-      const label = (info && info.tab && info.tab.title) || 'cospan';
+      const label = (info && info.tab && info.tab.title) || 'acw';
       return h(
         React.Fragment,
         null,
         h(
           'span',
           { style: { display: 'inline-flex', marginRight: 6, alignItems: 'center' } },
-          h(CospanEmblem, { size: 15 })
+          h(AcwEmblem, { size: 15 })
         ),
         label
       );
     }
 
     function createHeaderAction(ctx) {
-      return function CospanHeaderAction() {
+      return function AcwHeaderAction() {
         const onClick = React.useCallback(() => {
           try {
             const target =
@@ -156,18 +156,18 @@ window.__ModuleLoader__.load({
           'button',
           {
             type: 'button',
-            className: 'cospan-dsh-header-btn cospan-mono',
+            className: 'acw-dsh-header-btn acw-mono',
             onClick,
             title:
               'AxisCrossWeave · Cross-harness delegation & workflows (agy, codex, claude, dsh, grok, flow)',
           },
-          h(CospanEmblem, { size: 15 }),
-          h('span', null, 'cospan')
+          h(AcwEmblem, { size: 15 }),
+          h('span', null, 'acw')
         );
       };
     }
 
-    class CospanErrorBoundary extends React.Component {
+    class AcwErrorBoundary extends React.Component {
       constructor(props) {
         super(props);
         this.state = { error: null };
@@ -181,22 +181,22 @@ window.__ModuleLoader__.load({
         if (this.state.error) {
           return h(
             'div',
-            { className: 'cospan-board', style: { padding: '16px', gap: '8px' } },
+            { className: 'acw-board', style: { padding: '16px', gap: '8px' } },
             h(
               'div',
-              { style: { fontWeight: 600, color: 'var(--cospan-error-ink)' } },
+              { style: { fontWeight: 600, color: 'var(--acw-error-ink)' } },
               'AxisCrossWeave sidebar error'
             ),
             h(
               'div',
-              { className: 'cospan-mono', style: { fontSize: '11px' } },
+              { className: 'acw-mono', style: { fontSize: '11px' } },
               String((this.state.error && this.state.error.message) || this.state.error)
             ),
             h(
               'button',
               {
                 type: 'button',
-                className: 'cospan-action-btn',
+                className: 'acw-action-btn',
                 onClick: () => this.setState({ error: null }),
               },
               'Retry'
@@ -207,11 +207,11 @@ window.__ModuleLoader__.load({
       }
     }
 
-    async function postCospanCtl(sessionId, payload) {
+    async function postAcwCtl(sessionId, payload) {
       if (!sessionId) {
         return { ok: false, error: 'No active DSH session' };
       }
-      const res = await fetch('api/cospan/ctl', {
+      const res = await fetch('api/acw/ctl', {
         method: 'POST',
         credentials: 'same-origin',
         cache: 'no-store',
@@ -237,7 +237,7 @@ window.__ModuleLoader__.load({
     }
 
     function createSidebarBody() {
-      function CospanSidebarMount(props) {
+      function AcwSidebarMount(props) {
         const sessionId = (props && props.sessionId) || null;
         const inputActions = (props && props.inputActions) || null;
         const containerRef = React.useRef(null);
@@ -249,7 +249,7 @@ window.__ModuleLoader__.load({
         React.useEffect(() => {
           ensureStyles();
           const node = containerRef.current;
-          if (!node || !CospanBoard || typeof CospanBoard.mount !== 'function') return undefined;
+          if (!node || !AcwBoard || typeof AcwBoard.mount !== 'function') return undefined;
 
           const adapter = {
             host: 'dsh',
@@ -281,21 +281,21 @@ window.__ModuleLoader__.load({
                   notice: 'Open a conversation session to view workspace tasks.',
                 };
               }
-              return postCospanCtl(sessionRef.current, { action: 'list', scope });
+              return postAcwCtl(sessionRef.current, { action: 'list', scope });
             },
             async fetchDetail(jobId) {
               if (!sessionRef.current) return { ok: false };
-              return postCospanCtl(sessionRef.current, { action: 'detail', id: jobId });
+              return postAcwCtl(sessionRef.current, { action: 'detail', id: jobId });
             },
             async cancelJob(jobId) {
               if (!sessionRef.current) {
                 return { ok: false, message: 'No active DSH session.' };
               }
-              return postCospanCtl(sessionRef.current, { action: 'cancel', id: jobId });
+              return postAcwCtl(sessionRef.current, { action: 'cancel', id: jobId });
             },
           };
 
-          const instance = CospanBoard.mount(node, adapter);
+          const instance = AcwBoard.mount(node, adapter);
           return () => instance.destroy();
         }, []);
 
@@ -319,8 +319,8 @@ window.__ModuleLoader__.load({
         });
       }
 
-      return function CospanSidebarBody(props) {
-        return h(CospanErrorBoundary, null, h(CospanSidebarMount, props));
+      return function AcwSidebarBody(props) {
+        return h(AcwErrorBoundary, null, h(AcwSidebarMount, props));
       };
     }
 
@@ -337,19 +337,19 @@ window.__ModuleLoader__.load({
             id: TAB_ID,
             kind: TAB_KIND,
             priority: 'extension',
-            title: () => 'cospan',
+            title: () => 'acw',
             guide: [
               {
-                id: 'cospan',
+                id: 'acw',
                 order: 26,
-                title: () => 'cospan',
+                title: () => 'acw',
                 description: () =>
                   'Cross-harness delegation & workflows · agy, codex, claude, dsh, grok & flow',
-                icon: CospanEmblem,
+                icon: AcwEmblem,
               },
             ],
           }),
-        'cospan: sidebar tab type'
+        'acw: sidebar tab type'
       );
 
       ctx.effect(
@@ -357,18 +357,15 @@ window.__ModuleLoader__.load({
           ctx.slots.inject('sidebar.right.pane.tab', () =>
             ctx.slots.register({ name: 'sidebar.right.pane.tab', key: TAB_ID }, SidebarBody)
           ),
-        'cospan: sidebar tab body'
+        'acw: sidebar tab body'
       );
 
       ctx.effect(
         () =>
           ctx.slots.inject('sidebar.right.pane.tab.title', () =>
-            ctx.slots.register(
-              { name: 'sidebar.right.pane.tab.title', key: TAB_ID },
-              CospanTabTitle
-            )
+            ctx.slots.register({ name: 'sidebar.right.pane.tab.title', key: TAB_ID }, AcwTabTitle)
           ),
-        'cospan: sidebar tab title'
+        'acw: sidebar tab title'
       );
 
       ctx.effect(
@@ -377,13 +374,13 @@ window.__ModuleLoader__.load({
             ctx.slots.register(
               {
                 name: 'conversation.session.header.actions',
-                id: 'cospan-header-action',
+                id: 'acw-header-action',
                 order: 16,
               },
               HeaderAction
             )
           ),
-        'cospan: session header button'
+        'acw: session header button'
       );
     }
 

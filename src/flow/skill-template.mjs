@@ -26,7 +26,8 @@ const FLOW_EXAMPLE_SNIPPET = [
   '  let coderSession = await coderAgent.run(`${devPrompt}\\n\\n${issuePrompt}`, {',
   "    stage: 'dev',",
   '  });',
-  '  const unresolvedReviewNotes = [];',
+  '  const unresolvedBlockers = [];',
+  '  const simplificationNotes = [];',
   '',
   '  coderSession = await refine(coderSession, {',
   '    evaluator: codeReviewer,',
@@ -36,9 +37,7 @@ const FLOW_EXAMPLE_SNIPPET = [
   '  });',
   '  if (coderSession.blocked) return coderSession; // halt only on true P0 blockers',
   '  if (!coderSession.passed) {',
-  '    unresolvedReviewNotes.push(',
-  '      `Review note: ${coderSession.feedback || coderSession.summary}`',
-  '    );',
+  '    unresolvedBlockers.push(coderSession.feedback || coderSession.summary);',
   '  }',
   '',
   '  coderSession = await refine(coderSession, {',
@@ -49,15 +48,19 @@ const FLOW_EXAMPLE_SNIPPET = [
   '  });',
   '  if (coderSession.blocked) return coderSession;',
   '  if (!coderSession.passed) {',
-  '    unresolvedReviewNotes.push(',
-  '      `Simplification note: ${coderSession.feedback || coderSession.summary}`',
-  '    );',
+  '    simplificationNotes.push(coderSession.feedback || coderSession.summary);',
   '  }',
   '',
-  '  const notesSuffix = unresolvedReviewNotes.length',
-  "    ? `\\n\\n## Residual Notes\\n- ${unresolvedReviewNotes.join('\\n- ')}`",
+  '  const blockerSuffix = unresolvedBlockers.length',
+  '    ? `\\n\\n## Unresolved Review Blockers (Requires Human/Host Sign-Off — Do Not Auto-Merge)' +
+    "\\n- ${unresolvedBlockers.join('\\n- ')}`",
   "    : '';",
-  '  const openPrPrompt = `Run verification checks and open the PR.${notesSuffix}`;',
+  '  const simplifySuffix = simplificationNotes.length',
+  '    ? `\\n\\n## Optional Simplification Notes (non-blocking)' +
+    "\\n- ${simplificationNotes.join('\\n- ')}`",
+  "    : '';",
+  '  const openPrPrompt =',
+  '    `Run verification checks and open the PR.${blockerSuffix}${simplifySuffix}`;',
   "  const publishedSession = await coderSession.continue(openPrPrompt, { stage: 'pr' });",
   '  // Best-effort post-step: attach trace.upsertIn(prBody) via JS/gh after `pr` finishes',
   '  return publishedSession;',
@@ -67,53 +70,59 @@ const FLOW_EXAMPLE_SNIPPET = [
 
 const CORE_FLOW_PRINCIPLES =
   `## Core Flow Principles\n\n` +
-  `1. **Keep \`.mjs\` pure orchestration**: Do not bury giant multi-line prompt string ` +
+  `1. **Default to \`<workspace>/.cospan/flows/<name>/\` when authoring flows**: Save any ` +
+  `workflow that references repo docs, verification gates, or branch conventions ` +
+  `(\`AGENTS.md\`, \`REVIEW.md\`, \`SIMPLIFY.md\`, test commands) inside ` +
+  `\`<workspace>/.cospan/flows/<name>/flow.mjs\` so it stays version-controlled and shared ` +
+  `with the repo (workspace flows automatically shadow same-named global flows). Reserve ` +
+  `\`~/.cospan/flows/<name>/\` strictly for personal, repo-agnostic utilities.\n` +
+  `2. **Keep \`.mjs\` pure orchestration**: Do not bury giant multi-line prompt string ` +
   `arrays inside \`.mjs\`. Reference repo-native docs via path pointers ` +
   `(\`Follow REVIEW.md\`, \`Follow .agents/skills/...\`) or package flow-specific prompts ` +
   `alongside \`flow.mjs\` in \`.cospan/flows/<name>/\` and import them via ` +
   `\`import devPrompt from './dev.md'\` (\`.md\` and \`.txt\` imports resolve to UTF-8 ` +
   `strings natively).\n` +
-  `2. **Progressive disclosure over prompt stuffing**: Pass compact L0 pointers/manifests ` +
+  `3. **Progressive disclosure over prompt stuffing**: Pass compact L0 pointers/manifests ` +
   `(issue ID, \`baseHead\`, changed/untracked file list, \`diff --stat\`) and let agents ` +
   `fetch diffs and files via commands on demand instead of pasting raw diffs or full ` +
   `manuals.\n` +
-  `3. **Closed session pipelines**: Chain \`let coderSession = await coderAgent.run(...); ` +
+  `4. **Closed session pipelines**: Chain \`let coderSession = await coderAgent.run(...); ` +
   `coderSession = await refine(coderSession, ...); ` +
   `return await coderSession.continue(...)\` directly with zero wrapper unwrapping.\n` +
-  `4. **Occam's Razor on primitives**: Use plain JS \`await\` / \`if\` / \`Promise.all\` ` +
+  `5. **Occam's Razor on primitives**: Use plain JS \`await\` / \`if\` / \`Promise.all\` ` +
   `for simple chaining, branching, and fan-out; reach for \`synthesize\`, \`orchestrate\`, ` +
   `or \`refine\` only when blind deliberation, dynamic fan-out, or stateful ` +
   `evaluation-optimization loops add real value.\n` +
-  `5. **Progress-first resilience (halt only on true P0 \`blocked\`)**: A workflow ` +
-  `should finish and deliver an artifact (PR, branch, report) instead of aborting after ` +
-  `hours over minor residual feedback. Reserve early exits strictly for \`session.blocked\` ` +
-  `(true P0 blockers: broken invariant, security/data-loss risk, or missing human ` +
-  `decision); when \`refine()\` exhausts \`maxRounds\` with non-blocking \`revise\` ` +
-  `notes, keep the pipeline moving and surface \`session.feedback || session.summary\` ` +
-  `transparently in the final deliverable/PR.\n` +
-  `6. **Parallelize orthogonal work and read-only evaluators**: Fan out independent ` +
+  `6. **Progress-first resilience — never downgrade unresolved review blockers**: Reserve ` +
+  `early aborts for \`session.blocked\` (true P0 hazards: broken invariants, security/data-loss ` +
+  `risk, or missing human decision). When a correctness \`review\` loop exhausts \`maxRounds\` ` +
+  `with real \`revise\` blockers still open, keep the deliverable moving but surface them ` +
+  `prominently as **Unresolved Review Blockers requiring human/host sign-off**—never relabel ` +
+  `them as \`non-blocking\`. Reserve non-blocking \`FYI\` downgrades strictly for optional ` +
+  `polish passes such as \`simplify\` (capped at \`maxRounds: 1\`).\n` +
+  `7. **Parallelize orthogonal work and read-only evaluators**: Fan out independent ` +
   `read-only review or verification lenses together (via \`Promise.all\` or \`synthesize\`) ` +
   `and consolidate their findings into a single fix pass rather than chaining separate ` +
   `review-fix loops back to back. Partition parallel writers by core conflict domain ` +
   `rather than strict zero-file overlap—assign a single owner or final merge step for ` +
   `shared hotspot files (locales, registries, route tables, shared headers) instead of ` +
   `serializing otherwise independent work.\n` +
-  `7. **Verify locally before external side effects**: Run fast targeted checks during ` +
+  `8. **Verify locally before external side effects**: Run fast targeted checks during ` +
   `iteration, then complete full gates and isolated interactive/smoke verification ` +
   `*before* preview deployments, PR publication, or external notifications so defects ` +
   `are caught before triggering repeated build-and-deploy cycles.\n` +
-  `8. **Keep machine facts out of LLM copy-paste**: Prefer deterministic tool/JS ground ` +
+  `9. **Keep machine facts out of LLM copy-paste**: Prefer deterministic tool/JS ground ` +
   `truth over asking LLMs to transcribe structured payloads or regex-parsing their ` +
   `prose—\`refine()\` builds L0 git manifests automatically, and post-step telemetry ` +
   `(such as attaching \`trace.toMarkdown()\` / \`trace.upsertIn(body)\` to a PR/MR via ` +
   `\`gh pr edit\`) should run in best-effort JS (\`try/catch\`) *after* the publishing ` +
   `turn finishes so the timeline is complete, verbatim, and never fails delivery.\n` +
-  `9. **Self-evident, unabbreviated names in \`.mjs\`**: Since \`.mjs\` has no static type ` +
+  `10. **Self-evident, unabbreviated names in \`.mjs\`**: Since \`.mjs\` has no static type ` +
   `annotations, avoid abbreviations or vague names (\`work\`, \`task\`, \`note\`, \`res\`) ` +
   `in the core loop—name agents by role (\`coderAgent\`, \`codeReviewer\`, ` +
   `\`diffSimplifier\`), resumable handles \`...Session\` (\`coderSession\`), model inputs ` +
   `\`...Prompt\` / \`...Instructions\` (\`issuePrompt\`, \`openPrPrompt\`), and intermediate ` +
-  `data by full domain nouns (\`unresolvedReviewNotes\`).\n\n`;
+  `data by full domain nouns (\`unresolvedBlockers\`).\n\n`;
 
 function renderPrimitivesBody() {
   return (
@@ -160,9 +169,9 @@ function renderPrimitivesBody() {
 }
 
 const FLOW_STORAGE_NOTE =
-  'Run saved flows — folder-packaged (`<workspace>/.cospan/flows/<name>/flow.mjs` or ' +
-  '`~/.cospan/flows/<name>/flow.mjs` with colocated `.md` prompts) or single-file ' +
-  '(`<name>.mjs`) — or pass an explicit `.mjs` file / flow directory path';
+  'Run saved flows — workspace-first (`<workspace>/.cospan/flows/<name>/flow.mjs`, ' +
+  'default for repo workflows and shadowing global `~/.cospan/flows/<name>/flow.mjs`, ' +
+  'or single-file `<name>.mjs`) — or pass an explicit `.mjs` file / flow directory path';
 
 export function renderAgyFlowSkill({
   cospanBin = COSPAN_BIN_PATH,

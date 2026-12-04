@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { resolveAgyModel } from '../../src/drivers/agy.mjs';
 import * as flowExports from '../../src/flow/index.mjs';
+import { listFlows, loadFlowRunner, resolveFlowFile } from '../../src/flow/loader.mjs';
 import { renderAgyFlowSkill, renderCodexFlowSkill } from '../../src/flow/skill-template.mjs';
 import { loadState, workspaceStateDir } from '../../src/job-store.mjs';
 import { callTool } from '../../src/mcp/tools.mjs';
@@ -337,8 +339,45 @@ test('skill-template renders 4 primitives, Core Flow Principles, and Session exa
     assert.match(text, /if \(coderSession\.blocked\) return coderSession;/);
     assert.match(text, /coderSession = await refine\(coderSession, \{\s*evaluator: codeReviewer/);
     assert.match(text, /coderSession = await refine\(coderSession, \{\s*evaluator: diffSimplifier/);
+    assert.match(text, /Default to `<workspace>\/\.cospan\/flows\/<name>\/` when authoring flows/);
+    assert.match(text, /never downgrade unresolved review blockers/i);
+    assert.match(text, /Unresolved Review Blockers/);
     assert.match(text, /coderSession\.continue\(openPrPrompt/);
   }
   assert.match(agySkill, /name: cospan-flow/);
   assert.match(codexSkill, /name: flow/);
+
+  const repoRootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const bundledFlowSkill = fs.readFileSync(
+    path.join(repoRootDir, 'skills', 'flow', 'SKILL.md'),
+    'utf8'
+  );
+  assert.equal(
+    bundledFlowSkill,
+    renderCodexFlowSkill({ cospanBin: '<skill-dir>/../../bin/cospan.mjs' })
+  );
+});
+
+test('in-repo .cospan/flows ships loadable workspace dev and review presets', async () => {
+  const repoRootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const wsFlows = listFlows(repoRootDir).filter((item) => item.scope === 'workspace');
+  assert.deepEqual(
+    wsFlows.map((item) => item.name),
+    ['dev', 'review']
+  );
+
+  for (const name of ['dev', 'review']) {
+    const resolved = resolveFlowFile(name, repoRootDir);
+    assert.equal(resolved.scope, 'workspace');
+    const runner = await loadFlowRunner(resolved.filePath);
+    assert.equal(typeof runner, 'function');
+  }
+
+  const devSrc = fs.readFileSync(
+    path.join(repoRootDir, '.cospan', 'flows', 'dev', 'flow.mjs'),
+    'utf8'
+  );
+  assert.match(devSrc, /Unresolved Review Blockers/);
+  assert.match(devSrc, /REVIEW_MAX_ROUNDS = 2/);
+  assert.match(devSrc, /SIMPLIFY_MAX_ROUNDS = 1/);
 });

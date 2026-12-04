@@ -1,3 +1,4 @@
+// Plain read-only review flow (no edits, no refix loop). For end-to-end dev + refix, see ../dev/flow.mjs.
 import { agent } from 'cospan/flow';
 import scopeInstructions from './scope.md';
 
@@ -9,7 +10,7 @@ const codeReviewer = agent('codex/gpt-6.2-sol', {
 });
 
 const diffSimplifier = agent('agy/gemini-4-neon', {
-  effort: 'xhigh',
+  effort: 'high',
   readonly: true,
   role: 'simplifier',
   instructions: `Read and follow SIMPLIFY.md (respecting REVIEW.md §4 scope boundaries).\n\n${scopeInstructions}`,

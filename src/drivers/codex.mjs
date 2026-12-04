@@ -2,6 +2,7 @@ import { createActivityTracker, createParser, excerpt } from '../observation.mjs
 import { BUILTIN_CONFIG, loadEffectiveConfig } from '../targets.mjs';
 
 const VALID_EFFORTS = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']);
+const TRANSIENT_RECONNECT_RE = /^reconnecting\b/i;
 
 function cleanCodexStderr(stderr) {
   return String(stderr || '')
@@ -139,18 +140,29 @@ function finalizeCodexStream({
   streamErrorMessage,
   itemErrors,
   turnCompleted,
+  turnFailed = false,
+  recoveredStreamErrors = [],
   lastAgentMessage,
   threadId,
   usage,
 }) {
+  const recovered = [...recoveredStreamErrors];
+  let finalError = streamErrorMessage;
+  if (!turnFailed && turnCompleted && finalError && TRANSIENT_RECONNECT_RE.test(finalError)) {
+    if (!recovered.includes(finalError)) recovered.push(finalError);
+    finalError = null;
+  }
   const native = {
     target: 'codex',
     exit_code: exitCode,
-    ...(streamErrorMessage ? { stream_error: excerpt(streamErrorMessage, 512).text } : {}),
+    ...(finalError ? { stream_error: excerpt(finalError, 512).text } : {}),
+    ...(recovered.length
+      ? { recovered_stream_errors: recovered.map((m) => excerpt(m, 512).text) }
+      : {}),
     ...(itemErrors.length ? { errors: itemErrors } : {}),
   };
-  if (streamErrorMessage) {
-    return { payload: null, streamFailure: streamErrorMessage, native };
+  if (turnFailed || finalError) {
+    return { payload: null, streamFailure: finalError || 'Codex turn failed.', native };
   }
   if (turnCompleted || (typeof lastAgentMessage === 'string' && lastAgentMessage.length > 0)) {
     return {
@@ -277,8 +289,11 @@ export const codexDriver = {
     let threadId = null;
     let lastAgentMessage = null;
     let turnCompleted = false;
+    let turnFailed = false;
     let usage = null;
     let streamErrorMessage = null;
+    const transientReconnectErrors = [];
+    const recoveredStreamErrors = [];
     const itemErrors = [];
     const projCtx = {
       tracker,
@@ -318,14 +333,38 @@ export const codexDriver = {
         if (type === 'turn.completed') {
           turnCompleted = true;
           usage = event.usage || null;
+          if (!turnFailed && streamErrorMessage && TRANSIENT_RECONNECT_RE.test(streamErrorMessage)) {
+            for (const msg of transientReconnectErrors) {
+              if (!recoveredStreamErrors.includes(msg)) recoveredStreamErrors.push(msg);
+            }
+            if (!recoveredStreamErrors.includes(streamErrorMessage)) {
+              recoveredStreamErrors.push(streamErrorMessage);
+            }
+            tracker.warn(
+              `Recovered from transient Codex reconnect: ${excerpt(streamErrorMessage, 240).text}`
+            );
+            streamErrorMessage = null;
+          }
           return true;
         }
         if (type === 'turn.failed') {
+          turnFailed = true;
           streamErrorMessage = event.error?.message || 'Codex turn failed.';
           return true;
         }
         if (type === 'error') {
-          streamErrorMessage = event.message || 'Codex stream error.';
+          const msg = event.message || 'Codex stream error.';
+          if (TRANSIENT_RECONNECT_RE.test(msg)) {
+            if (!transientReconnectErrors.includes(msg)) transientReconnectErrors.push(msg);
+            if (turnCompleted && !turnFailed) {
+              if (!recoveredStreamErrors.includes(msg)) recoveredStreamErrors.push(msg);
+              tracker.warn(`Post-completion transient Codex reconnect notice: ${excerpt(msg, 240).text}`);
+            } else {
+              streamErrorMessage = msg;
+            }
+          } else {
+            streamErrorMessage = msg;
+          }
           return false;
         }
         dispatchItemEvent(type, event?.item);
@@ -337,6 +376,8 @@ export const codexDriver = {
           streamErrorMessage,
           itemErrors,
           turnCompleted,
+          turnFailed,
+          recoveredStreamErrors,
           lastAgentMessage,
           threadId,
           usage,

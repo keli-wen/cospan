@@ -76,12 +76,12 @@ const CORE_FLOW_PRINCIPLES =
   `\`<workspace>/.cospan/flows/<name>/flow.mjs\` so it stays version-controlled and shared ` +
   `with the repo (workspace flows automatically shadow same-named global flows). Reserve ` +
   `\`~/.cospan/flows/<name>/\` strictly for personal, repo-agnostic utilities.\n` +
-  `2. **Keep \`.mjs\` pure orchestration**: Do not bury giant multi-line prompt string ` +
-  `arrays inside \`.mjs\`. Reference repo-native docs via path pointers ` +
-  `(\`Follow REVIEW.md\`, \`Follow .agents/skills/...\`) or package flow-specific prompts ` +
-  `alongside \`flow.mjs\` in \`.cospan/flows/<name>/\` and import them via ` +
-  `\`import devPrompt from './dev.md'\` (\`.md\` and \`.txt\` imports resolve to UTF-8 ` +
-  `strings natively).\n` +
+  `2. **Keep \`.mjs\` pure orchestration & never wrap repo docs**: Reference repo-native ` +
+  `guides directly via path pointers (\`Follow AGENTS.md\`, \`Follow REVIEW.md\`, ` +
+  `\`Follow SIMPLIFY.md\`)—never restate them into duplicate wrapper \`.md\` files. Only ` +
+  `colocate a \`.md\` file alongside \`flow.mjs\` for genuinely flow-specific prompt text ` +
+  `and import it via \`import taskPrompt from './task.md'\` (\`.md\` and \`.txt\` resolve ` +
+  `to UTF-8 strings natively).\n` +
   `3. **Progressive disclosure over prompt stuffing**: Pass compact L0 pointers/manifests ` +
   `(issue ID, \`baseHead\`, changed/untracked file list, \`diff --stat\`) and let agents ` +
   `fetch diffs and files via commands on demand instead of pasting raw diffs or full ` +

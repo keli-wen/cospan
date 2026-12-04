@@ -1,11 +1,6 @@
 // End-to-end repo dev flow with optional scope tightening, parallel review + simplify,
 // and a refix loop that protects unresolved review blockers from silent non-blocking downgrades.
 import { agent, refine } from 'cospan/flow';
-import scopeInstructions from './scope.md';
-import devInstructions from './dev.md';
-import reviewInstructions from './review.md';
-import simplifyInstructions from './simplify.md';
-import deliverPrompt from './deliver.md';
 
 const SCOPE_SCHEMA = {
   type: 'object',
@@ -38,14 +33,21 @@ const scopeTightener = agent('agy/gemini-4-neon', {
   role: 'architect',
   timeout: '5m',
   schema: SCOPE_SCHEMA,
-  instructions: scopeInstructions,
+  instructions:
+    'Read AGENTS.md (max 3-5 fast reads; do not read full files or run tests). ' +
+    'Return action="skip" if module boundaries and non-goals are already clear, or ' +
+    'action="tighten" with <=15 bullet scopedConstraints locking module ownership, ' +
+    'contract guardrails, and non-goals.',
 });
 
 const coderAgent = agent(CODER_SPEC, {
   effort: 'xhigh',
   role: 'coder',
   timeout: '60m',
-  instructions: devInstructions,
+  instructions:
+    'Read and follow AGENTS.md, CONTRIBUTING.md, tests/README.md, and SIMPLIFY.md. ' +
+    'Implement the requested scope cleanly, run targeted offline checks for touched surfaces, ' +
+    'and leave a concise summary.',
 });
 
 const codeReviewer = agent('codex/gpt-6.2-sol', {
@@ -54,7 +56,11 @@ const codeReviewer = agent('codex/gpt-6.2-sol', {
   role: 'reviewer',
   timeout: '30m',
   schema: VERDICT_SCHEMA,
-  instructions: reviewInstructions,
+  instructions:
+    'Read and follow AGENTS.md, REVIEW.md, and CONTRIBUTING.md. ' +
+    'Inspect changes via git diff <baseHead>. Return verdict="pass" when Blocker === 0, ' +
+    '"revise" with file:line fixes for reproducible Blockers/contract drift, or "blocked" ' +
+    'only for unrecoverable P0 hazards. On round > 0, check prior findings and regressions only.',
 });
 
 const diffSimplifier = agent('agy/gemini-4-neon', {
@@ -63,8 +69,17 @@ const diffSimplifier = agent('agy/gemini-4-neon', {
   role: 'simplifier',
   timeout: '20m',
   schema: VERDICT_SCHEMA,
-  instructions: simplifyInstructions,
+  instructions:
+    'Read and follow SIMPLIFY.md (respecting AGENTS.md and REVIEW.md §4). ' +
+    'Audit newly written code via git diff <baseHead>. Return verdict="pass" if already lean, ' +
+    'or "revise" with concrete file:line cuts (never "blocked"). On round > 0, verify prior cuts only.',
 });
+
+const DELIVER_PROMPT =
+  'Run AGENTS.md Base Verification Gate (plus CONTRIBUTING.md surface checks), commit cleanly ' +
+  'on the current branch without pushing or opening a PR unless explicitly authorized, and ' +
+  'return a <=15-line delivery summary (flag any Unresolved Review Blockers below at the top ' +
+  'as NEEDS_HUMAN_REVIEW — DO NOT AUTO-MERGE).';
 
 function buildL0ManifestPrompt(session, round) {
   const baseHead = session.baseHead || 'HEAD';
@@ -207,7 +222,7 @@ export default async ({ prompt: issuePrompt }) => {
     : '';
 
   // 4. Final repo verification gates & clean local commit
-  return await coderSession.continue(`${deliverPrompt}${blockerSection}${simplifySection}`, {
+  return await coderSession.continue(`${DELIVER_PROMPT}${blockerSection}${simplifySection}`, {
     stage: 'deliver',
   });
 };

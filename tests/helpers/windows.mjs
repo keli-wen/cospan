@@ -6,7 +6,14 @@ import { pathToFileURL } from 'node:url';
 import { COSPAN_BIN, FAKE_FILES, MCP_SERVER, ROOT_DIR } from './paths.mjs';
 
 export { COSPAN_BIN, FAKE_FILES, MCP_SERVER, ROOT_DIR };
-export const TARGET_BIN_ENV_VARS = ['AGY_BIN', 'CODEX_BIN', 'CLAUDE_BIN', 'DSH_BIN', 'GROK_BIN'];
+export const TARGET_BIN_ENV_VARS = [
+  'AGY_BIN',
+  'CODEX_BIN',
+  'CLAUDE_BIN',
+  'DSH_BIN',
+  'GROK_BIN',
+  'CURSOR_BIN',
+];
 export const WIN_ONLY = { skip: process.platform !== 'win32', timeout: 60000 };
 
 export function rmTree(dir) {
@@ -86,7 +93,8 @@ export function createCmdShimFixture(prefix) {
     } else {
       fs.copyFileSync(fakePath, destScript);
     }
-    shims[id] = writeNpmCmdShim(binDir, id, `scripts\\fake-${id}.mjs`);
+    const shimName = id === 'cursor' ? 'cursor-agent' : id;
+    shims[id] = writeNpmCmdShim(binDir, shimName, `scripts\\fake-${id}.mjs`);
   }
 
   const nodeDir = path.dirname(process.execPath);

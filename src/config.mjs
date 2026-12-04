@@ -9,6 +9,8 @@ export const TARGET_MODEL_SHORTCUTS = {
   claude: ['sonnet', 'opus', 'haiku', 'fable'],
   dsh: ['flash', 'pro', 'v4.1-flash', 'v4-pro'],
   grok: ['build', 'fast'],
+  // Cursor has no built-in aliases; `auto` keeps the account default (no --model).
+  cursor: ['auto'],
 };
 
 export const BUILTIN_CONFIG = {
@@ -44,6 +46,10 @@ export const BUILTIN_CONFIG = {
       effort: 'high',
       askModel: 'inherit',
       askEffort: 'low',
+    },
+    cursor: {
+      model: 'inherit',
+      askModel: 'inherit',
     },
   },
   mappings: {
@@ -87,6 +93,9 @@ export const BUILTIN_CONFIG = {
       build: 'grok-4.7',
       fast: 'grok-4.7-build-fast',
     },
+    // Intentionally empty: upstream requires full model IDs from `agent models`.
+    // Users can define `mappings.cursor.<alias>` in ~/.cospan/config.json.
+    cursor: {},
   },
 };
 

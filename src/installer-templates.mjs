@@ -73,6 +73,19 @@ const TARGET_DOCS = {
       'Delegate repository research, fast code review, real-time web/X research and ' +
       'verification, second-opinion debugging, or scoped implementation tasks to Grok Build CLI.',
   },
+  cursor: {
+    title: 'Cursor Agent CLI (`cursor-agent` / `agent`)',
+    defaultNote:
+      'defaults to `auto` (inherit) so no `--model` is sent and the Cursor account ' +
+      'default is kept; upstream has no built-in model aliases, so pass full model IDs ' +
+      'from `agent models` or define `mappings.cursor` in your config',
+    effortsNote:
+      'Cursor Agent CLI has no `--effort` flag, so cospan ignores effort overrides for ' +
+      'this target and emits no effort flag',
+    strengths:
+      'Delegate repository research, code review, scoped implementation and refactors ' +
+      'to the Cursor Agent CLI while keeping its native toolchain and workspace permissions.',
+  },
 };
 
 function renderAgyTargetExtraSection(targetId) {

@@ -83,7 +83,7 @@ const RPC_METHODS = {
       serverInfo: { name: 'cospan', version: COSPAN_VERSION },
       instructions:
         'Use cospan_send + cospan_wait (always passing your workspace `cwd`) to delegate tasks ' +
-        'to external headless harnesses (`agy`, `codex`, `claude`, `dsh`, `grok`), or ' +
+        'to external headless harnesses (`agy`, `codex`, `claude`, `dsh`, `grok`, `cursor`), or ' +
         'cospan_flow + cospan_wait to run programmable cross-harness workflows, and collect ' +
         'results cleanly without polling.',
     };

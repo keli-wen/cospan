@@ -24,6 +24,7 @@ const {
   claude: FAKE_CLAUDE,
   dsh: FAKE_DSH,
   grok: FAKE_GROK,
+  cursor: FAKE_CURSOR,
 } = FAKE_FILES;
 
 function openMcpSession(serverPath, env = process.env) {
@@ -84,7 +85,7 @@ function assertVerbatimSkillContract(skillText, targetId) {
 }
 
 function assertReferenceExclusive(skillsRoot, prefix, relPath, ownerId, patterns, rejectRe) {
-  for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok']) {
+  for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok', 'cursor']) {
     const refPath = path.join(skillsRoot, `${prefix}${id}`, 'references', relPath);
     assert.equal(fs.existsSync(refPath), id === ownerId);
   }
@@ -98,7 +99,7 @@ function assertReferenceExclusive(skillsRoot, prefix, relPath, ownerId, patterns
 
 function assertRenderedCodexSkills(codexPkgRoot) {
   const skillsRoot = path.join(codexPkgRoot, 'skills');
-  for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok']) {
+  for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok', 'cursor']) {
     assertVerbatimSkillContract(fs.readFileSync(path.join(skillsRoot, id, 'SKILL.md'), 'utf8'), id);
   }
   const agySkill = fs.readFileSync(path.join(skillsRoot, 'agy', 'SKILL.md'), 'utf8');
@@ -160,7 +161,7 @@ function assertAgyReferences(agyPluginDir, platform = process.platform) {
     liveSearchForbid
   );
   const agyFlow = fs.readFileSync(path.join(skillsRoot, 'cospan-flow', 'SKILL.md'), 'utf8');
-  assert.match(agyFlow, /Orchestrate `agy`, `codex`, `claude`, `dsh`, and `grok`/);
+  assert.match(agyFlow, /Orchestrate `agy`, `codex`, `claude`, `dsh`, `grok`, and `cursor`/);
   assert.match(agyFlow, /`grok\//);
   const agyDraw = fs.readFileSync(path.join(skillsRoot, 'cospan-codex/references/draw.md'), 'utf8');
   if (platform === 'win32') {
@@ -257,11 +258,12 @@ test('host installer mounts all detected targets and adheres to host schemas', a
       claude: mkTarget('claude', FAKE_CLAUDE, '2.1.322-fake'),
       dsh: mkTarget('dsh', FAKE_DSH, '0.2.2-rc.1-fake'),
       grok: mkTarget('grok', FAKE_GROK, '1.0.93-fake'),
+      cursor: mkTarget('cursor', FAKE_CURSOR, '2026.12.04-fake'),
     };
 
     const agyPluginsRoot = path.join(tmp, 'agy-plugins');
     const agyRes = installForAgyHost({ discovered, pluginsRoot: agyPluginsRoot });
-    const targets = ['agy', 'codex', 'claude', 'dsh', 'grok'];
+    const targets = ['agy', 'codex', 'claude', 'dsh', 'grok', 'cursor'];
     assert.deepEqual(agyRes.skills, [
       ...targets.map((t) => `cospan-${t}`),
       'cospan-flow',

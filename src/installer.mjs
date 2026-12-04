@@ -182,10 +182,10 @@ function writeCodexBundleAtRoot({
     description:
       'Persona-free cross-harness delegation & programmable workflows for Codex ' +
       '($cospan:agy, $cospan:codex, $cospan:claude, $cospan:dsh, $cospan:grok, ' +
-      '$cospan:flow + cospan MCP).',
+      '$cospan:cursor, $cospan:flow + cospan MCP).',
     keywords: (
       'cospan cospan-flow workflows orchestration multi-agent coding-agent subagents code-review ' +
-      'mcp agent-skills agy antigravity codex claude-code deepseek-harness dsh grok ' +
+      'mcp agent-skills agy antigravity codex claude-code deepseek-harness dsh grok cursor ' +
       'multi-harness delegation'
     ).split(' '),
     skills: './skills/',

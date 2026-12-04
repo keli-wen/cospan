@@ -172,7 +172,8 @@ export function renderAgyFlowSkill({
   const useInlineWait = platform === 'win32';
   const desc =
     'Programmable cross-harness workflows (`cospan-flow`). ' +
-    'Orchestrate `agy`, `codex`, `claude`, `dsh`, and `grok` with `agent`, `synthesize`, ' +
+    'Orchestrate `agy`, `codex`, `claude`, `dsh`, `grok`, and `cursor` with `agent`, ' +
+    '`synthesize`, ' +
     '`orchestrate`, and `refine` primitives out-of-process without bloating host context.';
   const launchSection = useInlineWait
     ? `## Launch & Collect (Windows Single-Command, Zero Polling)\n\n` +

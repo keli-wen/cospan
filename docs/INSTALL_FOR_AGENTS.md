@@ -8,7 +8,7 @@ You are a coding agent asked to install, upgrade, or verify **Cospan**. Follow t
 ## 0. Prerequisites
 
 1. **Node.js `>= 20.6` and `git`** — verify `node --version` and `git --version`. Cospan uses pure ESM with zero runtime dependencies.
-2. **Target harness CLIs (`agy`, `claude`, `codex`, `dsh`, `grok`)** — check which CLIs are installed and authenticated on this machine (`command -v agy claude codex dsh grok` on macOS/Linux, or `Get-Command agy, claude, codex, dsh, grok` in PowerShell). Cospan only needs the host you run in plus whichever peer harnesses the user wants to delegate to.
+2. **Target harness CLIs (`agy`, `claude`, `codex`, `dsh`, `grok`, `cursor-agent`)** — check which CLIs are installed and authenticated on this machine (`command -v agy claude codex dsh grok cursor-agent` on macOS/Linux, or `Get-Command agy, claude, codex, dsh, grok, cursor-agent` in PowerShell). Cospan only needs the host you run in plus whichever peer harnesses the user wants to delegate to.
    - **Never install or authenticate missing target CLIs yourself.** If a target CLI the user wants is missing or unauthenticated, tell them how to install/sign in to that CLI and let them handle it.
 
 ## 1. Detect Which Host Harness You Are Running In
@@ -39,7 +39,7 @@ Follow the section matching the host harness you are currently running inside (o
   node "$HOME\.cospan\repo\bin\cospan.mjs" install --host agy
   ```
 
-`install --host agy` detects installed peer CLIs (`agy`, `codex`, `claude`, `dsh`, `grok`), writes `~/.gemini/config/plugins/cospan/` (skills `cospan-<target>` + `cospan-flow` + `cospan-jobs` + sidecar `cospan_board`), and initializes `~/.cospan/config.json` and `~/.cospan/targets.json`. Pass `--force` if the user wants skills mounted even for targets not yet installed.
+`install --host agy` detects installed peer CLIs (`agy`, `codex`, `claude`, `dsh`, `grok`, `cursor`), writes `~/.gemini/config/plugins/cospan/` (skills `cospan-<target>` + `cospan-flow` + `cospan-jobs` + sidecar `cospan_board`), and initializes `~/.cospan/config.json` and `~/.cospan/targets.json`. Pass `--force` if the user wants skills mounted even for targets not yet installed.
 
 **Upgrade** an existing `~/.cospan/repo` install:
 
@@ -176,6 +176,6 @@ Restart Grok Build afterwards so the bundled `skills/` and `cospan` MCP server l
 Summarize cleanly in the user's language:
 
 1. Whether install/upgrade succeeded (and from GitHub or a local checkout).
-2. The `doctor --check` inventory (which of `agy`, `codex`, `claude`, `dsh`, `grok` are `READY` vs `NOT FOUND`).
+2. The `doctor --check` inventory (which of `agy`, `codex`, `claude`, `dsh`, `grok`, `cursor` are `READY` vs `NOT FOUND`).
 3. Whether the user needs to **restart/reload** their host client before using `/cospan-*` / `/cospan:*` / `$cospan:*`.
 4. Offer the optional live smoke test if not already run.

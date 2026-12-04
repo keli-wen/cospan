@@ -101,6 +101,25 @@ export const CLI_CONTRACT_SPECS = {
       ],
     },
   ],
+  cursor: [
+    {
+      args: ['--help'],
+      requiredFlags: [
+        '-p',
+        '--print',
+        '--output-format',
+        '--resume',
+        '--continue',
+        '--model',
+        '--mode',
+        '--plan',
+        '--force',
+        '--sandbox',
+        '--workspace',
+        '--trust',
+      ],
+    },
+  ],
 };
 
 function formatProbeFailure(r) {

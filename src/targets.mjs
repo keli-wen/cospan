@@ -100,6 +100,19 @@ const CANDIDATE_SPECS = {
       '/usr/local/bin/grok',
     ],
   },
+  cursor: {
+    envVar: 'CURSOR_BIN',
+    binName: 'cursor-agent',
+    phase: 1,
+    winProgramSubpath: ['Cursor', 'resources', 'app', 'bin', 'cursor-agent'],
+    winFallbacks: (home) => [path.join(home, '.local', 'bin', 'cursor-agent')],
+    posixFallbacks: (home) => [
+      path.join(home, '.local', 'bin', 'cursor-agent'),
+      path.join(home, '.local', 'bin', 'agent'),
+      '/opt/homebrew/bin/cursor-agent',
+      '/usr/local/bin/cursor-agent',
+    ],
+  },
 };
 
 function isExecutableFile(filePath, { allowNodeScript = true } = {}) {

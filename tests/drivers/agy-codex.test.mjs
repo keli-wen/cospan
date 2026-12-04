@@ -374,3 +374,66 @@ test('codex stream session projects ThreadEvents and keeps last agent_message', 
   assert.equal(fin.payload.conversation_id, 'thr-abc');
   assert.equal(fin.payload.response, 'Status: DONE\nFound foo in bar.js.');
 });
+
+test('codex stream recovers cleanly from transient Reconnecting... events once turn.completed arrives', () => {
+  const session = codexDriver.createStreamSession();
+  session.acceptEvent({ type: 'thread.started', thread_id: 'thr-rec' });
+  session.acceptEvent({
+    type: 'error',
+    message: 'Reconnecting... 2/5 (stream disconnected before completion: unexpected EOF)',
+  });
+  session.acceptEvent({
+    type: 'error',
+    message: 'Reconnecting... 3/5 (stream disconnected before completion: unexpected EOF)',
+  });
+  session.acceptEvent({
+    type: 'item.completed',
+    item: { id: 'msg1', type: 'agent_message', text: 'Status: DONE after reconnect.' },
+  });
+  session.acceptEvent({
+    type: 'turn.completed',
+    usage: { input_tokens: 100, output_tokens: 20 },
+  });
+
+  const fin = session.finalize(0);
+  assert.equal(fin.streamFailure, null);
+  assert.equal(fin.payload?.conversation_id, 'thr-rec');
+  assert.equal(fin.payload?.response, 'Status: DONE after reconnect.');
+  assert.equal(fin.native.stream_error, undefined);
+  assert.equal(fin.native.recovered_stream_errors?.length, 2);
+
+  // parseForegroundOutput must also recover when turn.completed arrives
+  const fg = codexDriver.parseForegroundOutput({
+    exitCode: 0,
+    stderr: '',
+    stdout: [
+      JSON.stringify({ type: 'thread.started', thread_id: 'thr-fg' }),
+      JSON.stringify({ type: 'error', message: 'Reconnecting... 1/5 (tls unexpected eof)' }),
+      JSON.stringify({
+        type: 'item.completed',
+        item: { id: 'm1', type: 'agent_message', text: 'Foreground recovered reply' },
+      }),
+      JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 5 } }),
+    ].join('\n'),
+  });
+  assert.equal(fg.response, 'Foreground recovered reply');
+  assert.equal(fg.conversationId, 'thr-fg');
+
+  // Unrecovered Reconnecting... (no turn.completed) must still fail
+  const unrecovered = codexDriver.createStreamSession();
+  unrecovered.acceptEvent({ type: 'error', message: 'Reconnecting... 5/5 (disconnected)' });
+  const finFail = unrecovered.finalize(1);
+  assert.equal(finFail.payload, null);
+  assert.match(finFail.streamFailure, /Reconnecting\.\.\. 5\/5/);
+
+  // Reconnecting... followed by turn.failed must still fail
+  const failedTurn = codexDriver.createStreamSession();
+  failedTurn.acceptEvent({ type: 'error', message: 'Reconnecting... 2/5 (dropped)' });
+  failedTurn.acceptEvent({
+    type: 'turn.failed',
+    error: { message: 'Codex turn failed.' },
+  });
+  const finTurnFail = failedTurn.finalize(1);
+  assert.equal(finTurnFail.payload, null);
+  assert.match(finTurnFail.streamFailure, /Codex turn failed\./);
+});

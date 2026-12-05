@@ -33,10 +33,6 @@ function stateFilePath(root = repoRoot()) {
   return path.join(workspaceStateDir(root), 'state.json');
 }
 
-function lockDirPath(root = repoRoot()) {
-  return path.join(workspaceStateDir(root), 'state.lock');
-}
-
 export function loadState(root = repoRoot()) {
   const file = stateFilePath(root);
   let raw;
@@ -99,7 +95,7 @@ function unlinkFlowRosterArtifacts(old) {
   } catch {}
 }
 
-function unlinkJobArtifacts(old) {
+export function unlinkJobArtifacts(old) {
   const artifacts = [
     old.spec_file,
     old.spec_file ? `${old.spec_file}.cancel` : null,
@@ -158,11 +154,21 @@ function pruneOldJobs(jobs) {
   return jobs.filter((j) => !evictedIds.has(j.id));
 }
 
-export function updateState(mutator, root = repoRoot()) {
-  const lock = lockDirPath(root);
-  const file = stateFilePath(root);
+export function updateTrajectoryState(trajDir, mutator) {
+  fs.mkdirSync(path.join(trajDir, 'jobs'), { recursive: true });
+  const lock = path.join(trajDir, 'state.lock');
+  const file = path.join(trajDir, 'state.json');
   return withStateLock(lock, () => {
-    const state = loadState(root);
+    let state = { jobs: [], sessions: {} };
+    try {
+      const parsed = JSON.parse(readTextRetry(file));
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error(`Invalid cospan state file: ${file}`);
+      }
+      state = parsed;
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error;
+    }
     state.jobs ||= [];
     state.sessions ||= {};
     const result = mutator(state);
@@ -170,11 +176,16 @@ export function updateState(mutator, root = repoRoot()) {
     const tmp = `${file}.tmp-${process.pid}`;
     fs.writeFileSync(tmp, JSON.stringify(state, null, 2) + '\n');
     replaceFile(tmp, file);
-    try {
-      registerRepoTrajectory(root);
-    } catch {}
     return result;
   });
+}
+
+export function updateState(mutator, root = repoRoot()) {
+  const result = updateTrajectoryState(workspaceStateDir(root), mutator);
+  try {
+    registerRepoTrajectory(root);
+  } catch {}
+  return result;
 }
 
 export function makeJobId(target) {

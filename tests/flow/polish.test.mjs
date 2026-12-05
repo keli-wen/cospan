@@ -325,7 +325,10 @@ test('CospanBoard pauses background polling while document.hidden is true', asyn
     clearInterval: () => {},
     globalThis: {},
   };
-  const code = fs.readFileSync(path.join(ROOT_DIR, 'src', 'ui', 'cospan-board.js'), 'utf8');
+  const uiDir = path.join(ROOT_DIR, 'src', 'ui');
+  const code = ['cospan-flow-view.js', 'cospan-board.js']
+    .map((file) => fs.readFileSync(path.join(uiDir, file), 'utf8'))
+    .join('\n');
   vm.runInNewContext(code, sandbox);
 
   let fetchCount = 0;

@@ -3,7 +3,12 @@ import fs from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cancelBoardJob, listWorkspaceBoard, readBoardJobDetail } from '../sidebar-state.mjs';
+import {
+  cancelBoardJob,
+  deleteBoardJob,
+  listWorkspaceBoard,
+  readBoardJobDetail,
+} from '../sidebar-state.mjs';
 
 const SIDECAR_DIR = path.dirname(fileURLToPath(import.meta.url));
 const UI_DIR = path.resolve(SIDECAR_DIR, '..', 'ui');
@@ -14,6 +19,10 @@ const STATIC_FILES = {
   '/board.css': {
     file: path.join(UI_DIR, 'cospan-board.css'),
     type: 'text/css; charset=utf-8',
+  },
+  '/flow-view.js': {
+    file: path.join(UI_DIR, 'cospan-flow-view.js'),
+    type: 'application/javascript; charset=utf-8',
   },
   '/board.js': {
     file: path.join(UI_DIR, 'cospan-board.js'),
@@ -36,6 +45,7 @@ const INDEX_HTML =
   '</head>\n' +
   '<body>\n' +
   '  <div id="cospan-root" style="height:100vh;width:100vw;overflow:hidden"></div>\n' +
+  '  <script src="/flow-view.js"></script>\n' +
   '  <script src="/board.js"></script>\n' +
   '  <script src="/sidecar-bridge.js"></script>\n' +
   '</body>\n' +
@@ -125,7 +135,7 @@ function serveGetRoute(res, url, workspaceFallback) {
   return false;
 }
 
-async function handleCancelRoute(req, res, url, workspaceFallback) {
+async function handleJobActionRoute(req, res, url, workspaceFallback, action) {
   if (req.method !== 'POST') {
     sendJson(res, 405, { ok: false, error: 'Method Not Allowed' });
     return;
@@ -144,8 +154,17 @@ async function handleCancelRoute(req, res, url, workspaceFallback) {
   }
   const workspace =
     body?.workspace || url.searchParams.get('workspace') || workspaceFallback || process.cwd();
-  const result = await cancelBoardJob(workspace, id);
-  sendJson(res, 200, result);
+  const result =
+    action === 'delete' ? deleteBoardJob(workspace, id) : await cancelBoardJob(workspace, id);
+  const status =
+    action === 'delete' && !result.ok
+      ? result.status === 'running'
+        ? 409
+        : result.status === null
+          ? 404
+          : 400
+      : 200;
+  sendJson(res, status, result);
 }
 
 export function startSidecarServer({ port, token, workspaceFallback, quiet = false } = {}) {
@@ -167,7 +186,11 @@ export function startSidecarServer({ port, token, workspaceFallback, quiet = fal
         return;
       }
       if (url.pathname === '/api/cancel') {
-        await handleCancelRoute(req, res, url, workspaceFallback);
+        await handleJobActionRoute(req, res, url, workspaceFallback, 'cancel');
+        return;
+      }
+      if (url.pathname === '/api/delete') {
+        await handleJobActionRoute(req, res, url, workspaceFallback, 'delete');
         return;
       }
       sendJson(res, 404, { ok: false, error: 'Not Found' });

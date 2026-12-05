@@ -7,6 +7,7 @@ const REPO_ROOT = path.resolve(UI_DIR, '..', '..');
 
 const BOARD_CSS_PATH = path.join(UI_DIR, 'cospan-board.css');
 const BOARD_JS_PATH = path.join(UI_DIR, 'cospan-board.js');
+const FLOW_VIEW_JS_PATH = path.join(UI_DIR, 'cospan-flow-view.js');
 const DSH_BRIDGE_PATH = path.join(REPO_ROOT, 'dsh', 'client-bridge.js');
 const DSH_CLIENT_PATH = path.join(REPO_ROOT, 'dsh', 'client.js');
 
@@ -33,7 +34,10 @@ function indentJsBlock(rawJs, spaces = 4) {
 
 export function buildDshClientBundle() {
   const css = normalizeLf(fs.readFileSync(BOARD_CSS_PATH, 'utf8')).trim();
-  const boardJs = normalizeLf(fs.readFileSync(BOARD_JS_PATH, 'utf8'));
+  // The flow view must precede the board: the board reads `CospanFlowView` at load time.
+  const uiScripts = [FLOW_VIEW_JS_PATH, BOARD_JS_PATH].map((file) =>
+    normalizeLf(fs.readFileSync(file, 'utf8'))
+  );
   const bridge = normalizeLf(fs.readFileSync(DSH_BRIDGE_PATH, 'utf8'));
 
   const cssMarker = "'__COSPAN_BOARD_CSS_PLACEHOLDER__'";
@@ -46,7 +50,9 @@ export function buildDshClientBundle() {
   }
 
   const withCss = bridge.replace(cssMarker, `\`\n${escapeTemplateLiteral(css)}\n\``);
-  const withJs = withCss.replace(jsMarkerRe, () => indentJsBlock(boardJs, 4));
+  const withJs = withCss.replace(jsMarkerRe, () =>
+    uiScripts.map((src) => indentJsBlock(src, 4)).join('\n\n')
+  );
   const withGlobals = withJs.replace(
     /^\/\* global [^\n]*\*\//,
     '/* global window, document, navigator, localStorage, fetch, IntersectionObserver, ' +

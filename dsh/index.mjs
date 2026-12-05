@@ -2,7 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { callTool, TOOLS } from '../src/mcp/tools.mjs';
-import { cancelBoardJob, listWorkspaceBoard, readBoardJobDetail } from '../src/sidebar-state.mjs';
+import {
+  cancelBoardJob,
+  deleteBoardJob,
+  listWorkspaceBoard,
+  readBoardJobDetail,
+} from '../src/sidebar-state.mjs';
 
 const DSH_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(DSH_DIR, '..');
@@ -180,6 +185,15 @@ async function runCtlAction(cwd, sessionId, payload) {
     const status = res.ok ? 200 : res.status === null ? 404 : 400;
     return { ok: res.ok, status, body: res };
   }
+  if (action === 'delete') {
+    const id = extractCtlJobId(payload);
+    if (!id) {
+      return { ok: false, status: 400, body: { ok: false, error: 'Delete requires a job id.' } };
+    }
+    const res = deleteBoardJob(cwd, id);
+    const status = res.ok ? 200 : res.status === 'running' ? 409 : res.status === null ? 404 : 400;
+    return { ok: res.ok, status, body: res };
+  }
   return {
     ok: false,
     status: 400,
@@ -257,7 +271,7 @@ function registerCospanCtlApi(connCtx) {
 function registerCospanCtlCommand(cmdCtx) {
   cmdCtx.commands.register({
     name: 'cospan-ctl',
-    description: 'Query or cancel Cospan workspace delegation jobs for the sidebar UI',
+    description: 'Query, cancel, or delete Cospan workspace delegation jobs for the sidebar UI',
     input: {
       hint: '{"action":"list"}',
     },

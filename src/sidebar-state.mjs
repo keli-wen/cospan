@@ -6,8 +6,17 @@ import {
   cancelJobTree,
   hasRunningDescendants,
 } from './commands/lifecycle.mjs';
+import { readFlowGraph } from './flow/board-graph.mjs';
 import { diagnosticPacket, readTail } from './job-diagnostics.mjs';
-import { liveJobStatus, loadState, loadTrajectoryJobs, pidAlive, repoRoot } from './job-store.mjs';
+import {
+  liveJobStatus,
+  loadState,
+  loadTrajectoryJobs,
+  pidAlive,
+  repoRoot,
+  unlinkJobArtifacts,
+  updateTrajectoryState,
+} from './job-store.mjs';
 import { excerpt } from './observation.mjs';
 import { resolveFamilyTrajectories } from './repo-family.mjs';
 import { fileExistsRetry, readTextRetry } from './state-lock.mjs';
@@ -287,6 +296,7 @@ export function readBoardJobDetail(workspaceInput, jobId) {
   const promptEx = excerpt(extractCleanTaskPrompt(spec?.prompt || ''), PROMPT_DETAIL_BYTES);
   const resultEx = readHeadBounded(rawJob.result_file, RESULT_MAX_BYTES);
   const enrichedRaw = { ...rawJob, finished_at: item.finished_at, reason: item.reason };
+  const flowGraph = rawJob.target === 'flow' ? readFlowGraph({ job: rawJob, spec }) : null;
 
   return {
     ok: true,
@@ -300,6 +310,7 @@ export function readBoardJobDetail(workspaceInput, jobId) {
     result_text: resultEx.text,
     result_truncated: resultEx.truncated,
     log_tail: readTail(rawJob.log_file, LOG_TAIL_MAX_BYTES),
+    ...(flowGraph ? { flow_graph: flowGraph } : {}),
   };
 }
 
@@ -371,4 +382,78 @@ export async function cancelBoardJob(
     return { ok: true, job_id: targetId, status: req.status, message };
   }
   return awaitJobTermination(targetWorkspace, targetId, waitMs);
+}
+
+function matchesDeletionTarget(job, targetId) {
+  return Boolean(job) && (job.id === targetId || job.flow_id === targetId);
+}
+
+function isJobActive(job) {
+  return liveJobStatus(job) === 'running' || pidAlive(job?.pid);
+}
+
+function collectDeletionBuckets(workspace, targetId) {
+  const buckets = [];
+  let hasRunning = false;
+  for (const entry of resolveFamilyTrajectories(workspace)) {
+    const matched = loadTrajectoryJobs(entry.trajectory_dir).filter((j) =>
+      matchesDeletionTarget(j, targetId)
+    );
+    if (!matched.length) continue;
+    if (matched.some(isJobActive)) hasRunning = true;
+    buckets.push(entry);
+  }
+  return { buckets, hasRunning };
+}
+
+export function deleteBoardJob(workspaceInput, jobId) {
+  const workspace = resolveBoardWorkspace(workspaceInput);
+  const targetId = typeof jobId === 'string' ? jobId.trim() : '';
+  if (!targetId) return cancelFail(null, null, 'Job ID is required.');
+  const { buckets, hasRunning } = collectDeletionBuckets(workspace, targetId);
+  if (!buckets.length) {
+    return cancelFail(targetId, null, `No job "${targetId}" recorded in this workspace.`);
+  }
+  if (hasRunning) {
+    return cancelFail(
+      targetId,
+      'running',
+      `Cannot delete running job "${targetId}" — stop it first.`
+    );
+  }
+  const deletedIds = [];
+  for (const entry of buckets) {
+    const res = updateTrajectoryState(entry.trajectory_dir, (state) => {
+      const victims = (state.jobs || []).filter((j) => matchesDeletionTarget(j, targetId));
+      if (!victims.length) return { running: false, removed: [] };
+      if (victims.some(isJobActive)) return { running: true, removed: [] };
+      const victimIds = new Set(victims.map((j) => j.id));
+      state.jobs = (state.jobs || []).filter((j) => !victimIds.has(j.id));
+      for (const v of victims) {
+        if (state.sessions) delete state.sessions[v.id];
+      }
+      return { running: false, removed: victims };
+    });
+    if (res.running) {
+      return cancelFail(
+        targetId,
+        'running',
+        `Cannot delete running job "${targetId}" — stop it first.`
+      );
+    }
+    for (const v of res.removed) {
+      unlinkJobArtifacts(v);
+      if (v.spec_file) specMetaCache.delete(v.spec_file);
+      deletedIds.push(v.id);
+    }
+  }
+  if (!deletedIds.length) {
+    return cancelFail(targetId, null, `No job "${targetId}" recorded in this workspace.`);
+  }
+  return {
+    ok: true,
+    job_id: targetId,
+    deleted_ids: deletedIds,
+    message: `Deleted ${deletedIds.length} job record(s).`,
+  };
 }

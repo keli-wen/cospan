@@ -181,10 +181,12 @@ test('CRLF resilience: buildDshClientBundle strips globalThis footer on CRLF inp
       path.join(uiDir, 'cospan-board.css'),
       toCrlf(fs.readFileSync(path.join(ROOT_DIR, 'src', 'ui', 'cospan-board.css'), 'utf8'))
     );
-    fs.writeFileSync(
-      path.join(uiDir, 'cospan-board.js'),
-      toCrlf(fs.readFileSync(path.join(ROOT_DIR, 'src', 'ui', 'cospan-board.js'), 'utf8'))
-    );
+    for (const file of ['cospan-board.js', 'cospan-flow-view.js']) {
+      fs.writeFileSync(
+        path.join(uiDir, file),
+        toCrlf(fs.readFileSync(path.join(ROOT_DIR, 'src', 'ui', file), 'utf8'))
+      );
+    }
     fs.writeFileSync(
       path.join(dshDir, 'client-bridge.js'),
       toCrlf(fs.readFileSync(path.join(ROOT_DIR, 'dsh', 'client-bridge.js'), 'utf8'))
@@ -198,6 +200,7 @@ test('CRLF resilience: buildDshClientBundle strips globalThis footer on CRLF inp
       'buildDshClientBundle must strip the globalThis footer even for CRLF cospan-board.js'
     );
     assert.doesNotMatch(bundle, /globalThis\.CospanBoard\s*=/);
+    assert.doesNotMatch(bundle, /globalThis\.CospanFlowView\s*=/);
   } finally {
     rmTree(root);
   }

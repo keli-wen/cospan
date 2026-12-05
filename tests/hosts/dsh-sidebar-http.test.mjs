@@ -122,13 +122,19 @@ test('DSH /api/cospan/ctl registers via connection.fetch and isolates sessions',
       });
       assert.equal(unknownRes.status, 404);
 
-      // Cross-workspace cancel must fail and leave jobB running
+      // Cross-workspace cancel & delete must fail and leave jobB running
       const crossRes = await postJson(mounted.route, {
         sessionId: 'sess-a',
         action: 'cancel',
         id: jobB,
       });
       assert.equal(crossRes.status, 404);
+      const crossDelete = await postJson(mounted.route, {
+        sessionId: 'sess-a',
+        action: 'delete',
+        id: jobB,
+      });
+      assert.equal(crossDelete.status, 404);
       assert.equal(listWorkspaceBoard(repoB).jobs[0].status, 'running');
 
       // Malformed bodies return 400
@@ -136,7 +142,15 @@ test('DSH /api/cospan/ctl registers via connection.fetch and isolates sessions',
       assert.equal((await postJson(mounted.route, [])).status, 400);
       assert.equal((await postJson(mounted.route, { action: 'list' })).status, 400);
 
-      // Same-workspace cancel succeeds
+      // Deleting running job returns 409
+      const runningDel = await postJson(mounted.route, {
+        sessionId: 'sess-a',
+        action: 'delete',
+        id: jobA,
+      });
+      assert.equal(runningDel.status, 409);
+
+      // Same-workspace cancel succeeds, then delete removes the record
       const okCancel = await postJson(mounted.route, {
         sessionId: 'sess-a',
         action: 'cancel',
@@ -144,6 +158,15 @@ test('DSH /api/cospan/ctl registers via connection.fetch and isolates sessions',
       });
       assert.equal(okCancel.status, 200);
       assert.equal((await okCancel.json()).status, 'canceled');
+
+      const okDelete = await postJson(mounted.route, {
+        sessionId: 'sess-a',
+        action: 'delete',
+        id: jobA,
+      });
+      assert.equal(okDelete.status, 200);
+      assert.equal((await okDelete.json()).ok, true);
+      assert.equal(listWorkspaceBoard(repoA).jobs.length, 0);
 
       assert.equal(mounted.isDisposed(), false);
       mounted.dispose();

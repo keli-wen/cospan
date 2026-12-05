@@ -71,7 +71,17 @@ function createFakeNode(tag) {
       return node.rects;
     },
     setAttribute() {},
+    removeAttribute() {},
     select() {},
+    focus() {},
+    contains(target) {
+      let cur = target;
+      while (cur) {
+        if (cur === node) return true;
+        cur = cur.parentNode;
+      }
+      return false;
+    },
     addEventListener(type, fn) {
       if (!listeners.has(type)) listeners.set(type, new Set());
       listeners.get(type).add(fn);
@@ -222,8 +232,10 @@ async function withFakeBoardEnv(fn) {
   };
   globalThis.clearInterval = (id) => timeouts.delete(id);
 
-  const boardSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'ui', 'cospan-board.js'), 'utf8');
-  new Function(boardSrc)();
+  const uiDir = path.join(ROOT_DIR, 'src', 'ui');
+  const flowViewSrc = fs.readFileSync(path.join(uiDir, 'cospan-flow-view.js'), 'utf8');
+  const boardSrc = fs.readFileSync(path.join(uiDir, 'cospan-board.js'), 'utf8');
+  new Function(`${flowViewSrc}\n${boardSrc}`)();
   try {
     await fn({ CospanBoard: globalThis.CospanBoard, doc, container, timeouts, observers });
   } finally {
@@ -397,14 +409,19 @@ test('CospanBoard keeps detail DOM and scrollTop across running polls and update
     assert.equal(queryVp.scrollTop, 180);
     assert.equal(replyVp.scrollTop, 95);
     assert.equal(queryVp.textWrites, queryWritesBefore);
-    assert.equal(container.querySelectorAll('.cospan-file-pill').length, 2);
+    // Touched files stay one collapsed line until asked for, then list relative paths.
+    assert.match(container.querySelector('.cospan-files-label').textContent, /2/);
+    assert.equal(container.querySelectorAll('.cospan-file-row').length, 0);
+    container.querySelector('.cospan-files-toggle').click();
+    assert.equal(container.querySelectorAll('.cospan-file-row').length, 2);
 
     // Language toggle + copy click read latest text and preserve viewport scrollTop
     container.querySelector('.cospan-lang-btn').click();
     assert.equal(queryVp.scrollTop, 180);
     assert.equal(replyVp.scrollTop, 95);
     const replyCard = container.querySelector('.cospan-qa-card[data-kind="reply"]');
-    replyCard.querySelectorAll('.cospan-link-btn')[1].click();
+    // The card header only carries "copy"; expanding lives in the bar under the text.
+    replyCard.querySelectorAll('.cospan-link-btn')[0].click();
     await flushMicrotasks();
     assert.equal(doc.copied.at(-1), longReply2);
     assert.equal(queryVp.scrollTop, 180);
@@ -513,6 +530,119 @@ test('CospanBoard keeps scroll on reorder and settles queued/failed detail fetch
     resolvers.get('j-bot').shift().reject(new Error('network blip'));
     await flushMicrotasks();
     assert.doesNotMatch(collectText(rVp), /Loading record|正在读取记录/);
+
+    board.destroy();
+  });
+});
+
+test('Flow Page surfaces cancel errors, skips placeholder fetches, and deletes jobs', async () => {
+  await withFakeBoardEnv(async ({ CospanBoard, container }) => {
+    let jobs = [
+      {
+        id: 'flow-run-1',
+        target: 'flow',
+        model: 'dev',
+        status: 'running',
+        started_at: '2026-01-01T00:00:00Z',
+        caller_match: true,
+        prompt_preview: 'Running flow',
+      },
+      {
+        id: 'codex-step-1',
+        target: 'codex',
+        model: 'gpt-6.2-astra',
+        status: 'running',
+        flow_id: 'flow-run-1',
+        parent_job_id: 'flow-run-1',
+        flow_stage: 'dev',
+        flow_role: 'coder',
+        started_at: '2026-01-01T00:00:01Z',
+      },
+      {
+        id: 'solo-done-1',
+        target: 'claude',
+        model: 'claude-opus',
+        status: 'done',
+        started_at: '2026-01-01T00:00:02Z',
+        finished_at: '2026-01-01T00:00:09Z',
+        elapsed_ms: 7000,
+        caller_match: true,
+        prompt_preview: 'Finished standalone job',
+      },
+      {
+        id: 'orphan-1',
+        target: 'agy',
+        status: 'done',
+        flow_id: 'flow-missing-9',
+        parent_job_id: 'flow-missing-9',
+        flow_stage: 'review',
+        flow_role: 'reviewer',
+        started_at: '2026-01-01T00:00:00Z',
+        finished_at: '2026-01-01T00:00:10Z',
+      },
+    ];
+    const detailCalls = [];
+    const deleted = [];
+    const board = CospanBoard.mount(container, {
+      host: 'agy',
+      getInitialState: () => ({ workspaceLabel: '/ws', sessionId: 's1' }),
+      fetchBoard: async () => ({ workspace: '/ws', caller_session_id: 's1', jobs }),
+      fetchDetail: async (id) => {
+        detailCalls.push(id);
+        return { ok: true, prompt: `prompt ${id}`, result_text: `result ${id}` };
+      },
+      cancelJob: async () => ({ ok: false, message: 'Descendant refused SIGTERM' }),
+      deleteJob: async (id) => {
+        deleted.push(id);
+        jobs = jobs.filter((j) => j.id !== id && j.flow_id !== id);
+        return { ok: true, job_id: id };
+      },
+    });
+    await flushMicrotasks();
+
+    // 1. Open running flow page -> 2-step stop failure stays visible on Flow Page error banner
+    board.openFlow('flow-run-1');
+    await flushMicrotasks();
+    const stopBtn = container.querySelector('.fp-stop');
+    stopBtn.click(); // arm confirm
+    container.querySelector('.fp-stop').click(); // confirm stop
+    await flushMicrotasks();
+    const pageErr = container.querySelector('.fp-error');
+    assert.equal(pageErr.hidden, false);
+    assert.match(collectText(pageErr), /Descendant refused SIGTERM/);
+
+    // 2. Finish flow -> delete flow via 2-step confirm closes page and removes flow + child
+    jobs = jobs.map((j) =>
+      j.id === 'flow-run-1' || j.flow_id === 'flow-run-1' ? { ...j, status: 'done' } : j
+    );
+    await board.refresh();
+    await flushMicrotasks();
+    container.querySelector('.fp-stop').click(); // arm delete confirm
+    container.querySelector('.fp-stop').click(); // confirm delete
+    await flushMicrotasks();
+    assert.deepEqual(deleted, ['flow-run-1']);
+    assert.equal(container.querySelector('.cospan-board').dataset.view, 'list');
+
+    // 3. Standalone finished job deletes via 2-step confirm button in expanded detail footer
+    const jobCard = container.querySelector('.cospan-task-card[data-kind="job"]');
+    jobCard.querySelector('.cospan-task-summary').click();
+    await flushMicrotasks();
+    const delBtn = container.querySelector('.cospan-delete-btn');
+    assert.equal(delBtn.hidden, false);
+    delBtn.click(); // arm confirm
+    delBtn.click(); // confirm delete
+    await flushMicrotasks();
+    assert.deepEqual(deleted, ['flow-run-1', 'solo-done-1']);
+
+    // 4. Placeholder flow page skips /api/job fetches on refresh polls
+    board.setScope('workspace');
+    board.openFlow('flow-missing-9');
+    await flushMicrotasks();
+    const callsBefore = detailCalls.filter((id) => id === 'flow-missing-9').length;
+    await board.refresh();
+    await flushMicrotasks();
+    const callsAfter = detailCalls.filter((id) => id === 'flow-missing-9').length;
+    assert.equal(callsAfter, callsBefore);
 
     board.destroy();
   });

@@ -8,6 +8,7 @@ import { installForAgyHost } from '../../src/installer.mjs';
 import { updateState } from '../../src/job-store.mjs';
 import {
   cancelBoardJob,
+  deleteBoardJob,
   listWorkspaceBoard,
   readBoardJobDetail,
 } from '../../src/sidebar-state.mjs';
@@ -97,6 +98,35 @@ test('sidebar-state queries board, caller attribution, legacy jobs, and safe can
     assert.equal(detail.diagnostics.job_id, doneId);
     assert.equal(readBoardJobDetail(repo, 'missing-job').ok, false);
 
+    // Flow jobs carry a bounded graph: the plan scanned from flow_file plus trace steps.
+    const flowFile = path.join(home, 'flow.mjs');
+    const flowSpec = path.join(home, 'flow-board-001.spec.json');
+    fs.writeFileSync(
+      flowFile,
+      "import { agent } from 'cospan/flow';\nconst a = agent('codex/gpt-6.2-sol');\n" +
+        "export default ({ prompt }) => a.run(prompt, { stage: 'review' });\n"
+    );
+    fs.writeFileSync(flowSpec, JSON.stringify({ prompt: 'Flow task', flow_file: flowFile }));
+    fs.writeFileSync(
+      path.join(home, 'flow-board-001.trace.json'),
+      JSON.stringify({ steps: [{ stage: 'review', jobId: doneId, status: 'done' }] })
+    );
+    updateState((state) => {
+      state.jobs.push({
+        id: 'flow-board-001',
+        target: 'flow',
+        model: 'review',
+        status: 'done',
+        started_at: '2026-01-01T00:00:00.000Z',
+        finished_at: '2026-01-01T00:00:09.000Z',
+        spec_file: flowSpec,
+      });
+    }, repo);
+    const flowDetail = readBoardJobDetail(repo, 'flow-board-001');
+    assert.equal(flowDetail.flow_graph.plan[0][0].name, 'review');
+    assert.equal(flowDetail.flow_graph.steps[0].job_id, doneId);
+    assert.equal(detail.flow_graph, undefined);
+
     // Safe cancel never exits process on missing or running jobs
     const missingCancel = await cancelBoardJob(repo, 'does-not-exist');
     assert.equal(missingCancel.ok, false);
@@ -110,6 +140,99 @@ test('sidebar-state queries board, caller attribution, legacy jobs, and safe can
   });
 });
 
+test('deleteBoardJob refuses running jobs and removes jobs, flows, and placeholders', async () => {
+  await withTempWorkspace(async ({ repo, home }) => {
+    const legacyResult = path.join(home, 'legacy.result.md');
+    const flowSpec = path.join(home, 'flow-del-001.spec.json');
+    const flowTrace = path.join(home, 'flow-del-001.trace.json');
+    const childResult = path.join(home, 'flow-child-001.result.md');
+    for (const [f, body] of [
+      [legacyResult, 'Legacy output\n'],
+      [flowSpec, '{"prompt":"Flow task"}\n'],
+      [flowTrace, '{"steps":[]}\n'],
+      [childResult, 'child out\n'],
+    ]) {
+      fs.writeFileSync(f, body);
+    }
+    const sendHang = runCospanInHome(['send', '--to', 'codex', '--json', '--prompt', 'Running'], {
+      cwd: repo,
+      home,
+      env: { FAKE_CODEX_HANG: '1' },
+    });
+    assert.equal(sendHang.code, 0, sendHang.stderr);
+    const hangId = JSON.parse(sendHang.stdout).job_id;
+    updateState((state) => {
+      state.jobs.push(
+        {
+          id: 'codex-legacy-001',
+          target: 'codex',
+          status: 'done',
+          started_at: '2026-01-01T00:00:00.000Z',
+          finished_at: '2026-01-01T00:00:05.000Z',
+          result_file: legacyResult,
+        },
+        {
+          id: 'flow-del-001',
+          target: 'flow',
+          model: 'review',
+          status: 'done',
+          started_at: '2026-01-01T00:00:00.000Z',
+          finished_at: '2026-01-01T00:00:09.000Z',
+          spec_file: flowSpec,
+        },
+        {
+          id: 'flow-child-001',
+          target: 'codex',
+          status: 'done',
+          flow_id: 'flow-del-001',
+          parent_job_id: 'flow-del-001',
+          started_at: '2026-01-01T00:00:01.000Z',
+          finished_at: '2026-01-01T00:00:05.000Z',
+          result_file: childResult,
+        },
+        {
+          id: 'orphan-child-001',
+          target: 'agy',
+          status: 'done',
+          flow_id: 'flow-evicted-001',
+          parent_job_id: 'flow-evicted-001',
+          started_at: '2026-01-01T00:00:01.000Z',
+          finished_at: '2026-01-01T00:00:02.000Z',
+        }
+      );
+    }, repo);
+
+    try {
+      // Running job refusal & missing job lookup
+      const delRunning = deleteBoardJob(repo, hangId);
+      assert.equal(delRunning.ok, false);
+      assert.equal(delRunning.status, 'running');
+      assert.equal(deleteBoardJob(repo, 'does-not-exist').status, null);
+
+      // Standalone finished job deletion removes record and artifacts
+      const delLegacy = deleteBoardJob(repo, 'codex-legacy-001');
+      assert.equal(delLegacy.ok, true);
+      assert.deepEqual(delLegacy.deleted_ids, ['codex-legacy-001']);
+      assert.equal(fs.existsSync(legacyResult), false);
+
+      // Flow deletion cascades to child jobs and unlinks spec/trace/child artifacts
+      const delFlow = deleteBoardJob(repo, 'flow-del-001');
+      assert.equal(delFlow.ok, true);
+      assert.deepEqual(delFlow.deleted_ids.sort(), ['flow-child-001', 'flow-del-001']);
+      assert.equal(fs.existsSync(flowSpec), false);
+      assert.equal(fs.existsSync(flowTrace), false);
+      assert.equal(fs.existsSync(childResult), false);
+
+      // Placeholder flow deletion removes orphan children
+      const delPlaceholder = deleteBoardJob(repo, 'flow-evicted-001');
+      assert.equal(delPlaceholder.ok, true);
+      assert.deepEqual(delPlaceholder.deleted_ids, ['orphan-child-001']);
+    } finally {
+      await cancelBoardJob(repo, hangId);
+    }
+  });
+});
+
 test('dsh client bundle has zero drift, exposes ./client, and runs /cospan-ctl', async () => {
   await withTempWorkspace(async ({ repo, home }) => {
     // 1. Verify zero drift between src/ui/* + dsh/client-bridge.js and dsh/client.js
@@ -120,7 +243,8 @@ test('dsh client bundle has zero drift, exposes ./client, and runs /cospan-ctl',
     assert.doesNotMatch(diskClient, /^\s*(?:import|export)\s/m);
     assert.match(diskClient, /\/cospan-flow/);
     assert.match(diskClient, /cospan flow trace/);
-    assert.match(diskClient, /targetId === 'flow'/);
+    assert.match(diskClient, /const CospanFlowView = /);
+    assert.match(diskClient, /FV\.buildFlowModel\(/);
 
     // 2. Verify dsh/package.json manifest
     const dshPkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'dsh', 'package.json'), 'utf8'));
@@ -213,6 +337,13 @@ test('dsh client bundle has zero drift, exposes ./client, and runs /cospan-ctl',
     });
     assert.equal(cancelRes.kind, 'success');
     assert.equal(JSON.parse(cancelRes.text).status, 'canceled');
+
+    const delRes = await ctl.handler({
+      agent: fakeAgent,
+      rawInput: JSON.stringify({ action: 'delete', id: hangId }),
+    });
+    assert.equal(delRes.kind, 'success');
+    assert.equal(JSON.parse(delRes.text).ok, true);
   });
 });
 
@@ -231,8 +362,13 @@ test('Antigravity sidecar enforces token auth and emits sidecar.json', async () 
       assert.equal(htmlRes.status, 200);
       const html = await htmlRes.text();
       assert.match(html, /\/board\.css/);
+      assert.match(html, /\/flow-view\.js/);
       assert.match(html, /\/board\.js/);
       assert.match(html, /\/sidecar-bridge\.js/);
+
+      const flowViewRes = await fetch(`${sidecar.url}/flow-view.js`);
+      assert.equal(flowViewRes.status, 200);
+      assert.match(await flowViewRes.text(), /CospanFlowView/);
 
       const jsRes = await fetch(`${sidecar.url}/board.js`);
       assert.equal(jsRes.status, 200);
@@ -259,27 +395,38 @@ test('Antigravity sidecar enforces token auth and emits sidecar.json', async () 
       assert.equal(jobRes.status, 200);
       assert.equal((await jobRes.json()).job_id, hangId);
 
-      // Unauthorized POST without token -> 401
-      const unauthCancel = await fetch(`${sidecar.url}/api/cancel`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ workspace: repo, id: hangId }),
-      });
-      assert.equal(unauthCancel.status, 401);
+      // Unauthorized POST /api/cancel & /api/delete without token -> 401
+      const postJson = (p, body, tok = null) =>
+        fetch(`${sidecar.url}${p}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(tok ? { 'X-Sidecar-Token': tok } : {}),
+          },
+          body: JSON.stringify(body),
+        });
+      assert.equal((await postJson('/api/cancel', { workspace: repo, id: hangId })).status, 401);
+      assert.equal((await postJson('/api/delete', { workspace: repo, id: hangId })).status, 401);
 
-      // Authorized POST with X-Sidecar-Token -> 200
-      const authCancel = await fetch(`${sidecar.url}/api/cancel`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Sidecar-Token': 'test-tok',
-        },
-        body: JSON.stringify({ workspace: repo, id: hangId }),
-      });
+      // Deleting a running job returns 409; cancel then delete returns 200 and removes it
+      assert.equal(
+        (await postJson('/api/delete', { workspace: repo, id: hangId }, 'test-tok')).status,
+        409
+      );
+      const authCancel = await postJson('/api/cancel', { workspace: repo, id: hangId }, 'test-tok');
       assert.equal(authCancel.status, 200);
-      const cancelBody = await authCancel.json();
-      assert.equal(cancelBody.ok, true);
-      assert.equal(cancelBody.status, 'canceled');
+      assert.equal((await authCancel.json()).status, 'canceled');
+
+      const authDelete = await postJson('/api/delete', { workspace: repo, id: hangId }, 'test-tok');
+      assert.equal(authDelete.status, 200);
+      assert.equal((await authDelete.json()).ok, true);
+      const afterBoard = await (
+        await fetch(`${sidecar.url}/api/board?workspace=${wsParam}`)
+      ).json();
+      assert.equal(
+        afterBoard.jobs.some((j) => j.id === hangId),
+        false
+      );
 
       // 3. Verify installForAgyHost sidecar.json & plugin.json schema compliance
       const agyPluginsRoot = path.join(home, 'agy-plugins');

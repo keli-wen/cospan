@@ -2058,7 +2058,6 @@ const CospanBoard = (function () {
         {
           key: `job:${row.key}`,
           class: 'fp-job',
-          attrs: { style: `--ind:${opts.ind || 22}px` },
           data: { open: String(open), linked: linked ? 'true' : null, row: row.key },
         },
         rowBtn,
@@ -2083,7 +2082,6 @@ const CospanBoard = (function () {
         {
           key: `ghost:${opts.key || label}`,
           class: 'fp-job',
-          attrs: { style: `--ind:${opts.ind || 22}px` },
         },
         hv(
           'div',
@@ -2121,18 +2119,18 @@ const CospanBoard = (function () {
       const note = st.state === 'running' ? lx.notDispatched : lx.neverDispatched;
       const ghosts =
         st.state === 'predicted' || st.state === 'skipped'
-          ? roster.map((w) => ghostRowV(w.agent, w.name, { ind: 34, key: `w:${w.name}` }))
+          ? roster.map((w) => ghostRowV(w.agent, w.name, { key: `w:${w.name}` }))
           : roster
               .filter((w) => !names.has(w.name))
-              .map((w) => ghostRowV(w.agent, w.name, { ind: 34, key: `w:${w.name}`, note }));
+              .map((w) => ghostRowV(w.agent, w.name, { key: `w:${w.name}`, note }));
       const roleCounts = new Map();
       for (const r of workerRows) roleCounts.set(r.job.role, (roleCounts.get(r.job.role) || 0) + 1);
       const roleSeen = new Map();
       const activeWorkers = workerRows.map((r) => {
-        if ((roleCounts.get(r.job.role) || 1) <= 1) return jobRowV(model, r, { ind: 34 });
+        if ((roleCounts.get(r.job.role) || 1) <= 1) return jobRowV(model, r);
         const idx = (roleSeen.get(r.job.role) || 0) + 1;
         roleSeen.set(r.job.role, idx);
-        return jobRowV(model, r, { ind: 34, label: `${r.job.role} #${idx}` });
+        return jobRowV(model, r, { label: `${r.job.role} #${idx}` });
       });
       const workers = [...activeWorkers, ...ghosts];
       return [
@@ -2146,11 +2144,9 @@ const CospanBoard = (function () {
       const analystRows = st.rows.filter((r) => r.job.role !== 'synthesizer');
       const synthRow = st.rows.find((r) => r.job.role === 'synthesizer');
       const planned = st.analysts || [];
-      const analysts = analystRows.map((r, i) =>
-        jobRowV(model, r, { ind: 34, label: lx.analystN(i + 1) })
-      );
+      const analysts = analystRows.map((r, i) => jobRowV(model, r, { label: lx.analystN(i + 1) }));
       for (let i = analystRows.length; i < planned.length; i += 1) {
-        analysts.push(ghostRowV(planned[i], lx.analystN(i + 1), { ind: 34 }));
+        analysts.push(ghostRowV(planned[i], lx.analystN(i + 1)));
       }
       return [
         analysts.length ? parV('analysts', analysts) : null,
@@ -2243,8 +2239,8 @@ const CospanBoard = (function () {
       const rows = tier.stages.map((s) => {
         if (s.kind === 'run' && s.rows.length <= 1) {
           const row = s.rows[0];
-          if (row) return jobRowV(model, row, { ind: 34, label: s.name });
-          return ghostRowV(s.agent, s.name, { ind: 34 });
+          if (row) return jobRowV(model, row, { label: s.name });
+          return ghostRowV(s.agent, s.name);
         }
         return hv('div', { key: `sub:${s.name}`, class: 'fp-subrows' }, stageRowsV(model, s));
       });

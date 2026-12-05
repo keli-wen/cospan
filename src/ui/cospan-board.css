@@ -96,9 +96,6 @@
   --cospan-focus-ring: rgba(79, 70, 229, 0.55);
 
   --cospan-qa-well: rgba(31, 35, 40, 0.035);
-  --cospan-qa-sheet: #ffffff;
-  --cospan-qa-sheet-shadow:
-    0 1px 2px rgba(31, 35, 40, 0.05), 0 8px 18px -14px rgba(31, 35, 40, 0.28);
   --cospan-qa-blue-ink: #4a7cab;
   --cospan-qa-blue-tint: rgba(106, 155, 204, 0.14);
   --cospan-qa-blue-ring: rgba(106, 155, 204, 0.32);
@@ -156,9 +153,6 @@ body[data-ds-dark-theme] .cospan-board,
   --cospan-focus-ring: rgba(165, 180, 252, 0.7);
 
   --cospan-qa-well: rgba(0, 0, 0, 0.2);
-  --cospan-qa-sheet: rgba(255, 255, 255, 0.045);
-  --cospan-qa-sheet-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.035) inset, 0 10px 20px -14px rgba(0, 0, 0, 0.7);
   --cospan-qa-blue-ink: #8fb8e0;
   --cospan-qa-blue-tint: rgba(106, 155, 204, 0.16);
   --cospan-qa-blue-ring: rgba(143, 184, 224, 0.3);
@@ -197,9 +191,6 @@ body[data-ds-dark-theme] .cospan-board,
     --cospan-on-solid: #16171a;
     --cospan-focus-ring: rgba(165, 180, 252, 0.7);
     --cospan-qa-well: rgba(0, 0, 0, 0.2);
-    --cospan-qa-sheet: rgba(255, 255, 255, 0.045);
-    --cospan-qa-sheet-shadow:
-      0 1px 0 rgba(255, 255, 255, 0.035) inset, 0 10px 20px -14px rgba(0, 0, 0, 0.7);
     --cospan-qa-blue-ink: #8fb8e0;
     --cospan-qa-blue-tint: rgba(106, 155, 204, 0.16);
     --cospan-qa-blue-ring: rgba(143, 184, 224, 0.3);
@@ -778,9 +769,11 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-task-card[data-open='true'] {
+  margin: 4px 0 6px;
+  border-radius: 10px;
   background: var(--cospan-surface);
   box-shadow:
-    0 0 0 1px var(--cospan-border),
+    0 0 0 1px var(--cospan-border-strong),
     var(--cospan-open-shadow);
 }
 
@@ -806,8 +799,15 @@ body[data-ds-dark-theme] .cospan-board,
   background: var(--cospan-surface-hover);
 }
 
+.cospan-task-card[data-open='true'] > .cospan-task-summary {
+  padding: 9px 10px;
+  border-radius: 10px 10px 0 0;
+  background: var(--cospan-surface-subtle);
+  border-bottom: 1px solid var(--cospan-border-subtle);
+}
+
 .cospan-task-card[data-open='true'] > .cospan-task-summary:hover {
-  background: transparent;
+  background: var(--cospan-surface-subtle);
 }
 
 .cospan-task-icon {
@@ -924,7 +924,7 @@ body[data-ds-dark-theme] .cospan-board,
 
 /* ───────────── job detail: one component for list rows and flow-page rows ───────────── */
 .cospan-task-detail {
-  padding: 2px 10px 10px;
+  padding: 9px 10px 9px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -947,8 +947,9 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-meta-chip {
-  font-size: 10.5px;
-  height: 20px;
+  font-size: 10px;
+  font-weight: 500;
+  height: 19px;
   padding: 0 7px;
   border-radius: 5px;
   display: inline-flex;
@@ -956,7 +957,7 @@ body[data-ds-dark-theme] .cospan-board,
   gap: 4px;
   color: var(--cospan-secondary);
   background: var(--cospan-surface-subtle);
-  border: 1px solid var(--cospan-border);
+  border: 0;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -966,14 +967,12 @@ body[data-ds-dark-theme] .cospan-board,
 
 .cospan-meta-chip.is-session {
   background: var(--cospan-flow-tint);
-  border-color: transparent;
   color: var(--cospan-flow-ink);
   font-weight: 550;
 }
 
 .cospan-meta-chip.is-worktree {
   background: var(--cospan-blue-tint);
-  border-color: transparent;
   color: var(--cospan-blue-ink);
   flex: 0 1 auto;
   min-width: 0;
@@ -986,50 +985,54 @@ body[data-ds-dark-theme] .cospan-board,
 .cospan-qa-stack {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .cospan-qa-card {
   position: relative;
   flex: none;
-  border-radius: 10px;
+  border-radius: 8px;
   display: flex;
   flex-direction: column;
 }
 
 .cospan-qa-card[data-kind='query'] {
   background: var(--cospan-qa-well);
-  box-shadow: inset 0 0 0 1px var(--cospan-border);
+  box-shadow: inset 0 0 0 1px var(--cospan-border-subtle);
 }
 
+/* reply/verdict sits directly on the outer expanded card — no double-boxed card inside a card */
 .cospan-qa-card[data-kind='reply'] {
-  background: var(--cospan-qa-sheet);
-  box-shadow:
-    0 0 0 1px var(--cospan-border),
-    var(--cospan-qa-sheet-shadow);
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
 }
 
 .cospan-qa-head {
-  padding: 8px 8px 4px 10px;
+  padding: 7px 7px 3px 9px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
+.cospan-qa-card[data-kind='reply'] > .cospan-qa-head {
+  padding: 1px 0 4px;
+}
+
 .cospan-qa-badge {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  color: var(--cospan-ink);
+  gap: 6px;
+  color: var(--cospan-secondary);
 }
 
 .cospan-qa-glyph {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1038,13 +1041,11 @@ body[data-ds-dark-theme] .cospan-board,
 
 .cospan-qa-glyph[data-kind='query'] {
   background: var(--cospan-qa-blue-tint);
-  box-shadow: inset 0 0 0 1px var(--cospan-qa-blue-ring);
   color: var(--cospan-qa-blue-ink);
 }
 
 .cospan-qa-glyph[data-kind='reply'] {
   background: var(--cospan-qa-green-tint);
-  box-shadow: inset 0 0 0 1px var(--cospan-qa-green-ring);
   color: var(--cospan-qa-green-ink);
 }
 
@@ -1055,8 +1056,8 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-link-btn {
-  height: 22px;
-  padding: 0 7px;
+  height: 20px;
+  padding: 0 6px;
   border-radius: 5px;
   border: 1px solid transparent;
   background: transparent;
@@ -1085,11 +1086,15 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-qa-viewport {
-  padding: 4px 12px 11px;
+  padding: 3px 10px 9px;
   font-size: 12px;
-  line-height: 1.6;
+  line-height: 1.58;
   color: var(--cospan-ink);
   word-break: break-word;
+}
+
+.cospan-qa-card[data-kind='reply'] > .cospan-qa-viewport {
+  padding: 1px 0 1px;
 }
 
 .cospan-qa-viewport[data-kind='query'][data-state='collapsed'] {
@@ -1139,11 +1144,16 @@ body[data-ds-dark-theme] .cospan-board,
   color: var(--cospan-ink);
 }
 
+.cospan-qa-card[data-kind='reply'] > .cospan-expand-bar {
+  margin-top: 2px;
+  border-radius: 6px;
+}
+
 .cospan-live-strip {
   display: flex;
   gap: 5px;
   overflow: hidden;
-  padding: 0 10px 9px;
+  padding: 2px 0 4px;
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
@@ -1314,6 +1324,8 @@ ol.cospan-md-list {
   display: flex;
   align-items: center;
   gap: 6px;
+  padding-top: 7px;
+  border-top: 1px solid var(--cospan-border-subtle);
 }
 
 .cospan-footer-meta {
@@ -1321,18 +1333,16 @@ ol.cospan-md-list {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
 }
 
 .cospan-id-chip {
   font-size: 10.5px;
-  height: 24px;
-  line-height: 22px;
-  padding: 0 7px;
-  border-radius: 6px;
+  line-height: 18px;
+  padding: 0 1px;
   color: var(--cospan-muted);
-  border: 1px solid var(--cospan-border);
-  background: var(--cospan-surface-subtle);
+  border: 0;
+  background: transparent;
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -1713,7 +1723,10 @@ ol.cospan-md-list {
 }
 
 .fp-jobs > .fp-job[data-open='true']::after {
-  display: none;
+  left: -13.5px;
+  top: 10px;
+  width: 12.5px;
+  height: 8px;
 }
 
 /* the last stage has no spine below its glyph: each row carries its own short stem */
@@ -1747,7 +1760,22 @@ ol.cospan-md-list {
 }
 
 .fp-stage:last-child .fp-jobs > .fp-job[data-open='true']::before {
-  display: none;
+  left: -13.5px;
+  top: -6px;
+  bottom: -7px;
+}
+
+.fp-stage:last-child .fp-jobs > .fp-job[data-open='true']:first-child::before {
+  top: -11px;
+}
+
+.fp-stage:last-child .fp-jobs > .fp-job[data-open='true']:last-child::before {
+  bottom: auto;
+  height: 18px;
+}
+
+.fp-stage:last-child .fp-jobs > .fp-job[data-open='true']:first-child:last-child::before {
+  height: 23px;
 }
 
 .fp-glyph {
@@ -1869,7 +1897,6 @@ ol.cospan-md-list {
 }
 
 .fp-job {
-  --ind: 22px;
   position: relative;
   border-radius: 9px;
 }
@@ -1972,7 +1999,7 @@ ol.cospan-md-list {
 }
 
 .fp-verdict[data-v='revise'] {
-  color: var(--cospan-ink);
+  color: var(--cospan-amber-ink);
 }
 
 .fp-verdict[data-v='blocked'] {
@@ -1984,24 +2011,38 @@ ol.cospan-md-list {
   background: var(--cospan-flow-tint);
 }
 
-/* an open job becomes a page-wide card; its row keeps its exact position (no vertical margin) */
+/* an open job stays docked to the right of the spine so the timeline stays continuous and aligned */
 .fp-job[data-open='true'] {
   z-index: 1;
-  margin: 0 -4px 0 calc(-1 * var(--ind) - 4px);
-  padding: 0 4px 6px calc(var(--ind) + 4px);
-  /* the surface token is translucent; layer it on the canvas so the spine never shows through */
+  margin: 5px -4px 7px -2px;
+  padding: 0;
+  border-radius: 10px;
+  /* the surface token is translucent; layer it on the canvas for clean contrast */
   background: linear-gradient(var(--cospan-surface), var(--cospan-surface)), var(--cospan-canvas);
   box-shadow:
     0 0 0 1px var(--cospan-border-strong),
     var(--cospan-open-shadow);
 }
 
+.fp-par > .fp-job[data-open='true'] {
+  margin: 5px -4px 7px 0;
+}
+
+.fp-job[data-open='true'] > .fp-row {
+  width: 100%;
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 10px 10px 0 0;
+  background: var(--cospan-surface-subtle);
+  border-bottom: 1px solid var(--cospan-border-subtle);
+}
+
 .fp-job[data-open='true'] > .fp-row:hover {
-  background: transparent;
+  background: var(--cospan-surface-subtle);
 }
 
 .fp-detail {
-  margin: 0 -4px 0 calc(-1 * var(--ind) - 4px);
+  margin: 0;
 }
 
 .fp-attempts {

@@ -96,6 +96,7 @@ window.__ModuleLoader__.load({
   --cospan-border: var(--dsw-alias-border-l2, rgba(31, 35, 40, 0.11));
   --cospan-border-subtle: rgba(31, 35, 40, 0.065);
   --cospan-border-strong: var(--dsw-alias-border-l3, rgba(31, 35, 40, 0.2));
+  --cospan-btn-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
   --cospan-open-shadow: 0 2px 8px -4px rgba(24, 26, 31, 0.12), 0 1px 2px rgba(24, 26, 31, 0.04);
 
   --cospan-flow-ink: #4338ca;
@@ -153,6 +154,7 @@ body[data-ds-dark-theme] .cospan-board,
   --cospan-border: var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.09));
   --cospan-border-subtle: rgba(255, 255, 255, 0.06);
   --cospan-border-strong: var(--dsw-alias-border-l3, rgba(255, 255, 255, 0.17));
+  --cospan-btn-shadow: 0 1px 2px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.04);
   --cospan-open-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.65);
 
   --cospan-flow-ink: #a5b4fc;
@@ -193,6 +195,7 @@ body[data-ds-dark-theme] .cospan-board,
     --cospan-border: rgba(255, 255, 255, 0.09);
     --cospan-border-subtle: rgba(255, 255, 255, 0.06);
     --cospan-border-strong: rgba(255, 255, 255, 0.17);
+    --cospan-btn-shadow: 0 1px 2px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.04);
     --cospan-open-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.65);
     --cospan-flow-ink: #a5b4fc;
     --cospan-flow-tint: rgba(129, 140, 248, 0.13);
@@ -430,19 +433,25 @@ body[data-ds-dark-theme] .cospan-board,
 .cospan-lang-btn {
   height: 24px;
   padding: 0 7px;
-  border-radius: 6px;
+  border-radius: 7px;
   border: 1px solid var(--cospan-border);
-  background: transparent;
+  background: var(--cospan-surface);
   color: var(--cospan-muted);
   font-size: 11px;
+  box-shadow: var(--cospan-btn-shadow);
   display: inline-flex;
   align-items: center;
   gap: 3px;
   cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
 }
 
 .cospan-lang-btn:hover {
   background: var(--cospan-surface-hover);
+  border-color: var(--cospan-border-strong);
 }
 
 .cospan-lang-opt[data-active='true'] {
@@ -472,17 +481,23 @@ body[data-ds-dark-theme] .cospan-board,
   padding: 0 6px 0 4px;
   border-radius: 7px;
   border: 1px solid var(--cospan-border);
-  background: transparent;
+  background: var(--cospan-surface);
+  box-shadow: var(--cospan-btn-shadow);
   display: flex;
   align-items: center;
   gap: 4px;
   cursor: pointer;
   min-width: 0;
   text-align: left;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
 }
 
 .cospan-cap-item:hover {
   background: var(--cospan-surface-hover);
+  border-color: var(--cospan-border-strong);
 }
 
 .cospan-cap-icon {
@@ -622,14 +637,20 @@ body[data-ds-dark-theme] .cospan-board,
   border: 1px solid var(--cospan-border);
   background: var(--cospan-surface);
   color: var(--cospan-secondary);
+  box-shadow: var(--cospan-btn-shadow);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
 }
 
 .cospan-icon-btn:hover {
   background: var(--cospan-surface-hover);
+  border-color: var(--cospan-border-strong);
   color: var(--cospan-ink);
 }
 
@@ -748,17 +769,25 @@ body[data-ds-dark-theme] .cospan-board,
 .cospan-action-btn {
   height: 26px;
   padding: 0 10px;
-  border-radius: 6px;
-  border: 1px solid var(--cospan-border-strong);
+  border-radius: 7px;
+  border: 1px solid var(--cospan-border);
   background: var(--cospan-surface);
   color: var(--cospan-ink);
   font-size: 11.5px;
-  font-weight: 500;
+  font-weight: 560;
+  letter-spacing: -0.005em;
+  box-shadow: var(--cospan-btn-shadow);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease;
   cursor: pointer;
 }
 
 .cospan-action-btn:hover {
   background: var(--cospan-surface-hover);
+  border-color: var(--cospan-border-strong);
 }
 
 /* ───────────── list rows: flows and standalone jobs look alike at rest ───────────── */
@@ -1379,46 +1408,63 @@ ol.cospan-md-list {
 .cospan-cancel-btn,
 .cospan-delete-btn,
 .cospan-continue-btn {
-  height: 26px;
+  height: 25px;
   padding: 0 10px;
-  border-radius: 6px;
+  border-radius: 7px;
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 560;
+  letter-spacing: -0.005em;
   cursor: pointer;
-  border: 1px solid var(--cospan-border-strong);
+  border: 1px solid var(--cospan-border);
   background: var(--cospan-surface);
-  color: var(--cospan-ink);
+  color: var(--cospan-secondary);
+  box-shadow: var(--cospan-btn-shadow);
   white-space: nowrap;
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 5px;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease,
+    transform 80ms ease;
 }
 
-.cospan-btn:hover,
-.cospan-continue-btn:hover {
+.cospan-btn:active:not(:disabled):not([aria-disabled='true']),
+.cospan-cancel-btn:active:not(:disabled),
+.cospan-delete-btn:active:not(:disabled),
+.cospan-continue-btn:active {
+  transform: translateY(0.5px);
+}
+
+.cospan-btn:hover {
   background: var(--cospan-surface-hover);
+  border-color: var(--cospan-border-strong);
+  color: var(--cospan-ink);
 }
 
 .cospan-delete-btn,
 .cospan-btn.is-quiet {
   border-color: var(--cospan-border);
-  background: transparent;
-  color: var(--cospan-muted);
-  font-weight: 500;
+  background: var(--cospan-surface);
+  color: var(--cospan-secondary);
+  font-weight: 540;
 }
 
 .cospan-delete-btn {
-  min-width: 26px;
+  min-width: 25px;
   padding: 0 6px;
 }
 
 .cospan-delete-btn:hover,
 .cospan-btn.is-quiet:hover {
-  border-color: transparent;
+  border-color: color-mix(in srgb, var(--cospan-red) 28%, transparent);
   background: var(--cospan-red-tint);
   color: var(--cospan-red-ink);
+  box-shadow: none;
 }
 
 .cospan-delete-btn.is-confirm,
@@ -1428,22 +1474,52 @@ ol.cospan-md-list {
   background: var(--cospan-red);
   color: var(--cospan-on-solid);
   font-weight: 600;
+  box-shadow: 0 1px 3px rgba(220, 38, 38, 0.25);
 }
 
 .cospan-continue-btn {
-  border-color: transparent;
-  background: var(--cospan-blue-tint);
+  border-color: color-mix(in srgb, var(--cospan-blue-ink) 20%, transparent);
+  background: color-mix(in srgb, var(--cospan-blue-tint) 60%, var(--cospan-surface));
   color: var(--cospan-blue-ink);
 }
 
+.cospan-continue-btn:hover {
+  border-color: color-mix(in srgb, var(--cospan-blue-ink) 34%, transparent);
+  background: var(--cospan-blue-tint);
+}
+
+/* destructive actions stay quiet and refined at rest; warm red enters on hover and solid on confirm */
 .cospan-cancel-btn,
 .cospan-btn.is-danger {
-  border-color: transparent;
+  border-color: var(--cospan-border);
+  background: var(--cospan-surface);
+  color: var(--cospan-secondary);
+  font-weight: 550;
+}
+
+.cospan-cancel-btn {
+  padding: 0 9px 0 7px;
+}
+
+.cospan-cancel-btn:hover,
+.cospan-btn.is-danger:hover {
+  border-color: color-mix(in srgb, var(--cospan-red) 28%, transparent);
   background: var(--cospan-red-tint);
   color: var(--cospan-red-ink);
+  box-shadow: none;
 }
 
 .cospan-btn.is-danger.is-confirm {
+  padding: 0 9px;
+  border-color: transparent;
+  background: var(--cospan-red);
+  color: var(--cospan-on-solid);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(220, 38, 38, 0.28);
+}
+
+.cospan-btn.is-danger.is-confirm:hover {
+  border-color: transparent;
   background: var(--cospan-red);
   color: var(--cospan-on-solid);
 }
@@ -1453,6 +1529,7 @@ ol.cospan-md-list {
   border-color: transparent;
   background: var(--cospan-done-tint);
   color: var(--cospan-ink);
+  box-shadow: none;
 }
 
 .cospan-btn[aria-disabled='true'],
@@ -1460,6 +1537,7 @@ ol.cospan-md-list {
 .cospan-cancel-btn:disabled {
   opacity: 0.6;
   cursor: default;
+  box-shadow: none;
 }
 
 /* ───────────── flow page ───────────── */
@@ -1611,7 +1689,8 @@ ol.cospan-md-list {
 .fp-stop {
   margin-left: auto;
   height: 24px;
-  padding: 0 9px;
+  padding: 0 9px 0 7px;
+  font-size: 11px;
 }
 
 .fp-result {
@@ -2183,6 +2262,19 @@ ol.cospan-md-list {
 
 .fp-chip-icon {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fp-chip-icon.is-stop {
+  color: var(--cospan-red);
+  opacity: 0.8;
+  transition: opacity 120ms ease;
+}
+
+.cospan-cancel-btn:hover .fp-chip-icon.is-stop,
+.cospan-btn.is-danger:hover .fp-chip-icon.is-stop {
+  opacity: 1;
 }
 
 /* ───────────── focus & motion ───────────── */
@@ -3260,6 +3352,7 @@ ol.cospan-md-list {
         continue: '<path d="M3.5 3.25v4.5a2 2 0 0 0 2 2h7.25m-3.5-3.5 3.5 3.5-3.5 3.5"/>',
         trash:
           '<path d="M2.75 4.5h10.5M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5m1.75 0-.5 8.25a1.5 1.5 0 0 1-1.5 1.5h-4.5a1.5 1.5 0 0 1-1.5-1.5l-.5-8.25"/>',
+        stop: '<rect x="4.25" y="4.25" width="7.5" height="7.5" rx="1.75" fill="currentColor" stroke="none"/>',
         'status-done': '<circle cx="8" cy="8" r="5.75"/><path d="m5 8.25 2 2 4-4"/>',
         'status-error': '<circle cx="8" cy="8" r="5.75"/><path d="m5.75 5.75 4.5 4.5m0-4.5-4.5 4.5"/>',
         'status-blocked':
@@ -3290,6 +3383,7 @@ ol.cospan-md-list {
         files: iconSvg('files', 13),
         clock: iconSvg('clock', 12),
         trash: iconSvg('trash', 13),
+        stop: iconSvg('stop', 12),
       };
 
       const CHECK_INLINE_SVG = iconSvg('check', 12);
@@ -4327,7 +4421,13 @@ ol.cospan-md-list {
             if (detailRec.cancelSig !== nextCancelSig) {
               detailRec.cancelSig = nextCancelSig;
               detailRec.cancelBtn.disabled = isCanceling;
-              detailRec.cancelBtn.textContent = cancelLabel;
+              detailRec.cancelBtn.textContent = '';
+              if (!isCanceling) {
+                const ic = el('span', 'fp-chip-icon is-stop');
+                ic.appendChild(svgNode(VEC.stop));
+                detailRec.cancelBtn.appendChild(ic);
+              }
+              detailRec.cancelBtn.appendChild(el('span', '', cancelLabel));
             }
           }
 
@@ -5186,7 +5286,8 @@ ol.cospan-md-list {
                 renderPage();
               },
             },
-            confirming ? tr.stopConfirm : tr.stopFlow
+            confirming ? null : hv('span', { class: 'fp-chip-icon is-stop', html: VEC.stop }),
+            hv('span', null, confirming ? tr.stopConfirm : tr.stopFlow)
           );
         }
 

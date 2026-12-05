@@ -395,6 +395,7 @@ const CospanBoard = (function () {
     continue: '<path d="M3.5 3.25v4.5a2 2 0 0 0 2 2h7.25m-3.5-3.5 3.5 3.5-3.5 3.5"/>',
     trash:
       '<path d="M2.75 4.5h10.5M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5m1.75 0-.5 8.25a1.5 1.5 0 0 1-1.5 1.5h-4.5a1.5 1.5 0 0 1-1.5-1.5l-.5-8.25"/>',
+    stop: '<rect x="4.25" y="4.25" width="7.5" height="7.5" rx="1.75" fill="currentColor" stroke="none"/>',
     'status-done': '<circle cx="8" cy="8" r="5.75"/><path d="m5 8.25 2 2 4-4"/>',
     'status-error': '<circle cx="8" cy="8" r="5.75"/><path d="m5.75 5.75 4.5 4.5m0-4.5-4.5 4.5"/>',
     'status-blocked':
@@ -425,6 +426,7 @@ const CospanBoard = (function () {
     files: iconSvg('files', 13),
     clock: iconSvg('clock', 12),
     trash: iconSvg('trash', 13),
+    stop: iconSvg('stop', 12),
   };
 
   const CHECK_INLINE_SVG = iconSvg('check', 12);
@@ -1462,7 +1464,13 @@ const CospanBoard = (function () {
         if (detailRec.cancelSig !== nextCancelSig) {
           detailRec.cancelSig = nextCancelSig;
           detailRec.cancelBtn.disabled = isCanceling;
-          detailRec.cancelBtn.textContent = cancelLabel;
+          detailRec.cancelBtn.textContent = '';
+          if (!isCanceling) {
+            const ic = el('span', 'fp-chip-icon is-stop');
+            ic.appendChild(svgNode(VEC.stop));
+            detailRec.cancelBtn.appendChild(ic);
+          }
+          detailRec.cancelBtn.appendChild(el('span', '', cancelLabel));
         }
       }
 
@@ -2321,7 +2329,8 @@ const CospanBoard = (function () {
             renderPage();
           },
         },
-        confirming ? tr.stopConfirm : tr.stopFlow
+        confirming ? null : hv('span', { class: 'fp-chip-icon is-stop', html: VEC.stop }),
+        hv('span', null, confirming ? tr.stopConfirm : tr.stopFlow)
       );
     }
 

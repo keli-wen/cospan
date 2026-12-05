@@ -44,10 +44,10 @@ Invoke `/cospan-<harness>` (or `/cospan:<harness>` in Claude Code, `$cospan:<har
 
 ### Unified live sidebar (`agy` & `dsh`)
 
-Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the unified Cospan sidebar panel—tracking live background runs across all five harnesses, inspecting Q&A outputs, and aggregating sibling Git worktrees (`wt:*`) in one view ([Install ↓](#install)):
+Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the unified Cospan sidebar panel—tracking live background runs across all five harnesses, drilling into `cospan-flow` stage topologies and `refine` loops, aggregating sibling Git worktrees (`wt:*`), and deleting finished history records in one view ([Install ↓](#install)):
 
 <p align="center">
-  <img src="assets/sidebar-extension.png" width="420" alt="Unified Cospan sidebar panel inside Antigravity (agy) and DeepSeek Harness (dsh) tracking Codex, Claude Code, Antigravity worktree, and DeepSeek Harness tasks">
+  <img src="assets/sidebar-extension.png" width="780" alt="Unified Cospan sidebar panel inside Antigravity (agy) and DeepSeek Harness (dsh): unified Tasks list on the left and live cospan-flow stage topology with refine loops on the right">
 </p>
 
 ### Cross-ecosystem workflows

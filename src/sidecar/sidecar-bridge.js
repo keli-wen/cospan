@@ -146,6 +146,13 @@
           body: JSON.stringify({ workspace: currentWorkspace, id: jobId }),
         });
       },
+      deleteJob(jobId) {
+        return fetchJson('/api/delete', {
+          method: 'POST',
+          headers: buildHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ workspace: currentWorkspace, id: jobId }),
+        });
+      },
     });
   }
 

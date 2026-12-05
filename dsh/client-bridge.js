@@ -184,7 +184,7 @@ window.__ModuleLoader__.load({
             { className: 'cospan-board', style: { padding: '16px', gap: '8px' } },
             h(
               'div',
-              { style: { fontWeight: 600, color: 'var(--cospan-error-ink)' } },
+              { style: { fontWeight: 600, color: 'var(--cospan-red-ink)' } },
               'Cospan sidebar error'
             ),
             h(
@@ -292,6 +292,12 @@ window.__ModuleLoader__.load({
                 return { ok: false, message: 'No active DSH session.' };
               }
               return postCospanCtl(sessionRef.current, { action: 'cancel', id: jobId });
+            },
+            async deleteJob(jobId) {
+              if (!sessionRef.current) {
+                return { ok: false, message: 'No active DSH session.' };
+              }
+              return postCospanCtl(sessionRef.current, { action: 'delete', id: jobId });
             },
           };
 

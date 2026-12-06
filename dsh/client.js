@@ -116,7 +116,6 @@ window.__ModuleLoader__.load({
   --cospan-qa-well: rgba(31, 35, 40, 0.035);
   --cospan-qa-blue-ink: #4a7cab;
   --cospan-qa-blue-tint: rgba(106, 155, 204, 0.14);
-  --cospan-qa-blue-ring: rgba(106, 155, 204, 0.32);
   --cospan-qa-green-ink: #5c7a4d;
   --cospan-qa-green-tint: rgba(127, 158, 110, 0.15);
   --cospan-qa-green-ring: rgba(127, 158, 110, 0.36);
@@ -174,7 +173,6 @@ body[data-ds-dark-theme] .cospan-board,
   --cospan-qa-well: rgba(0, 0, 0, 0.2);
   --cospan-qa-blue-ink: #8fb8e0;
   --cospan-qa-blue-tint: rgba(106, 155, 204, 0.16);
-  --cospan-qa-blue-ring: rgba(143, 184, 224, 0.3);
   --cospan-qa-green-ink: #9dc08a;
   --cospan-qa-green-tint: rgba(127, 158, 110, 0.18);
   --cospan-qa-green-ring: rgba(157, 192, 138, 0.3);
@@ -213,7 +211,6 @@ body[data-ds-dark-theme] .cospan-board,
     --cospan-qa-well: rgba(0, 0, 0, 0.2);
     --cospan-qa-blue-ink: #8fb8e0;
     --cospan-qa-blue-tint: rgba(106, 155, 204, 0.16);
-    --cospan-qa-blue-ring: rgba(143, 184, 224, 0.3);
     --cospan-qa-green-ink: #9dc08a;
     --cospan-qa-green-tint: rgba(127, 158, 110, 0.18);
     --cospan-qa-green-ring: rgba(157, 192, 138, 0.3);
@@ -978,8 +975,7 @@ body[data-ds-dark-theme] .cospan-board,
   cursor: auto;
 }
 
-.cospan-meta-strip,
-.cospan-detail-extras {
+.cospan-meta-strip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -987,6 +983,7 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-detail-extras {
+  display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 7px;
@@ -1446,12 +1443,15 @@ ol.cospan-md-list {
   color: var(--cospan-ink);
 }
 
+/* destructive actions stay quiet at rest; warm red enters on hover and solid on confirm */
 .cospan-delete-btn,
-.cospan-btn.is-quiet {
+.cospan-cancel-btn,
+.cospan-btn.is-quiet,
+.cospan-btn.is-danger {
   border-color: var(--cospan-border);
   background: var(--cospan-surface);
   color: var(--cospan-secondary);
-  font-weight: 540;
+  font-weight: 550;
 }
 
 .cospan-delete-btn {
@@ -1459,8 +1459,14 @@ ol.cospan-md-list {
   padding: 0 6px;
 }
 
+.cospan-cancel-btn {
+  padding: 0 9px 0 7px;
+}
+
 .cospan-delete-btn:hover,
-.cospan-btn.is-quiet:hover {
+.cospan-cancel-btn:hover,
+.cospan-btn.is-quiet:hover,
+.cospan-btn.is-danger:hover {
   border-color: color-mix(in srgb, var(--cospan-red) 28%, transparent);
   background: var(--cospan-red-tint);
   color: var(--cospan-red-ink);
@@ -1468,13 +1474,22 @@ ol.cospan-md-list {
 }
 
 .cospan-delete-btn.is-confirm,
-.cospan-btn.is-quiet.is-confirm {
+.cospan-btn.is-quiet.is-confirm,
+.cospan-btn.is-danger.is-confirm {
   padding: 0 9px;
   border-color: transparent;
   background: var(--cospan-red);
   color: var(--cospan-on-solid);
   font-weight: 600;
-  box-shadow: 0 1px 3px rgba(220, 38, 38, 0.25);
+  box-shadow: 0 1px 3px rgba(220, 38, 38, 0.26);
+}
+
+.cospan-delete-btn.is-confirm:hover,
+.cospan-btn.is-quiet.is-confirm:hover,
+.cospan-btn.is-danger.is-confirm:hover {
+  border-color: transparent;
+  background: var(--cospan-red);
+  color: var(--cospan-on-solid);
 }
 
 .cospan-continue-btn {
@@ -1486,42 +1501,6 @@ ol.cospan-md-list {
 .cospan-continue-btn:hover {
   border-color: color-mix(in srgb, var(--cospan-blue-ink) 34%, transparent);
   background: var(--cospan-blue-tint);
-}
-
-/* destructive actions stay quiet and refined at rest; warm red enters on hover and solid on confirm */
-.cospan-cancel-btn,
-.cospan-btn.is-danger {
-  border-color: var(--cospan-border);
-  background: var(--cospan-surface);
-  color: var(--cospan-secondary);
-  font-weight: 550;
-}
-
-.cospan-cancel-btn {
-  padding: 0 9px 0 7px;
-}
-
-.cospan-cancel-btn:hover,
-.cospan-btn.is-danger:hover {
-  border-color: color-mix(in srgb, var(--cospan-red) 28%, transparent);
-  background: var(--cospan-red-tint);
-  color: var(--cospan-red-ink);
-  box-shadow: none;
-}
-
-.cospan-btn.is-danger.is-confirm {
-  padding: 0 9px;
-  border-color: transparent;
-  background: var(--cospan-red);
-  color: var(--cospan-on-solid);
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(220, 38, 38, 0.28);
-}
-
-.cospan-btn.is-danger.is-confirm:hover {
-  border-color: transparent;
-  background: var(--cospan-red);
-  color: var(--cospan-on-solid);
 }
 
 .cospan-btn[data-done='true'],
@@ -1724,10 +1703,6 @@ ol.cospan-md-list {
   line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-word;
-}
-
-.fp-result-text.is-muted {
-  color: var(--cospan-muted);
 }
 
 .fp-result-link {
@@ -2346,22 +2321,14 @@ ol.cospan-md-list {
 
       function setAttrs(node, next) {
         const prev = node.__va || {};
-        const nextAttrs = next || {};
-        for (const [k, val] of Object.entries(nextAttrs)) {
+        const stored = {};
+        for (const [k, val] of Object.entries(next || {})) {
           if (val === null || val === undefined || val === false) continue;
-          const s = val === true ? '' : String(val);
-          if (prev[k] !== s) node.setAttribute(k, s);
+          stored[k] = val === true ? '' : String(val);
+          if (prev[k] !== stored[k]) node.setAttribute(k, stored[k]);
         }
         for (const k of Object.keys(prev)) {
-          const val = nextAttrs[k];
-          if ((val === null || val === undefined || val === false) && node.removeAttribute) {
-            node.removeAttribute(k);
-          }
-        }
-        const stored = {};
-        for (const [k, val] of Object.entries(nextAttrs)) {
-          if (val !== null && val !== undefined && val !== false)
-            stored[k] = val === true ? '' : String(val);
+          if (!(k in stored) && node.removeAttribute) node.removeAttribute(k);
         }
         node.__va = stored;
       }
@@ -2786,12 +2753,12 @@ ol.cospan-md-list {
         return rows;
       }
 
-      function stageState(stageJobs, ended) {
+      function stageState(stageJobs, rows, ended) {
         if (!stageJobs.length) return ended ? 'skipped' : 'predicted';
         if (stageJobs.some(isRunning)) return 'running';
         if (stageJobs.some((j) => j.verdict === 'blocked' || j.status === 'attention'))
           return 'blocked';
-        const finals = groupRows(stageJobs).map((r) => r.job);
+        const finals = rows.map((r) => r.job);
         if (finals.some((j) => j.status === 'error' || j.status === 'crashed')) return 'error';
         if (finals.some((j) => j.status === 'canceled')) return 'canceled';
         return 'done';
@@ -2818,12 +2785,13 @@ ol.cospan-md-list {
             const stageJobs = observed.get(ps.name) || [];
             const kind = ps.kind || inferKind(stageJobs);
             for (const j of stageJobs) j.kind = kind;
+            const rows = groupRows(stageJobs);
             return {
               ...ps,
               kind,
               jobs: stageJobs,
-              rows: groupRows(stageJobs),
-              state: stageState(stageJobs, ended),
+              rows,
+              state: stageState(stageJobs, rows, ended),
             };
           });
           return { stages, state: tierState(stages) };
@@ -2950,7 +2918,6 @@ ol.cospan-md-list {
         stageSummary,
         jobLabel,
         whereOf,
-        stageBase,
         roundOf,
       };
     })();
@@ -3802,11 +3769,7 @@ ol.cospan-md-list {
         const pageErrorDismiss = el('button', 'fp-error-dismiss', '×');
         pageErrorDismiss.type = 'button';
         pageErrorDismiss.setAttribute('aria-label', 'Dismiss');
-        pageErrorDismiss.addEventListener('click', () => {
-          state.error = '';
-          renderHeaderAndCaps();
-          if (state.view) renderPage();
-        });
+        pageErrorDismiss.addEventListener('click', () => setError(''));
         pageErrorBanner.append(pageErrorText, pageErrorDismiss);
         const pageScrollEl = el('div', 'cospan-scroll fp-scroll');
         pageWrap.append(barEl, pageErrorBanner, pageScrollEl);
@@ -4051,6 +4014,39 @@ ol.cospan-md-list {
           });
         }
 
+        function setError(message) {
+          state.error = message || '';
+          renderHeaderAndCaps();
+          if (state.view) renderPage();
+        }
+
+        function clearConfirm(map, id) {
+          if (id === undefined) {
+            for (const timer of map.values()) clearTimeout(timer);
+            map.clear();
+            return;
+          }
+          const timer = map.get(id);
+          if (timer) clearTimeout(timer);
+          map.delete(id);
+        }
+
+        function armTwoStep(map, id, onConfirm, onRender) {
+          if (map.has(id)) {
+            clearConfirm(map, id);
+            onConfirm();
+            return;
+          }
+          map.set(
+            id,
+            setTimeout(() => {
+              map.delete(id);
+              if (!state.destroyed) onRender();
+            }, STOP_CONFIRM_MS)
+          );
+          onRender();
+        }
+
         async function handleCancel(jobId) {
           if (state.destroyed || !adapter || !adapter.cancelJob || state.canceling.has(jobId)) return;
           state.canceling.add(jobId);
@@ -4064,34 +4060,17 @@ ol.cospan-md-list {
           } finally {
             state.canceling.delete(jobId);
             await refresh();
-            if (!state.destroyed && cancelError) {
-              state.error = cancelError;
-              renderHeaderAndCaps();
-              if (state.view) renderPage();
-            }
+            if (!state.destroyed && cancelError) setError(cancelError);
           }
-        }
-
-        function clearDeleteConfirm(jobId) {
-          const timer = state.deleteConfirm.get(jobId);
-          if (timer) clearTimeout(timer);
-          state.deleteConfirm.delete(jobId);
         }
 
         function armOrDelete(jobId) {
-          if (state.deleteConfirm.has(jobId)) {
-            clearDeleteConfirm(jobId);
-            void handleDelete(jobId);
-          } else {
-            state.deleteConfirm.set(
-              jobId,
-              setTimeout(() => {
-                state.deleteConfirm.delete(jobId);
-                if (!state.destroyed) renderCardById(jobId);
-              }, STOP_CONFIRM_MS)
-            );
-            renderCardById(jobId);
-          }
+          armTwoStep(
+            state.deleteConfirm,
+            jobId,
+            () => void handleDelete(jobId),
+            () => renderCardById(jobId)
+          );
         }
 
         async function handleDelete(jobId) {
@@ -4110,16 +4089,13 @@ ol.cospan-md-list {
             state.deleting.delete(jobId);
             if (!state.destroyed && !deleteError) {
               state.expanded.delete(jobId);
+              state.detailQueued.delete(jobId);
               state.details.delete(jobId);
               state.pageExp.delete(jobId);
               if (state.view === jobId) closePage();
             }
             await refresh();
-            if (!state.destroyed && deleteError) {
-              state.error = deleteError;
-              renderHeaderAndCaps();
-              if (state.view) renderPage();
-            }
+            if (!state.destroyed && deleteError) setError(deleteError);
           }
         }
 
@@ -4519,7 +4495,7 @@ ol.cospan-md-list {
           const tr = t();
           const detail = state.details.get(job.id);
           const isRunning = job.status === 'running';
-          const isEval = /:eval\d+$/u.test(String(job.flow_stage || ''));
+          const isEval = FV.roundOf(job.flow_stage)?.kind === 'eval';
 
           updateDetailChips(detailRec, job);
           updateLiveStrip(detailRec.liveStrip, detailRec, job, detail);
@@ -4801,9 +4777,9 @@ ol.cospan-md-list {
           if (!flowId) return;
           state.view = null;
           state.pageDetailIds = new Set();
-          for (const timer of state.stopConfirm.values()) clearTimeout(timer);
-          state.stopConfirm.clear();
-          clearDeleteConfirm(flowId);
+          mdNodes.clear();
+          clearConfirm(state.stopConfirm);
+          clearConfirm(state.deleteConfirm, flowId);
           pageWrap.hidden = true;
           scrollEl.hidden = false;
           root.dataset.view = 'list';
@@ -5269,22 +5245,13 @@ ol.cospan-md-list {
               key: 'stop',
               class: `cospan-btn is-danger fp-stop${confirming ? ' is-confirm' : ''}`,
               attrs: { type: 'button', title: confirming ? tr.stopConfirmTip : tr.stopTip },
-              onclick: () => {
-                if (state.stopConfirm.has(id)) {
-                  clearTimeout(state.stopConfirm.get(id));
-                  state.stopConfirm.delete(id);
-                  void handleCancel(id);
-                } else {
-                  state.stopConfirm.set(
-                    id,
-                    setTimeout(() => {
-                      state.stopConfirm.delete(id);
-                      renderPage();
-                    }, STOP_CONFIRM_MS)
-                  );
-                }
-                renderPage();
-              },
+              onclick: () =>
+                armTwoStep(
+                  state.stopConfirm,
+                  id,
+                  () => void handleCancel(id),
+                  () => renderPage()
+                ),
             },
             confirming ? null : hv('span', { class: 'fp-chip-icon is-stop', html: VEC.stop }),
             hv('span', null, confirming ? tr.stopConfirm : tr.stopFlow)
@@ -5937,9 +5904,7 @@ ol.cospan-md-list {
             refreshDetails(prevStatuses);
           } catch (err) {
             if (!state.destroyed) {
-              state.error = (err && err.message) || 'Unable to load workspace tasks.';
-              renderHeaderAndCaps();
-              if (state.view) renderPage();
+              setError((err && err.message) || 'Unable to load workspace tasks.');
             }
           } finally {
             state.inFlight = false;
@@ -6027,8 +5992,9 @@ ol.cospan-md-list {
           destroy() {
             state.destroyed = true;
             stopTimers();
-            for (const timer of state.stopConfirm.values()) clearTimeout(timer);
-            for (const timer of state.deleteConfirm.values()) clearTimeout(timer);
+            clearConfirm(state.stopConfirm);
+            clearConfirm(state.deleteConfirm);
+            mdNodes.clear();
             if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
               document.removeEventListener('visibilitychange', onVisibilityChange);
             }

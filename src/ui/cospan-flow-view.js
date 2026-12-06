@@ -30,22 +30,14 @@ const CospanFlowView = (function () {
 
   function setAttrs(node, next) {
     const prev = node.__va || {};
-    const nextAttrs = next || {};
-    for (const [k, val] of Object.entries(nextAttrs)) {
+    const stored = {};
+    for (const [k, val] of Object.entries(next || {})) {
       if (val === null || val === undefined || val === false) continue;
-      const s = val === true ? '' : String(val);
-      if (prev[k] !== s) node.setAttribute(k, s);
+      stored[k] = val === true ? '' : String(val);
+      if (prev[k] !== stored[k]) node.setAttribute(k, stored[k]);
     }
     for (const k of Object.keys(prev)) {
-      const val = nextAttrs[k];
-      if ((val === null || val === undefined || val === false) && node.removeAttribute) {
-        node.removeAttribute(k);
-      }
-    }
-    const stored = {};
-    for (const [k, val] of Object.entries(nextAttrs)) {
-      if (val !== null && val !== undefined && val !== false)
-        stored[k] = val === true ? '' : String(val);
+      if (!(k in stored) && node.removeAttribute) node.removeAttribute(k);
     }
     node.__va = stored;
   }
@@ -470,12 +462,12 @@ const CospanFlowView = (function () {
     return rows;
   }
 
-  function stageState(stageJobs, ended) {
+  function stageState(stageJobs, rows, ended) {
     if (!stageJobs.length) return ended ? 'skipped' : 'predicted';
     if (stageJobs.some(isRunning)) return 'running';
     if (stageJobs.some((j) => j.verdict === 'blocked' || j.status === 'attention'))
       return 'blocked';
-    const finals = groupRows(stageJobs).map((r) => r.job);
+    const finals = rows.map((r) => r.job);
     if (finals.some((j) => j.status === 'error' || j.status === 'crashed')) return 'error';
     if (finals.some((j) => j.status === 'canceled')) return 'canceled';
     return 'done';
@@ -502,12 +494,13 @@ const CospanFlowView = (function () {
         const stageJobs = observed.get(ps.name) || [];
         const kind = ps.kind || inferKind(stageJobs);
         for (const j of stageJobs) j.kind = kind;
+        const rows = groupRows(stageJobs);
         return {
           ...ps,
           kind,
           jobs: stageJobs,
-          rows: groupRows(stageJobs),
-          state: stageState(stageJobs, ended),
+          rows,
+          state: stageState(stageJobs, rows, ended),
         };
       });
       return { stages, state: tierState(stages) };
@@ -634,7 +627,6 @@ const CospanFlowView = (function () {
     stageSummary,
     jobLabel,
     whereOf,
-    stageBase,
     roundOf,
   };
 })();

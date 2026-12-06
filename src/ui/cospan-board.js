@@ -845,11 +845,7 @@ const CospanBoard = (function () {
     const pageErrorDismiss = el('button', 'fp-error-dismiss', '×');
     pageErrorDismiss.type = 'button';
     pageErrorDismiss.setAttribute('aria-label', 'Dismiss');
-    pageErrorDismiss.addEventListener('click', () => {
-      state.error = '';
-      renderHeaderAndCaps();
-      if (state.view) renderPage();
-    });
+    pageErrorDismiss.addEventListener('click', () => setError(''));
     pageErrorBanner.append(pageErrorText, pageErrorDismiss);
     const pageScrollEl = el('div', 'cospan-scroll fp-scroll');
     pageWrap.append(barEl, pageErrorBanner, pageScrollEl);
@@ -1094,6 +1090,39 @@ const CospanBoard = (function () {
       });
     }
 
+    function setError(message) {
+      state.error = message || '';
+      renderHeaderAndCaps();
+      if (state.view) renderPage();
+    }
+
+    function clearConfirm(map, id) {
+      if (id === undefined) {
+        for (const timer of map.values()) clearTimeout(timer);
+        map.clear();
+        return;
+      }
+      const timer = map.get(id);
+      if (timer) clearTimeout(timer);
+      map.delete(id);
+    }
+
+    function armTwoStep(map, id, onConfirm, onRender) {
+      if (map.has(id)) {
+        clearConfirm(map, id);
+        onConfirm();
+        return;
+      }
+      map.set(
+        id,
+        setTimeout(() => {
+          map.delete(id);
+          if (!state.destroyed) onRender();
+        }, STOP_CONFIRM_MS)
+      );
+      onRender();
+    }
+
     async function handleCancel(jobId) {
       if (state.destroyed || !adapter || !adapter.cancelJob || state.canceling.has(jobId)) return;
       state.canceling.add(jobId);
@@ -1107,34 +1136,17 @@ const CospanBoard = (function () {
       } finally {
         state.canceling.delete(jobId);
         await refresh();
-        if (!state.destroyed && cancelError) {
-          state.error = cancelError;
-          renderHeaderAndCaps();
-          if (state.view) renderPage();
-        }
+        if (!state.destroyed && cancelError) setError(cancelError);
       }
-    }
-
-    function clearDeleteConfirm(jobId) {
-      const timer = state.deleteConfirm.get(jobId);
-      if (timer) clearTimeout(timer);
-      state.deleteConfirm.delete(jobId);
     }
 
     function armOrDelete(jobId) {
-      if (state.deleteConfirm.has(jobId)) {
-        clearDeleteConfirm(jobId);
-        void handleDelete(jobId);
-      } else {
-        state.deleteConfirm.set(
-          jobId,
-          setTimeout(() => {
-            state.deleteConfirm.delete(jobId);
-            if (!state.destroyed) renderCardById(jobId);
-          }, STOP_CONFIRM_MS)
-        );
-        renderCardById(jobId);
-      }
+      armTwoStep(
+        state.deleteConfirm,
+        jobId,
+        () => void handleDelete(jobId),
+        () => renderCardById(jobId)
+      );
     }
 
     async function handleDelete(jobId) {
@@ -1153,16 +1165,13 @@ const CospanBoard = (function () {
         state.deleting.delete(jobId);
         if (!state.destroyed && !deleteError) {
           state.expanded.delete(jobId);
+          state.detailQueued.delete(jobId);
           state.details.delete(jobId);
           state.pageExp.delete(jobId);
           if (state.view === jobId) closePage();
         }
         await refresh();
-        if (!state.destroyed && deleteError) {
-          state.error = deleteError;
-          renderHeaderAndCaps();
-          if (state.view) renderPage();
-        }
+        if (!state.destroyed && deleteError) setError(deleteError);
       }
     }
 
@@ -1562,7 +1571,7 @@ const CospanBoard = (function () {
       const tr = t();
       const detail = state.details.get(job.id);
       const isRunning = job.status === 'running';
-      const isEval = /:eval\d+$/u.test(String(job.flow_stage || ''));
+      const isEval = FV.roundOf(job.flow_stage)?.kind === 'eval';
 
       updateDetailChips(detailRec, job);
       updateLiveStrip(detailRec.liveStrip, detailRec, job, detail);
@@ -1844,9 +1853,9 @@ const CospanBoard = (function () {
       if (!flowId) return;
       state.view = null;
       state.pageDetailIds = new Set();
-      for (const timer of state.stopConfirm.values()) clearTimeout(timer);
-      state.stopConfirm.clear();
-      clearDeleteConfirm(flowId);
+      mdNodes.clear();
+      clearConfirm(state.stopConfirm);
+      clearConfirm(state.deleteConfirm, flowId);
       pageWrap.hidden = true;
       scrollEl.hidden = false;
       root.dataset.view = 'list';
@@ -2312,22 +2321,13 @@ const CospanBoard = (function () {
           key: 'stop',
           class: `cospan-btn is-danger fp-stop${confirming ? ' is-confirm' : ''}`,
           attrs: { type: 'button', title: confirming ? tr.stopConfirmTip : tr.stopTip },
-          onclick: () => {
-            if (state.stopConfirm.has(id)) {
-              clearTimeout(state.stopConfirm.get(id));
-              state.stopConfirm.delete(id);
-              void handleCancel(id);
-            } else {
-              state.stopConfirm.set(
-                id,
-                setTimeout(() => {
-                  state.stopConfirm.delete(id);
-                  renderPage();
-                }, STOP_CONFIRM_MS)
-              );
-            }
-            renderPage();
-          },
+          onclick: () =>
+            armTwoStep(
+              state.stopConfirm,
+              id,
+              () => void handleCancel(id),
+              () => renderPage()
+            ),
         },
         confirming ? null : hv('span', { class: 'fp-chip-icon is-stop', html: VEC.stop }),
         hv('span', null, confirming ? tr.stopConfirm : tr.stopFlow)
@@ -2980,9 +2980,7 @@ const CospanBoard = (function () {
         refreshDetails(prevStatuses);
       } catch (err) {
         if (!state.destroyed) {
-          state.error = (err && err.message) || 'Unable to load workspace tasks.';
-          renderHeaderAndCaps();
-          if (state.view) renderPage();
+          setError((err && err.message) || 'Unable to load workspace tasks.');
         }
       } finally {
         state.inFlight = false;
@@ -3070,8 +3068,9 @@ const CospanBoard = (function () {
       destroy() {
         state.destroyed = true;
         stopTimers();
-        for (const timer of state.stopConfirm.values()) clearTimeout(timer);
-        for (const timer of state.deleteConfirm.values()) clearTimeout(timer);
+        clearConfirm(state.stopConfirm);
+        clearConfirm(state.deleteConfirm);
+        mdNodes.clear();
         if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
           document.removeEventListener('visibilitychange', onVisibilityChange);
         }

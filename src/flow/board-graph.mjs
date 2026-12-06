@@ -2,6 +2,7 @@
 // token scan of the flow source that predicts stages not reached yet (no AST dependency).
 import fs from 'node:fs';
 import path from 'node:path';
+import { TARGET_MODEL_SHORTCUTS } from '../config.mjs';
 import { readTextRetry } from '../state-lock.mjs';
 
 const MAX_SOURCE_BYTES = 256 * 1024;
@@ -10,7 +11,7 @@ const MAX_PLAN_STAGES = 24;
 const MAX_ROSTER = 12;
 const SUMMARY_MAX_CHARS = 280;
 const PLAN_CACHE_LIMIT = 64;
-const KNOWN_TARGETS = new Set(['agy', 'codex', 'claude', 'dsh', 'grok']);
+const KNOWN_TARGETS = new Set(Object.keys(TARGET_MODEL_SHORTCUTS));
 const DEFAULT_STAGE = {
   run: 'agent',
   continue: 'agent',
@@ -440,6 +441,7 @@ function readFlowPlan(flowFile) {
     const cached = planCache.get(flowFile);
     if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached.plan;
     const plan = scanFlowPlan(fs.readFileSync(flowFile, 'utf8'));
+    // Clear at 64 entries instead of LRU; revisit if a sidecar opens >64 distinct flows.
     if (planCache.size >= PLAN_CACHE_LIMIT) planCache.clear();
     planCache.set(flowFile, { mtimeMs: stat.mtimeMs, size: stat.size, plan });
     return plan;

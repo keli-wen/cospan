@@ -8,7 +8,7 @@ import {
   boundBatchRunningSummary,
   collectUniqueWaitIds,
   computeBatchExitCode,
-} from '../../src/batch-wait.mjs';
+} from '../../src/runtime/jobs/batch-wait.mjs';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
 import { rmTree } from '../helpers/windows.mjs';
 

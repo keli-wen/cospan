@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { captureGitBaseline, collectGitManifest } from '../../src/flow/git-delta.mjs';
-import { listFlows, resolveFlowFile } from '../../src/flow/loader.mjs';
+import { captureGitBaseline, collectGitManifest } from '../../src/runtime/flow/git-delta.mjs';
+import { listFlows, resolveFlowFile } from '../../src/runtime/flow/loader.mjs';
 import { makeTempGitRepo, RM_OPTS, runFlowCospan } from '../helpers/flow.mjs';
 
 test('collectGitManifest captures untracked files and diff --stat without raw diffs', () => {

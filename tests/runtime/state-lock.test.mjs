@@ -4,23 +4,23 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { requestSafeJobCancellation } from '../../src/commands/lifecycle.mjs';
-import { cliCommandPrefix } from '../../src/installer-templates.mjs';
-import { writeSettledJobResponse } from '../../src/job-diagnostics.mjs';
+import { requestSafeJobCancellation } from '../../src/runtime/jobs/tree.mjs';
+import { cliCommandPrefix } from '../../src/runtime/targets/package-bin.mjs';
+import { writeSettledJobResponse } from '../../src/runtime/jobs/diagnostics.mjs';
 import {
   finishJob,
   liveJobStatus,
   loadState,
   updateState,
   workspaceStateDir,
-} from '../../src/job-store.mjs';
+} from '../../src/runtime/jobs/store.mjs';
 import {
   fileExistsRetry,
   readTextRetry,
   replaceFile,
   withStateLock,
-} from '../../src/state-lock.mjs';
-import { buildSpawnCommand } from '../../src/targets.mjs';
+} from '../../src/runtime/jobs/state-lock.mjs';
+import { buildSpawnCommand } from '../../src/runtime/targets/registry.mjs';
 import { withTempWorkspace } from '../helpers/sidebar.mjs';
 import { rmTree, writeNpmCmdShim } from '../helpers/windows.mjs';
 

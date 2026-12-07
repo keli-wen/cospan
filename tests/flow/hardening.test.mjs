@@ -6,20 +6,28 @@ import {
   cancelJobTree,
   collectTransitiveDescendants,
   hasRunningDescendants,
-} from '../../src/commands/lifecycle.mjs';
-import { ensureFlowImportHook, loadFlowRunner } from '../../src/flow/loader.mjs';
-import { agent, orchestrate } from '../../src/flow/primitives.mjs';
-import { readFinishedTurnText, runWithFlowContext } from '../../src/flow/runtime.mjs';
-import { createFlowTrace, traceFilePath } from '../../src/flow/trace.mjs';
-import { finishJob, loadState, updateState, workspaceStateDir } from '../../src/job-store.mjs';
-import { cancelBoardJob } from '../../src/sidebar-state.mjs';
+} from '../../src/runtime/jobs/tree.mjs';
+import { ensureFlowImportHook, loadFlowRunner } from '../../src/runtime/flow/loader.mjs';
+import { agent, orchestrate } from '../../src/runtime/flow/primitives.mjs';
+import { readFinishedTurnText, runWithFlowContext } from '../../src/runtime/flow/runtime.mjs';
+import { createFlowTrace, traceFilePath } from '../../src/runtime/flow/trace.mjs';
+import {
+  finishJob,
+  loadState,
+  updateState,
+  workspaceStateDir,
+} from '../../src/runtime/jobs/store.mjs';
+import { cancelBoardJob } from '../../src/hosts/sidebar/state.mjs';
 import { makeTempGitRepo, RM_OPTS, ROOT_DIR, runFlowCospan } from '../helpers/flow.mjs';
 
 test('lazy node:module import hook & clear error when register is unavailable', async () => {
-  const loaderSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'flow', 'loader.mjs'), 'utf8');
+  const loaderSrc = fs.readFileSync(
+    path.join(ROOT_DIR, 'src', 'runtime', 'flow', 'loader.mjs'),
+    'utf8'
+  );
   assert.doesNotMatch(loaderSrc, /import\s+\{[^}]*register[^}]*\}\s+from\s+['"]node:module['"]/);
   const cliSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'cli.mjs'), 'utf8');
-  assert.doesNotMatch(cliSrc, /import\s+\{[^}]*cmdFlow[^}]*\}\s+from\s+['"]\.\/commands\/flow/);
+  assert.doesNotMatch(cliSrc, /import\s+\{[^}]*cmdFlow[^}]*\}\s+from\s+['"]\.\/cli\/flow/);
 
   await assert.rejects(
     () => ensureFlowImportHook({ loadModule: async () => ({}), force: true }),

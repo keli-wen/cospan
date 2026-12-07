@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { installForCodexHost } from '../../src/installer.mjs';
+import { installForCodexHost } from '../../src/hosts/install/installer.mjs';
 import {
   buildChildEnv,
   createCmdShimFixture,
@@ -153,7 +153,9 @@ test(
       const claudeShim = writeNpmCmdShim(localBin, 'claude', 'scripts\\fake-claude.mjs');
 
       const sysRoot = process.env.SystemRoot || 'C:\\Windows';
-      const targetsUrl = pathToFileURL(path.join(ROOT_DIR, 'src', 'targets.mjs')).href;
+      const targetsUrl = pathToFileURL(
+        path.join(ROOT_DIR, 'src', 'runtime', 'targets', 'registry.mjs')
+      ).href;
       const probeScript =
         `import { discoverAllTargets } from ${JSON.stringify(targetsUrl)};` +
         'process.stdout.write(JSON.stringify(discoverAllTargets()));';

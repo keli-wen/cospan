@@ -5,7 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/cli.mjs",
-    "./flow": "./src/flow/index.mjs",
+    "./flow": "./src/runtime/flow/index.mjs",
     "./*": "./*"
   },
   "bin": {
@@ -55,6 +55,7 @@
     "assets/",
     "bin/",
     "src/",
+    "web/",
     "skills/",
     "dsh/",
     ".antigravity-plugin/",
@@ -83,7 +84,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "sync:ui": "node src/ui/sync-dsh-client.mjs",
+    "sync:ui": "node src/hosts/install/dsh-client-sync.mjs",
     "test": "node tests/run.mjs"
   },
   "engines": {

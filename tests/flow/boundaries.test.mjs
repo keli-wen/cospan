@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { extractStructuredJson, validateJsonSchema } from '../../src/flow/schema.mjs';
-import { loadState, updateState, workspaceStateDir } from '../../src/job-store.mjs';
+import { extractStructuredJson, validateJsonSchema } from '../../src/runtime/flow/schema.mjs';
+import { loadState, updateState, workspaceStateDir } from '../../src/runtime/jobs/store.mjs';
 import { callTool } from '../../src/mcp/tools.mjs';
 import { BIN, makeTempGitRepo, RM_OPTS, runFlowCospan } from '../helpers/flow.mjs';
 

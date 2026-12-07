@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { repoRoot } from '../../src/job-store.mjs';
+import { repoRoot } from '../../src/runtime/jobs/store.mjs';
 import {
   bornAfterParent,
   parseBorn,
@@ -15,7 +15,7 @@ import {
   stopExecution,
   tree,
   windowsProcessTable,
-} from '../../src/process-tree.mjs';
+} from '../../src/runtime/jobs/process-tree.mjs';
 import { SRC_DIR } from '../helpers/paths.mjs';
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

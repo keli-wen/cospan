@@ -1,19 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { apply as applyDshPlugin } from '../../dsh/index.mjs';
-import { installForAgyHost } from '../../src/installer.mjs';
-import { updateState } from '../../src/job-store.mjs';
+import { installForAgyHost } from '../../src/hosts/install/installer.mjs';
+import { updateState } from '../../src/runtime/jobs/store.mjs';
 import {
   cancelBoardJob,
   deleteBoardJob,
   listWorkspaceBoard,
   readBoardJobDetail,
-} from '../../src/sidebar-state.mjs';
-import { startSidecarServer } from '../../src/sidecar/server.mjs';
-import { buildDshClientBundle, syncDshClient } from '../../src/ui/sync-dsh-client.mjs';
+} from '../../src/hosts/sidebar/state.mjs';
+import { startSidecarServer } from '../../src/hosts/sidebar/sidecar-server.mjs';
+import { buildDshClientBundle, syncDshClient } from '../../src/hosts/install/dsh-client-sync.mjs';
 import { FAKE_FILES, ROOT_DIR } from '../helpers/paths.mjs';
 import { loadDshClientModule, runCospanInHome, withTempWorkspace } from '../helpers/sidebar.mjs';
 
@@ -235,7 +238,7 @@ test('deleteBoardJob refuses running jobs and removes jobs, flows, and placehold
 
 test('dsh client bundle has zero drift, exposes ./client, and runs /cospan-ctl', async () => {
   await withTempWorkspace(async ({ repo, home }) => {
-    // 1. Verify zero drift between src/ui/* + dsh/client-bridge.js and dsh/client.js
+    // 1. Verify zero drift between web/* + dsh/client-bridge.js and dsh/client.js
     const syncCheck = syncDshClient({ write: false });
     const diskClient = fs.readFileSync(path.join(ROOT_DIR, 'dsh', 'client.js'), 'utf8');
     assert.equal(diskClient, buildDshClientBundle());
@@ -347,6 +350,31 @@ test('dsh client bundle has zero drift, exposes ./client, and runs /cospan-ctl',
   });
 });
 
+test('legacy sidecar launcher exports the server and serves browser assets', async () => {
+  const legacy = await import('../../src/sidecar/server.mjs');
+  assert.equal(legacy.startSidecarServer, startSidecarServer);
+  const child = spawn(process.execPath, ['src/sidecar/server.mjs', '--port', '0'], {
+    cwd: ROOT_DIR,
+    env: { ...process.env, ANTIGRAVITY_SIDECAR_UI_TOKEN: '' },
+    stdio: ['ignore', 'pipe', 'inherit'],
+    windowsHide: true,
+    timeout: 10000,
+  });
+  const closed = once(child, 'close');
+  try {
+    const lines = createInterface({ input: child.stdout });
+    const { value } = await lines[Symbol.asyncIterator]().next();
+    assert.match(value, /^\[sidecar\] listening on 127\.0\.0\.1:\d+$/);
+    const addr = value.split(' ').at(-1);
+    const response = await fetch(`http://${addr}/board.css`);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /text\/css/);
+  } finally {
+    child.kill();
+    await closed;
+  }
+});
+
 test('Antigravity sidecar enforces token auth and emits sidecar.json', async () => {
   await withTempWorkspace(async ({ repo, home }) => {
     const sidecar = await startSidecarServer({
@@ -443,7 +471,9 @@ test('Antigravity sidecar enforces token auth and emits sidecar.json', async () 
       assert.equal(fs.existsSync(sidecarJsonPath), true);
       const sidecarManifest = JSON.parse(fs.readFileSync(sidecarJsonPath, 'utf8'));
       assert.equal(sidecarManifest.command, process.execPath);
-      assert.ok(sidecarManifest.args[0].endsWith(path.join('src', 'sidecar', 'server.mjs')));
+      assert.ok(
+        sidecarManifest.args[0].endsWith(path.join('src', 'hosts', 'sidebar', 'sidecar-server.mjs'))
+      );
       assert.equal(sidecarManifest.has_web_ui, true);
       assert.equal(sidecarManifest.restart_policy, 'always');
       assert.equal(sidecarManifest.agent_permissions.allows_user_interactions, false);

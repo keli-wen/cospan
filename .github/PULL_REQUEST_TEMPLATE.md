@@ -44,7 +44,7 @@
 - [ ] `npm run lint`
 - [ ] `npm run format:check`
 - [ ] `npm test` _(pass/skip counts: `...`)_
-- [ ] `node bin/cospan.mjs install` _(required if `src/installer*`, `skills/`, `src/mcp/`, or `src/ui/` changed)_
+- [ ] `node bin/cospan.mjs install` _(required if `src/hosts/install/`, `skills/`, `src/mcp/`, or `web/` changed)_
 - [ ] `node bin/cospan.mjs doctor --check` _(zero-token CLI contract check, required if drivers/targets changed)_
 - [ ] `Tests (Windows)` CI (`windows-latest`) green _(runs automatically once PR is Ready for review; first-time external PRs require maintainer CI approval)_
 

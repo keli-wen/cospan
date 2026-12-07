@@ -12,9 +12,9 @@ import {
   repoRoot,
   workspaceStateDir,
 } from '../../src/cli.mjs';
-import { installForAgyHost, installForCodexHost } from '../../src/installer.mjs';
-import { TARGET_MODEL_SHORTCUTS } from '../../src/config.mjs';
-import { listWorkspaceBoard } from '../../src/sidebar-state.mjs';
+import { installForAgyHost, installForCodexHost } from '../../src/hosts/install/installer.mjs';
+import { TARGET_MODEL_SHORTCUTS } from '../../src/runtime/targets/config.mjs';
+import { listWorkspaceBoard } from '../../src/hosts/sidebar/state.mjs';
 import { apply as applyDshPlugin } from '../../dsh/index.mjs';
 import { FAKE_FILES, MCP_SERVER } from '../helpers/paths.mjs';
 
@@ -350,14 +350,18 @@ test('host installer mounts all detected targets and adheres to host schemas', a
       const mList = await marketMcp.rpc('tools/list', {});
       assert.ok(mList.result.tools.some((t) => t.name === 'cospan_send'));
       assert.ok(mList.result.tools.some((t) => t.name === 'cospan_flow'));
+      const mCall = await marketMcp.rpc('tools/call', {
+        name: 'cospan_flow',
+        arguments: { cwd: marketPluginRoot, list: true },
+      });
+      assert.equal(mCall.result.isError, false);
     } finally {
       await marketMcp.close();
     }
     assert.equal(durationToMs('5m'), 300000);
     assert.equal(JOB_EXIT_CODES.done, 0);
-    for (const fn of [parseCliArgs, repoRoot, workspaceStateDir, main]) {
+    for (const fn of [parseCliArgs, repoRoot, workspaceStateDir, main])
       assert.equal(typeof fn, 'function');
-    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }

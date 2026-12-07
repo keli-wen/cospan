@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { apply as applyDshPlugin } from '../../dsh/index.mjs';
-import { cancelBoardJob, listWorkspaceBoard } from '../../src/sidebar-state.mjs';
+import { cancelBoardJob, listWorkspaceBoard } from '../../src/hosts/sidebar/state.mjs';
 import { ROOT_DIR } from '../helpers/paths.mjs';
 import { loadDshClientModule, runCospanInHome, withTempWorkspaces } from '../helpers/sidebar.mjs';
 

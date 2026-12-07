@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agyDriver, resolveAgyModel } from '../../src/drivers/agy.mjs';
-import { codexDriver, resolveCodexModelAndEffort } from '../../src/drivers/codex.mjs';
-import { boundSnapshot, bytes } from '../../src/observation.mjs';
-import { BUILTIN_CONFIG } from '../../src/targets.mjs';
+import { agyDriver, resolveAgyModel } from '../../src/runtime/drivers/agy.mjs';
+import { codexDriver, resolveCodexModelAndEffort } from '../../src/runtime/drivers/codex.mjs';
+import { boundSnapshot, bytes } from '../../src/runtime/observation.mjs';
+import { BUILTIN_CONFIG } from '../../src/runtime/targets/config.mjs';
 
 test('agy model resolution: gemini-4-hydrogen-medium default, mappings, and overrides', () => {
   const emptyCfg = { defaults: {}, mappings: {} };

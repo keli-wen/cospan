@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkTargetCliContract } from '../../src/contract-check.mjs';
-import { claudeDriver, resolveClaudeModelAndEffort } from '../../src/drivers/claude.mjs';
-import { dshDriver, resolveDshModelAndEffort } from '../../src/drivers/dsh.mjs';
-import { extractDshAgentDefaultModelFromText } from '../../src/drivers/dsh-protocol.mjs';
-import { listActiveTargetIds } from '../../src/drivers/index.mjs';
+import { checkTargetCliContract } from '../../src/runtime/drivers/contract-check.mjs';
+import { claudeDriver, resolveClaudeModelAndEffort } from '../../src/runtime/drivers/claude.mjs';
+import { dshDriver, resolveDshModelAndEffort } from '../../src/runtime/drivers/dsh.mjs';
+import { extractDshAgentDefaultModelFromText } from '../../src/runtime/drivers/dsh-protocol.mjs';
+import { listActiveTargetIds } from '../../src/runtime/drivers/index.mjs';
 import { FAKE_FILES } from '../helpers/paths.mjs';
 import { rmTree } from '../helpers/windows.mjs';
 

@@ -4,14 +4,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { settleFlowDescendants } from '../../src/commands/lifecycle.mjs';
-import { agent } from '../../src/flow/primitives.mjs';
-import { validateJsonSchema } from '../../src/flow/schema.mjs';
-import { loadState, updateState, workspaceStateDir } from '../../src/job-store.mjs';
+import { settleFlowDescendants } from '../../src/runtime/jobs/tree.mjs';
+import { agent } from '../../src/runtime/flow/primitives.mjs';
+import { validateJsonSchema } from '../../src/runtime/flow/schema.mjs';
+import { loadState, updateState, workspaceStateDir } from '../../src/runtime/jobs/store.mjs';
 import { FLOW_MCP_TOOL, runFlowMcpTool } from '../../src/mcp/flow-tool.mjs';
 import { callTool } from '../../src/mcp/tools.mjs';
-import { clearRepoFamilyCaches, gitCommonDir, repoIndexFilePath } from '../../src/repo-family.mjs';
-import { wireWorkerCancelSignal } from '../../src/worker-shared.mjs';
+import {
+  clearRepoFamilyCaches,
+  gitCommonDir,
+  repoIndexFilePath,
+} from '../../src/runtime/jobs/repo-family.mjs';
+import { wireWorkerCancelSignal } from '../../src/runtime/jobs/worker-shared.mjs';
 import { BIN, FAKE_FLOW_CLI, makeTempGitRepo, RM_OPTS, runFlowCospan } from '../helpers/flow.mjs';
 
 test('finishJob keeps launch order and ID-less wait stays pinned to latest job', async () => {

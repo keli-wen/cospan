@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
-import { readFlowGraph, scanFlowPlan } from '../../src/flow/board-graph.mjs';
+import { readFlowGraph, scanFlowPlan } from '../../src/runtime/flow/board-graph.mjs';
 import { ROOT_DIR } from '../helpers/paths.mjs';
 
 const RM_OPTS = { recursive: true, force: true };
@@ -135,7 +135,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 
 function loadFlowView() {
   const sandbox = {};
-  const src = fs.readFileSync(path.join(ROOT_DIR, 'src', 'ui', 'cospan-flow-view.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT_DIR, 'web', 'cospan-flow-view.js'), 'utf8');
   vm.runInNewContext(src, sandbox);
   return sandbox.CospanFlowView;
 }

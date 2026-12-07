@@ -4,6 +4,9 @@ import importX from 'eslint-plugin-import-x';
 import nodePlugin from 'eslint-plugin-n';
 import globals from 'globals';
 
+const ENTRY_LAYERS = ['./src/cli', './src/cli.mjs', './src/mcp', './src/sidecar'];
+const RUNTIME_FORBIDDEN = [...ENTRY_LAYERS, './src/hosts'];
+
 export default [
   {
     ignores: ['node_modules/**', '.cospan/**'],
@@ -28,6 +31,71 @@ export default [
       'max-depth': ['error', 4],
       complexity: ['error', 20],
       'import-x/no-cycle': ['error', { ignoreExternal: true }],
+      'import-x/no-restricted-paths': [
+        'error',
+        {
+          zones: [
+            {
+              target: './src',
+              from: './web',
+              message: 'src/**/*.mjs must load web/ assets as files.',
+            },
+            {
+              target: ['./src/runtime/observation.mjs', './src/runtime/targets'],
+              from: [
+                './src/runtime/drivers',
+                './src/runtime/jobs',
+                './src/runtime/flow',
+                ...RUNTIME_FORBIDDEN,
+              ],
+              message:
+                'runtime/observation.mjs and runtime/targets/* are leaf layers; ' +
+                'move shared constants/helpers into runtime/observation.mjs or runtime/targets/.',
+            },
+            {
+              target: './src/runtime/drivers',
+              from: ['./src/runtime/jobs', './src/runtime/flow', ...RUNTIME_FORBIDDEN],
+              message:
+                'runtime/drivers/* may use runtime/observation.mjs and runtime/targets/*; ' +
+                'move shared primitives there instead of importing jobs, flow, cli, mcp, or hosts.',
+            },
+            {
+              target: './src/runtime/jobs',
+              from: ['./src/runtime/flow', ...RUNTIME_FORBIDDEN],
+              message:
+                'runtime/jobs/* must not import runtime/flow, cli, mcp, or hosts; ' +
+                'place shared job contracts in runtime/jobs/contract.mjs or runtime/targets/.',
+            },
+            {
+              target: './src/runtime/flow',
+              from: RUNTIME_FORBIDDEN,
+              message:
+                'runtime/flow/* must not import cli, mcp, or hosts; ' +
+                'use runtime/jobs/*, runtime/drivers/*, or runtime/targets/* instead.',
+            },
+            {
+              target: './src/runtime',
+              from: ['./dsh', './bin'],
+              message: 'src/runtime/* must never import host adapters (dsh/) or bin/ entrypoints.',
+            },
+            {
+              target: './src/mcp',
+              from: './',
+              except: ['./src/mcp'],
+              message:
+                'src/mcp/* is copied verbatim into Codex plugin bundles; ' +
+                'keep all imports inside src/mcp/ or node: built-ins.',
+            },
+            {
+              target: './src/hosts',
+              from: ENTRY_LAYERS,
+              message:
+                'src/hosts/* must not import cli or mcp; ' +
+                'use runtime/targets/package-bin.mjs or runtime/jobs/tree.mjs for shared helpers.',
+            },
+          ],
+        },
+      ],
       'import-x/extensions': [
         'error',
         'ignorePackages',

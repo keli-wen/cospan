@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { checkTargetCliContract } from '../../src/contract-check.mjs';
-import { grokDriver, resolveGrokModelAndEffort } from '../../src/drivers/grok.mjs';
-import { BUILTIN_CONFIG } from '../../src/targets.mjs';
+import { checkTargetCliContract } from '../../src/runtime/drivers/contract-check.mjs';
+import { grokDriver, resolveGrokModelAndEffort } from '../../src/runtime/drivers/grok.mjs';
+import { BUILTIN_CONFIG } from '../../src/runtime/targets/config.mjs';
 import { COSPAN_BIN as BIN, FAKE_FILES, SRC_DIR } from '../helpers/paths.mjs';
 
 const { grok: FAKE_GROK } = FAKE_FILES;
@@ -337,7 +337,7 @@ test('grok CLI contract check validates 11 flags and ~/.grok/bin fallback resolv
     fs.mkdirSync(path.dirname(grokBinPath), { recursive: true });
     fs.writeFileSync(grokBinPath, '#!/bin/sh\necho fake\n', { mode: 0o755 });
 
-    const targetsUrl = pathToFileURL(path.join(SRC_DIR, 'targets.mjs')).href;
+    const targetsUrl = pathToFileURL(path.join(SRC_DIR, 'runtime', 'targets', 'registry.mjs')).href;
     const probe = spawnSync(
       process.execPath,
       [

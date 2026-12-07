@@ -4,16 +4,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
-import { parseValidSendTimeout } from '../../src/cli-args.mjs';
+import { parseValidSendTimeout } from '../../src/runtime/jobs/contract.mjs';
 import {
   captureGitBaseline,
   collectGitDelta,
   collectGitManifest,
-} from '../../src/flow/git-delta.mjs';
-import { agent } from '../../src/flow/primitives.mjs';
-import { renderAgyFlowSkill, renderCodexFlowSkill } from '../../src/flow/skill-template.mjs';
-import { createFlowTrace, saveFlowTrace, summarizeTrace } from '../../src/flow/trace.mjs';
-import { diagnosticPacket, readTerminalObservation } from '../../src/job-diagnostics.mjs';
+} from '../../src/runtime/flow/git-delta.mjs';
+import { agent } from '../../src/runtime/flow/primitives.mjs';
+import {
+  renderAgyFlowSkill,
+  renderCodexFlowSkill,
+} from '../../src/hosts/install/flow-skill-template.mjs';
+import { createFlowTrace, saveFlowTrace, summarizeTrace } from '../../src/runtime/flow/trace.mjs';
+import { diagnosticPacket, readTerminalObservation } from '../../src/runtime/jobs/diagnostics.mjs';
 import { runCliAsync } from '../../src/mcp/exec.mjs';
 import { callTool } from '../../src/mcp/tools.mjs';
 import {
@@ -325,7 +328,7 @@ test('CospanBoard pauses background polling while document.hidden is true', asyn
     clearInterval: () => {},
     globalThis: {},
   };
-  const uiDir = path.join(ROOT_DIR, 'src', 'ui');
+  const uiDir = path.join(ROOT_DIR, 'web');
   const code = ['cospan-flow-view.js', 'cospan-board.js']
     .map((file) => fs.readFileSync(path.join(uiDir, file), 'utf8'))
     .join('\n');

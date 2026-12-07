@@ -7,7 +7,7 @@ import {
   deleteBoardJob,
   listWorkspaceBoard,
   readBoardJobDetail,
-} from '../src/sidebar-state.mjs';
+} from '../src/hosts/sidebar/state.mjs';
 
 const DSH_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(DSH_DIR, '..');

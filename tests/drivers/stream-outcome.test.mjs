@@ -3,16 +3,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { getDriver } from '../../src/drivers/index.mjs';
-import { createSessionCapturer, parseJsonStdout } from '../../src/drivers/shared.mjs';
-import { createStreamOutcome } from '../../src/drivers/stream-outcome.mjs';
+import { getDriver } from '../../src/runtime/drivers/index.mjs';
+import { createSessionCapturer, parseJsonStdout } from '../../src/runtime/drivers/shared.mjs';
+import { createStreamOutcome } from '../../src/runtime/drivers/stream-outcome.mjs';
 import {
   boundSnapshot,
   bytes,
   createActivityTracker,
   createParser,
-} from '../../src/observation.mjs';
-import { atomicJSON } from '../../src/state-lock.mjs';
+} from '../../src/runtime/observation.mjs';
+import { atomicJSON } from '../../src/runtime/jobs/state-lock.mjs';
 
 function outcome() {
   return createStreamOutcome({

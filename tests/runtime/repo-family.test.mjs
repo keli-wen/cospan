@@ -5,20 +5,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { apply as applyDshPlugin } from '../../dsh/index.mjs';
-import { terminateVerifiedWorker } from '../../src/commands/lifecycle.mjs';
-import { pidAlive } from '../../src/job-store.mjs';
-import { processIdentity } from '../../src/process-tree.mjs';
+import { terminateVerifiedWorker } from '../../src/runtime/jobs/tree.mjs';
+import { pidAlive } from '../../src/runtime/jobs/store.mjs';
+import { processIdentity } from '../../src/runtime/jobs/process-tree.mjs';
 import {
   clearRepoFamilyCaches,
   gitCommonDir,
   registerRepoTrajectory,
   repoIndexFilePath,
-} from '../../src/repo-family.mjs';
+} from '../../src/runtime/jobs/repo-family.mjs';
 import {
   cancelBoardJob,
   listWorkspaceBoard,
   readBoardJobDetail,
-} from '../../src/sidebar-state.mjs';
+} from '../../src/hosts/sidebar/state.mjs';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
 import { rmTree } from '../helpers/windows.mjs';
 

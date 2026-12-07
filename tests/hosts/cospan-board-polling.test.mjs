@@ -232,7 +232,7 @@ async function withFakeBoardEnv(fn) {
   };
   globalThis.clearInterval = (id) => timeouts.delete(id);
 
-  const uiDir = path.join(ROOT_DIR, 'src', 'ui');
+  const uiDir = path.join(ROOT_DIR, 'web');
   const flowViewSrc = fs.readFileSync(path.join(uiDir, 'cospan-flow-view.js'), 'utf8');
   const boardSrc = fs.readFileSync(path.join(uiDir, 'cospan-board.js'), 'utf8');
   new Function(`${flowViewSrc}\n${boardSrc}`)();

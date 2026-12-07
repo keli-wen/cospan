@@ -391,7 +391,7 @@
       <rect x="316.5" y="284.0" width="52" height="1.4" fill="#6D6962"/>
     </g>
 
-    <!-- LIVE STAGE TRACE PROFILE (1:1 with src/flow/trace-render.mjs — 1 row = 1 stage) -->
+    <!-- LIVE STAGE TRACE PROFILE (1:1 with src/runtime/flow/trace-render.mjs — 1 row = 1 stage) -->
     <line x1="38" y1="316" x2="436" y2="316" stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="1"/>
 
     <!-- Trace Header -->

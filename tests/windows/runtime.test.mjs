@@ -71,7 +71,9 @@ test(
     const repo = makeTempGitRepo(root);
     const home = path.join(root, 'cospan-home');
     fs.mkdirSync(home, { recursive: true });
-    const jobStoreUrl = pathToFileURL(path.join(ROOT_DIR, 'src', 'job-store.mjs')).href;
+    const jobStoreUrl = pathToFileURL(
+      path.join(ROOT_DIR, 'src', 'runtime', 'jobs', 'store.mjs')
+    ).href;
     const childEnv = buildChildEnv({ COSPAN_HOME: home, COSPAN_CONFIG_DIR: home });
 
     const seedScript = [
@@ -167,24 +169,26 @@ test(
 test('CRLF resilience: buildDshClientBundle strips globalThis footer on CRLF input', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-win-crlf-'));
   try {
-    const uiDir = path.join(root, 'src', 'ui');
+    const installDir = path.join(root, 'src', 'hosts', 'install');
+    const webDir = path.join(root, 'web');
     const dshDir = path.join(root, 'dsh');
-    fs.mkdirSync(uiDir, { recursive: true });
+    fs.mkdirSync(installDir, { recursive: true });
+    fs.mkdirSync(webDir, { recursive: true });
     fs.mkdirSync(dshDir, { recursive: true });
 
     const toCrlf = (text) => text.replace(/\r?\n/g, '\r\n');
     fs.copyFileSync(
-      path.join(ROOT_DIR, 'src', 'ui', 'sync-dsh-client.mjs'),
-      path.join(uiDir, 'sync-dsh-client.mjs')
+      path.join(ROOT_DIR, 'src', 'hosts', 'install', 'dsh-client-sync.mjs'),
+      path.join(installDir, 'dsh-client-sync.mjs')
     );
     fs.writeFileSync(
-      path.join(uiDir, 'cospan-board.css'),
-      toCrlf(fs.readFileSync(path.join(ROOT_DIR, 'src', 'ui', 'cospan-board.css'), 'utf8'))
+      path.join(webDir, 'cospan-board.css'),
+      toCrlf(fs.readFileSync(path.join(ROOT_DIR, 'web', 'cospan-board.css'), 'utf8'))
     );
     for (const file of ['cospan-board.js', 'cospan-flow-view.js']) {
       fs.writeFileSync(
-        path.join(uiDir, file),
-        toCrlf(fs.readFileSync(path.join(ROOT_DIR, 'src', 'ui', file), 'utf8'))
+        path.join(webDir, file),
+        toCrlf(fs.readFileSync(path.join(ROOT_DIR, 'web', file), 'utf8'))
       );
     }
     fs.writeFileSync(
@@ -192,7 +196,7 @@ test('CRLF resilience: buildDshClientBundle strips globalThis footer on CRLF inp
       toCrlf(fs.readFileSync(path.join(ROOT_DIR, 'dsh', 'client-bridge.js'), 'utf8'))
     );
 
-    const mod = await import(pathToFileURL(path.join(uiDir, 'sync-dsh-client.mjs')).href);
+    const mod = await import(pathToFileURL(path.join(installDir, 'dsh-client-sync.mjs')).href);
     const bundle = mod.buildDshClientBundle();
     assert.doesNotMatch(
       bundle,

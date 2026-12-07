@@ -10,11 +10,18 @@
 Before writing custom code—or while trimming a diff—walk this ladder from top to bottom and **stop at the first rung that solves the problem**:
 
 1. **Skip (YAGNI)** — Does this need to exist at all? Drop speculative options, future-proofing layers, and unrequested compatibility paths.
-2. **Reuse in-repo** — Does an existing canonical module (`observation.mjs`, `worker-shared.mjs`, `sidebar-state.mjs`, `repo-family.mjs`, `targets.mjs`, `state-lock.mjs`, `src/config.mjs`, `src/flow/git-delta.mjs`, `sync:ui`) already own this?
+2. **Reuse in-repo** — Does an existing canonical module (`src/runtime/observation.mjs`, `src/runtime/jobs/worker-shared.mjs`, `src/hosts/sidebar/state.mjs`, `src/runtime/targets/config.mjs`, `src/runtime/flow/git-delta.mjs`, `sync:ui`) already own this?
 3. **Use `node:` stdlib** — Can Node `>=20.6` built-ins (`URL`, `AbortController`, `node:fs`, `node:http`, `node:crypto`, `node:util`) handle it directly? _(Cospan has zero runtime `dependencies`—never add a package.)_
 4. **Use native host/platform features** — Can the host do it natively (e.g., `document.visibilitychange`, DSH native `webServer` routes, native CSS/DOM) instead of a custom bridge or polling loop?
 5. **Inline / one-liner** — Can a single-use helper be expressed cleanly inline without obscuring control flow or hiding a test seam?
 6. **Minimum custom code** — Only as a last resort, write the smallest explicit implementation that satisfies the exact requirement.
+
+### Where Code Belongs
+
+- Keep configuration, discovery, and package paths in `src/runtime/targets/`. Harness adapters in `src/runtime/drivers/` can use these modules and `src/runtime/observation.mjs`.
+- Put shared job state, workers, locks, and cancellation in `src/runtime/jobs/`. Workflow primitives in `src/runtime/flow/` build on these contracts.
+- Keep CLI argument handling and subcommands in `src/cli/`. Keep stdio MCP helpers together in `src/mcp/` so the installer can copy that directory by itself.
+- Put installers and sidebar services in `src/hosts/`. Store shared browser assets in `web/` so both the sidecar and DSH bundle read the same files.
 
 ### Architectural Principles
 
@@ -25,7 +32,7 @@ Before writing custom code—or while trimming a diff—walk this ladder from to
 
 Restraint is not shortcutting. **Never** simplify away:
 
-- **Trust-boundary validation & isolation**: Auth, origin/CSRF checks, body-size caps, and strict `sessionId → workspace` scoping (`dsh/*`, `src/sidecar/*`, CLI/MCP entrypoints).
+- **Trust-boundary validation & isolation**: Auth, origin/CSRF checks, body-size caps, and strict `sessionId → workspace` scoping (`dsh/*`, `src/hosts/sidebar/*`, CLI/MCP entrypoints).
 - **Honest failure propagation**: Surfacing real errors and exact exit codes (`0/2/3/4/5`)—never replace error handling with silent `catch {}` or empty `done`.
 - **Cross-platform process & lock safety**: `windowsHide: true`, `.cmd` unwrapping (`buildSpawnCommand()`), lock retries, and descendant process-tree teardown.
 - **Public contracts & explicit requirements**: Documented CLI flags, MCP schemas, public exports, or behavior explicitly requested by the spec.

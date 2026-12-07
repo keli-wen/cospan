@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
+import { pathToFileURL } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -12,7 +13,7 @@ import {
   detectStaleConfigOverrides,
   PACKAGE_VERSION,
   readUpdateCache,
-} from '../../src/update-check.mjs';
+} from '../../src/cli/update-check.mjs';
 import { COSPAN_BIN, FAKE_FILES, MCP_SERVER, ROOT_DIR } from '../helpers/paths.mjs';
 
 const FAKE_AGY = FAKE_FILES.agy;
@@ -50,6 +51,20 @@ test('all plugin manifests share the exact PACKAGE_VERSION', () => {
   for (const rel of manifestPaths) {
     const data = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8'));
     assert.equal(data.version, PACKAGE_VERSION, `${rel} version must match package.json`);
+  }
+});
+
+test('packaged version fallback matches the release when package.json is unavailable', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-version-'));
+  try {
+    const modulePath = 'src/runtime/targets/package-bin.mjs';
+    const copy = path.join(root, modulePath);
+    fs.mkdirSync(path.dirname(copy), { recursive: true });
+    fs.copyFileSync(path.join(ROOT_DIR, modulePath), copy);
+    const fallback = await import(pathToFileURL(copy).href);
+    assert.equal(fallback.PACKAGE_VERSION, PACKAGE_VERSION);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 

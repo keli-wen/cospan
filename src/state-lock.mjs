@@ -22,6 +22,12 @@ export function replaceFile(tmp, file) {
   }
 }
 
+export function atomicJSON(file, value) {
+  const tmp = `${file}.tmp-${process.pid}`;
+  fs.writeFileSync(tmp, JSON.stringify(value) + '\n');
+  replaceFile(tmp, file);
+}
+
 /** Read a file that a concurrent writer may be replacing right now. */
 export function readTextRetry(file) {
   for (let attempt = 0; ; attempt++) {

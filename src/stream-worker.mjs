@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createParser, excerpt, boundSnapshot } from './observation.mjs';
-import { replaceFile } from './state-lock.mjs';
+import { atomicJSON } from './state-lock.mjs';
 import {
   isInspectionUnavailable,
   matchesProcessIdentity,
@@ -9,24 +9,6 @@ import {
   stopExecution,
   tree,
 } from './process-tree.mjs';
-
-export {
-  bornAfterParent,
-  parseBorn,
-  parseWindowsProcessTable,
-  processIdentity,
-  processTable,
-  signalGroup,
-  stopExecution,
-  tree,
-  windowsProcessTable,
-} from './process-tree.mjs';
-
-export function atomicJSON(file, value) {
-  const tmp = `${file}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(value) + '\n');
-  replaceFile(tmp, file);
-}
 
 function createDescendantTracker(getChildPid) {
   let root = null;
@@ -98,56 +80,53 @@ function evaluateFinalizedStream({
   session,
   finalized,
   outcome,
-  reason,
   spawnError,
   streamError,
   stdoutTail,
   stderr,
 }) {
-  if (streamError)
-    throw Object.assign(streamError, { reason: 'stream_error', native: finalized.native });
+  const { reason, native } = finalized;
+  if (reason === 'stream_error') throw Object.assign(streamError, { reason, native });
 
   let nextStderr = stderr;
-  const hasResponse =
-    typeof finalized.payload?.response === 'string' && Boolean(finalized.payload.response.trim());
-  if (reason === 'hard_timeout' && hasResponse) {
+  if (finalized.cleanupWarning) {
     const warning =
       'Worker hard execution limit reached after a response was received; ' +
       'delivering the response with a cleanup warning.';
     session.warn(warning);
     nextStderr = `${nextStderr}\n${warning}`.trim();
     process.stderr.write(`cospan warning: ${warning}\n`);
-  } else if (reason) {
+  } else if (reason === 'hard_timeout' || reason === 'canceled') {
     const msg =
       reason === 'hard_timeout' ? 'Worker hard execution limit reached.' : 'Execution canceled.';
-    throw Object.assign(new Error(msg), { reason, native: finalized.native });
+    throw Object.assign(new Error(msg), { reason, native });
   }
 
-  if (spawnError) {
+  if (reason === 'launch_error') {
     const hint = spawnError.code === 'ENOENT' ? `\n${driver.installHint || ''}` : '';
     throw Object.assign(
       new Error(`failed to launch ${driver.id} (${binary}): ${spawnError.message}${hint}`),
       {
-        reason: 'launch_error',
-        native: finalized.native,
+        reason,
+        native,
       }
     );
   }
-  if (finalized.streamFailure) {
+  if (reason === 'target_error') {
     throw Object.assign(new Error(finalized.streamFailure), {
-      reason: 'target_error',
+      reason,
       diagnosticText: `${stdoutTail}\n${nextStderr}`,
-      native: finalized.native,
+      native,
     });
   }
-  if (!finalized.payload) {
+  if (reason === 'missing_result') {
     throw buildMissingResultError({
       driver,
       job,
       outcome,
       stdoutTail,
       stderr: nextStderr,
-      native: finalized.native,
+      native,
     });
   }
 
@@ -156,7 +135,7 @@ function evaluateFinalizedStream({
     stderr: nextStderr,
     exit: outcome.exit ?? 1,
     observationWarnings: session.snapshot().warnings,
-    native: finalized.native,
+    native,
   };
 }
 
@@ -221,20 +200,16 @@ function createStreamLifecycle({ job, driver, session, procTracker, state }) {
 }
 
 function wireChildOutputPipes({ child, rawFd, session, procTracker, state, publish, safely }) {
-  const parser = createParser(
-    (event) => {
-      if (session.acceptEvent(event) && state.child?.exitCode === null) procTracker.track();
-      if (Date.now() - state.lastPublish >= 100) publish();
-      else if (!state.publishTimer) {
-        state.publishTimer = setTimeout(() => {
-          state.publishTimer = null;
-          safely(publish);
-        }, 100);
-      }
-    },
-    session.warn,
-    64 * 1024 * 1024
-  );
+  const parser = createParser((event) => {
+    if (session.acceptEvent(event) && state.child?.exitCode === null) procTracker.track();
+    if (Date.now() - state.lastPublish >= 100) publish();
+    else if (!state.publishTimer) {
+      state.publishTimer = setTimeout(() => {
+        state.publishTimer = null;
+        safely(publish);
+      }, 100);
+    }
+  }, session.warn);
   child.stdout.on('data', (chunk) =>
     safely(() => {
       fs.writeSync(rawFd, chunk);
@@ -318,7 +293,13 @@ async function finishChildExecution(opts, ctx, { exited, closed, parser }) {
   await state.stopping;
   await drainChildStreams(state.child, closed, session, driver.displayName);
   safely(() => parser.end());
-  const finalized = session.finalize(state.exitCode);
+  const finalized = session.finalize({
+    exitCode: outcome.exit,
+    signal: outcome.killedSignal,
+    stopReason: state.reason,
+    spawnError: state.spawnError,
+    streamError: state.streamError,
+  });
   clearTimeout(state.publishTimer);
   if (isInspectionUnavailable()) {
     session.warn(
@@ -326,8 +307,11 @@ async function finishChildExecution(opts, ctx, { exited, closed, parser }) {
         'verify descendant cleanup from the original unsandboxed context.'
     );
   }
-  publish();
-  return evaluateFinalizedStream({ ...state, driver, binary, job, session, finalized, outcome });
+  try {
+    return evaluateFinalizedStream({ ...state, driver, binary, job, session, finalized, outcome });
+  } finally {
+    publish();
+  }
 }
 
 /**

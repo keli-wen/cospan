@@ -241,7 +241,7 @@ export function createActivityTracker() {
 }
 
 /** Stream NDJSON line parser with bounded record memory. */
-export function createParser(onEvent, onWarning, maxRecord = 8 * 1024 * 1024) {
+export function createParser(onEvent, onWarning, maxRecord = 64 * 1024 * 1024) {
   const decoder = new StringDecoder('utf8');
   let pending = '';
   let pendingBytes = 0;

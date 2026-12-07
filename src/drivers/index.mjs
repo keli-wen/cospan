@@ -12,8 +12,6 @@ export const DRIVERS = {
   grok: grokDriver,
 };
 
-export const PHASE2_TARGETS = new Set();
-
 export function getDriver(targetId) {
   if (!targetId) {
     throw new Error('missing target harness: pass `--to <agy|codex|claude|dsh|grok>`');

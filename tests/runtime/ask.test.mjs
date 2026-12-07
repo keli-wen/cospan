@@ -250,3 +250,32 @@ test(
       assert.equal(await waitUntilDead(workerPid), true, `worker ${workerPid} survived SIGTERM`);
     })
 );
+
+test(
+  'ask reports the signal that killed a child after valid output',
+  {
+    skip: process.platform === 'win32',
+  },
+  () =>
+    withAskRepo(({ repo, baseEnv }) => {
+      const file = path.join(repo, 'signaled.mjs');
+      fs.writeFileSync(
+        file,
+        [
+          'process.stdin.resume();',
+          "process.stdin.on('end', () => {",
+          "  process.stdout.write(JSON.stringify({ response: 'done' }), () => {",
+          "    process.kill(process.pid, 'SIGKILL');",
+          '  });',
+          '});',
+        ].join('\n')
+      );
+      const res = runCospan(['ask', '--to', 'agy', '--prompt', 'ping'], {
+        cwd: repo,
+        env: { ...baseEnv, AGY_BIN: file },
+      });
+      assert.equal(res.code, 1, res.stderr);
+      assert.equal(res.stdout, '');
+      assert.match(res.stderr, /terminated by signal SIGKILL/);
+    })
+);

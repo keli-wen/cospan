@@ -1,9 +1,12 @@
-import { createActivityTracker, createParser, excerpt } from '../observation.mjs';
-import { BUILTIN_CONFIG, loadEffectiveConfig } from '../targets.mjs';
+import { createActivityTracker, excerpt } from '../observation.mjs';
+import {
+  createSessionCapturer,
+  resolveDriverModelAndEffort,
+  replayForegroundNdjson,
+} from './shared.mjs';
+import { createStreamOutcome } from './stream-outcome.mjs';
 
 const VALID_EFFORTS = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']);
-const MAX_STREAM_ERRORS = 5;
-const MAX_STREAM_ERROR_BYTES = 256;
 
 function cleanCodexStderr(stderr) {
   return String(stderr || '')
@@ -13,54 +16,24 @@ function cleanCodexStderr(stderr) {
     .join('\n');
 }
 
-function normalizeCodexEffort(effort, fallback) {
-  if (!effort) return fallback;
-  const e = String(effort).toLowerCase();
-  if (e === 'inherit') return null;
-  if (VALID_EFFORTS.has(e)) return e;
-  if (e === 'max') {
-    process.stderr.write(
-      `cospan: codex uses low|medium|high|xhigh reasoning effort; mapping --effort max -> xhigh\n`
-    );
-    return 'xhigh';
-  }
-  throw new Error(
-    `invalid --effort "${effort}" for codex (expected none|minimal|low|medium|high|xhigh)`
-  );
-}
-
-function pickCodexBaseDefaults(defaults, kind) {
-  const sendModel = defaults.model || defaults.sendModel || 'gpt-6.2-sol';
-  if (kind === 'ask') {
-    return {
-      defaultModel: defaults.askModel || sendModel,
-      defaultEffort: defaults.askEffort || 'low',
-    };
-  }
-  return {
-    defaultModel: sendModel,
-    defaultEffort: defaults.effort || defaults.sendEffort || 'high',
-  };
-}
-
-export function resolveCodexModelAndEffort({ kind = 'send', model, effort, config } = {}) {
-  const effective = config || loadEffectiveConfig().config;
-  const defaults = { ...BUILTIN_CONFIG.defaults.codex, ...(effective?.defaults?.codex || {}) };
-  const mappings = { ...BUILTIN_CONFIG.mappings.codex, ...(effective?.mappings?.codex || {}) };
-
-  const { defaultModel, defaultEffort } = pickCodexBaseDefaults(defaults, kind);
-  const rawModel = model || defaultModel;
-  const resolvedModel =
-    rawModel === 'inherit'
-      ? null
-      : Object.hasOwn(mappings, rawModel)
-        ? mappings[rawModel]
-        : rawModel;
-  const resolvedEffort = normalizeCodexEffort(
-    effort,
-    defaultEffort === 'inherit' ? null : defaultEffort
-  );
-  return { model: resolvedModel, effort: resolvedEffort };
+export function resolveCodexModelAndEffort(options = {}) {
+  return resolveDriverModelAndEffort({
+    ...options,
+    targetId: 'codex',
+    defaultSendModel: 'gpt-6.2-sol',
+    defaultSendEffort: 'high',
+    defaultAskEffort: 'low',
+    validEfforts: VALID_EFFORTS,
+    expectedLabel: 'none|minimal|low|medium|high|xhigh',
+    aliases: {
+      max: {
+        to: 'xhigh',
+        warn:
+          'cospan: codex uses low|medium|high|xhigh reasoning effort; ' +
+          'mapping --effort max -> xhigh\n',
+      },
+    },
+  });
 }
 
 function mapItemStatus(rawStatus, eventType) {
@@ -81,7 +54,7 @@ function projectFileChangeItem(item, key, status, tracker) {
 const ITEM_PROJECTORS = {
   agent_message(item, key, status, ctx) {
     if (typeof item.text === 'string') {
-      ctx.setLastAgentMessage(item.text);
+      ctx.outcome.setCandidateReply(item.text);
       ctx.tracker.updateText({ key, text: item.text, delta: false, status });
     }
   },
@@ -134,80 +107,6 @@ function buildRestrictedExecPermFlags(readonly, isResume) {
     return ['-c', mode, '-c', 'approval_policy="never"'];
   }
   return ['-s', readonly ? 'read-only' : 'workspace-write', '-c', 'approval_policy="never"'];
-}
-
-function normalizeCodexErrorText(raw, fallback) {
-  return typeof raw === 'string' && raw.trim() ? raw.trim() : fallback;
-}
-
-function resolveCodexStreamFailure({ state, failureMessage, lastErr, exitCode }) {
-  if (state === 'failed') return failureMessage || lastErr || 'Codex turn failed.';
-  if (typeof exitCode === 'number' && exitCode !== 0) {
-    return lastErr || `Codex exited with code ${exitCode}.`;
-  }
-  return state !== 'completed' ? lastErr : null;
-}
-
-function createCodexOutcome(tracker) {
-  let state = 'running';
-  let failureMessage = null;
-  const streamErrors = [];
-
-  return {
-    get state() {
-      return state;
-    },
-    resetForNextTurn() {
-      if (state === 'completed') state = 'running';
-    },
-    noteError(raw) {
-      const text = normalizeCodexErrorText(raw, 'Codex stream error.');
-      const bounded = excerpt(text, MAX_STREAM_ERROR_BYTES).text;
-      if (!streamErrors.includes(bounded) && streamErrors.length < MAX_STREAM_ERRORS) {
-        streamErrors.push(bounded);
-      }
-      tracker.warn(bounded);
-      if (state === 'completed') {
-        state = 'failed';
-        failureMessage = text;
-      }
-    },
-    markCompleted() {
-      if (state === 'running') state = 'completed';
-    },
-    markFailed(raw) {
-      const text = normalizeCodexErrorText(raw, '');
-      if (state !== 'failed') {
-        state = 'failed';
-        failureMessage = text || streamErrors.at(-1) || 'Codex turn failed.';
-      } else if (text && (!failureMessage || failureMessage === 'Codex turn failed.')) {
-        failureMessage = text;
-      }
-    },
-    finalize({ exitCode, lastAgentMessage, threadId, usage, itemErrors }) {
-      const lastErr = streamErrors.at(-1) || null;
-      const streamFailure = resolveCodexStreamFailure({ state, failureMessage, lastErr, exitCode });
-      const hasReply = typeof lastAgentMessage === 'string' && lastAgentMessage.length > 0;
-      const succeeded = !streamFailure && (state === 'completed' || hasReply);
-      const recovered = succeeded && exitCode === 0 ? streamErrors : [];
-      const native = {
-        target: 'codex',
-        exit_code: exitCode,
-        ...(streamFailure ? { stream_error: excerpt(streamFailure, 512).text } : {}),
-        ...(recovered.length ? { recovered_stream_errors: [...recovered] } : {}),
-        ...(itemErrors.length ? { errors: itemErrors } : {}),
-      };
-      if (streamFailure) return { payload: null, streamFailure, native };
-      if (succeeded) {
-        return {
-          payload: { response: lastAgentMessage ?? '', conversation_id: threadId, usage },
-          streamFailure: null,
-          native,
-        };
-      }
-      return { payload: null, streamFailure: null, native };
-    },
-  };
 }
 
 export const codexDriver = {
@@ -293,47 +192,25 @@ export const codexDriver = {
     return { args, stdinText: prompt, cwd: workspace };
   },
 
-  parseForegroundOutput({ stdout, stderr, exitCode }) {
-    const cleanedStderr = cleanCodexStderr(stderr);
-    const session = codexDriver.createStreamSession();
-    const parser = createParser((ev) => session.acceptEvent(ev), session.warn);
-    parser.write(Buffer.from(stdout || '', 'utf8'));
-    parser.end();
-    session.writeStderr(cleanedStderr);
-    const finalized = session.finalize(exitCode);
-    if (finalized.streamFailure) {
-      throw Object.assign(new Error(finalized.streamFailure), { native: finalized.native });
-    }
-    if (!finalized.payload) {
-      throw Object.assign(
-        new Error(
-          `codex ask did not return a completed turn (exit ${exitCode}): ${cleanedStderr || stdout}`
-        ),
-        { native: finalized.native }
-      );
-    }
-    return {
-      response: finalized.payload.response,
-      conversationId: finalized.payload.conversation_id,
-      usage: finalized.payload.usage,
-      native: finalized.native,
-    };
+  parseForegroundOutput(options) {
+    return replayForegroundNdjson({
+      ...options,
+      driver: codexDriver,
+      cleanStderr: cleanCodexStderr,
+    });
   },
 
-  createStreamSession({ onConversation = () => {} } = {}) {
+  createStreamSession({ onConversation } = {}) {
     const tracker = createActivityTracker();
-    const outcome = createCodexOutcome(tracker);
-    let threadId = null;
-    let lastAgentMessage = null;
-    let usage = null;
-    const itemErrors = [];
-    const projCtx = {
+    const session = createSessionCapturer(onConversation);
+    const outcome = createStreamOutcome({
+      target: 'codex',
+      displayName: 'Codex',
       tracker,
-      itemErrors,
-      setLastAgentMessage: (txt) => {
-        lastAgentMessage = txt;
-      },
-    };
+      defaultFailureMessage: 'Codex turn failed.',
+    });
+    const itemErrors = [];
+    const projCtx = { tracker, itemErrors, outcome };
 
     const dispatchItemEvent = (type, item) => {
       if (type !== 'item.started' && type !== 'item.updated' && type !== 'item.completed') return;
@@ -341,7 +218,7 @@ export const codexDriver = {
       if (projector) {
         projector(
           item,
-          `${threadId || 'thread'}:${item.id || 'item'}`,
+          `${session.id || 'thread'}:${item.id || 'item'}`,
           mapItemStatus(item.status, type),
           projCtx
         );
@@ -351,42 +228,35 @@ export const codexDriver = {
     return {
       warn: tracker.warn,
       snapshot: tracker.snapshot,
-      writeStderr() {},
+      writeStderr: outcome.noteStderr,
       acceptEvent(event) {
         tracker.touch();
         const type = event?.type;
-        if (type === 'thread.started' && typeof event.thread_id === 'string' && event.thread_id) {
-          if (event.thread_id !== threadId) {
-            threadId = event.thread_id;
-            onConversation(threadId);
-          }
+        if (type === 'thread.started') {
+          session.capture(event.thread_id);
           return false;
         }
         if (type === 'turn.started') {
-          if (outcome.state === 'completed') {
-            outcome.resetForNextTurn();
-            lastAgentMessage = null;
-          }
+          outcome.resetCompletion();
           return false;
         }
         if (type === 'turn.completed') {
-          usage = event.usage || null;
-          outcome.markCompleted();
+          outcome.confirmCompletion({ usage: event.usage || null, conversationId: session.id });
           return true;
         }
         if (type === 'turn.failed') {
-          outcome.markFailed(event.error?.message);
+          outcome.markTerminalFailure(event.error?.message);
           return true;
         }
         if (type === 'error') {
-          outcome.noteError(event.message);
+          outcome.recordDiagnostic(event.message);
           return false;
         }
         dispatchItemEvent(type, event?.item);
         return false;
       },
-      finalize(exitCode) {
-        return outcome.finalize({ exitCode, lastAgentMessage, threadId, usage, itemErrors });
+      finalize(exitOrCtx) {
+        return outcome.finalize(exitOrCtx, itemErrors.length ? { errors: [...itemErrors] } : {});
       },
     };
   },

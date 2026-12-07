@@ -4,8 +4,13 @@ import { randomUUID } from 'node:crypto';
 import { workspaceTrajectoryDir } from './config.mjs';
 import { sh } from './envelope.mjs';
 import { registerRepoTrajectory, resolveFamilyTrajectories } from './repo-family.mjs';
-import { fileExistsRetry, readTextRetry, replaceFile, withStateLock } from './state-lock.mjs';
-import { atomicJSON } from './stream-worker.mjs';
+import {
+  atomicJSON,
+  fileExistsRetry,
+  readTextRetry,
+  replaceFile,
+  withStateLock,
+} from './state-lock.mjs';
 import { die, MAX_RETAINED_JOBS } from './cli-args.mjs';
 
 const TERMINAL_STATUSES = new Set(['done', 'canceled', 'error', 'attention']);

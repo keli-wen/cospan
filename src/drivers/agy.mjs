@@ -1,3 +1,5 @@
+import { createSessionCapturer, parseJsonStdout } from './shared.mjs';
+import { assertForegroundExitOk, createStreamOutcome } from './stream-outcome.mjs';
 import { createActivityTracker } from '../observation.mjs';
 import {
   createAgyErrorCollector,
@@ -6,21 +8,6 @@ import {
 } from './agy-protocol.mjs';
 
 export { createAgyErrorCollector, isAgyEffortFamily, resolveAgyModel } from './agy-protocol.mjs';
-
-function parseAgyJsonStdout(stdout) {
-  const trimmed = (stdout || '').trim();
-  if (!trimmed) return null;
-  try {
-    return JSON.parse(trimmed);
-  } catch {}
-  for (const line of trimmed.split('\n').reverse()) {
-    try {
-      const obj = JSON.parse(line);
-      if (obj && typeof obj === 'object') return obj.result || obj;
-    } catch {}
-  }
-  return null;
-}
 
 function mapStepState(rawState) {
   if (rawState === 'ACTIVE') return 'running';
@@ -111,12 +98,19 @@ export const agyDriver = {
     return { args, stdinText: prompt, cwd: workspace };
   },
 
-  parseForegroundOutput({ stdout, stderr, exitCode }) {
+  parseForegroundOutput({ stdout, stderr, exitCode, signal = null }) {
     const collector = createAgyErrorCollector();
     collector.write(stderr || '');
     collector.end();
-    const parsed = parseAgyJsonStdout(stdout);
+    const parsed = parseJsonStdout(stdout, { unwrapLine: (obj) => obj.result || obj });
     const native = formatAgyNativeResult(parsed, collector.snapshot(), exitCode);
+    if (signal) native.signal = signal;
+    if (parsed?.status === 'ERROR' || parsed?.error) {
+      throw Object.assign(new Error(parsed.error || `agy returned status ${parsed.status}`), {
+        native,
+      });
+    }
+    assertForegroundExitOk({ displayName: 'agy', exitCode, signal, stderr, native });
     if (!parsed || typeof parsed !== 'object') {
       throw Object.assign(
         new Error(`agy ask did not return parseable JSON (exit ${exitCode}): ${stderr || stdout}`),
@@ -124,11 +118,6 @@ export const agyDriver = {
           native,
         }
       );
-    }
-    if (parsed.status === 'ERROR' || parsed.error) {
-      throw Object.assign(new Error(parsed.error || `agy returned status ${parsed.status}`), {
-        native,
-      });
     }
     return {
       response: typeof parsed.response === 'string' ? parsed.response : '',
@@ -141,7 +130,8 @@ export const agyDriver = {
   createStreamSession({ onConversation = () => {} } = {}) {
     const tracker = createActivityTracker();
     const errorCollector = createAgyErrorCollector();
-    let conversationId = null;
+    const session = createSessionCapturer(onConversation);
+    const outcome = createStreamOutcome({ target: 'agy', displayName: 'agy', tracker });
     let resultPayload = null;
 
     return {
@@ -149,45 +139,45 @@ export const agyDriver = {
       snapshot: tracker.snapshot,
       writeStderr(chunk) {
         errorCollector.write(chunk);
+        outcome.noteStderr(chunk);
       },
       acceptEvent(event) {
         tracker.touch();
         const body = event?.[event.event] || event;
-        const cid = body?.conversation_id;
-        if (typeof cid === 'string' && cid.length <= 256 && cid !== conversationId) {
-          conversationId = cid;
-          onConversation(cid);
-        }
+        session.capture(body?.conversation_id);
         if (event.event === 'init') return false;
         if (event.event === 'result' && event.result && typeof event.result === 'object') {
           resultPayload = event.result;
+          if (resultPayload.status === 'ERROR' || resultPayload.error) {
+            outcome.markTerminalFailure(
+              resultPayload.error,
+              `agy returned status ${resultPayload.status}`
+            );
+          } else {
+            outcome.confirmCompletion({
+              reply: resultPayload.response,
+              usage: resultPayload.stats || resultPayload.usage,
+              conversationId: session.id,
+            });
+          }
           return true;
         }
         if (event.event !== 'step_update') {
           tracker.warn('Unknown event retained in raw output.');
           return false;
         }
-        projectAgyStepUpdate(event.step_update, conversationId, tracker);
+        const step = event.step_update;
+        if (step?.step_type === 'agent_response') {
+          outcome.setCandidateReply(step.text_delta, { append: true });
+        }
+        projectAgyStepUpdate(step, session.id, tracker);
         return false;
       },
-      finalize(exitCode) {
+      finalize(exitOrCtx) {
         errorCollector.end();
-        const native = formatAgyNativeResult(resultPayload, errorCollector.snapshot(), exitCode);
-        if (resultPayload && (resultPayload.status === 'ERROR' || resultPayload.error)) {
-          return {
-            payload: null,
-            streamFailure: resultPayload.error || `agy returned status ${resultPayload.status}`,
-            native,
-          };
-        }
-        const payload = resultPayload
-          ? {
-              response: typeof resultPayload.response === 'string' ? resultPayload.response : '',
-              conversation_id: resultPayload.conversation_id || conversationId,
-              usage: resultPayload.stats || resultPayload.usage || null,
-            }
-          : null;
-        return { payload, streamFailure: null, native };
+        const exitCode = typeof exitOrCtx === 'number' ? exitOrCtx : exitOrCtx?.exitCode;
+        const metadata = formatAgyNativeResult(resultPayload, errorCollector.snapshot(), exitCode);
+        return outcome.finalize(exitOrCtx, metadata);
       },
     };
   },

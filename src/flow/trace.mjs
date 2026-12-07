@@ -3,8 +3,7 @@ import path from 'node:path';
 import { die } from '../cli-args.mjs';
 import { collectTransitiveDescendants } from '../commands/cancel-tree.mjs';
 import { liveJobStatus, loadState, lookupJob, repoRoot, workspaceStateDir } from '../job-store.mjs';
-import { readTextRetry } from '../state-lock.mjs';
-import { atomicJSON } from '../stream-worker.mjs';
+import { atomicJSON, readTextRetry } from '../state-lock.mjs';
 import {
   normalizeStep,
   parseIsoMs,

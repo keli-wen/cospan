@@ -171,6 +171,7 @@ function runForegroundChild(spawnCmd, { cwd, stdinText, driverId, timeout, timeo
     let totalBytes = 0;
     let settled = false;
     let exitCode = null;
+    let exitSignal = null;
     let stdinError = null;
     let stdinFinished = !hasStdin;
     let cancelExecTimer = () => {};
@@ -195,14 +196,15 @@ function runForegroundChild(spawnCmd, { cwd, stdinText, driverId, timeout, timeo
       resolve({ failure: { message, code } });
     };
 
-    const complete = (code) => {
+    const complete = (code, signal) => {
       if (settled) return;
       settled = true;
       cleanup();
       resolve({
         stdout: Buffer.concat(stdoutChunks).toString('utf8'),
         stderr: Buffer.concat(stderrChunks).toString('utf8'),
-        exitCode: code ?? 1,
+        exitCode: code,
+        signal: signal ?? null,
         stdinError,
         stdinFinished: stdinFinished || Boolean(child.stdin?.writableFinished),
       });
@@ -224,19 +226,20 @@ function runForegroundChild(spawnCmd, { cwd, stdinText, driverId, timeout, timeo
       fail(`failed to launch ${driverId}: ${err.message}`, 1, { killSignal: null });
     });
 
-    child.once('exit', (code) => {
+    child.once('exit', (code, signal) => {
       if (settled) return;
       exitCode = code;
+      exitSignal = signal;
       cancelExecTimer();
       drainTimer = setTimeout(() => {
         if (settled) return;
-        complete(exitCode);
+        complete(exitCode, exitSignal);
         destroyChildPipes(child);
       }, ASK_PIPE_DRAIN_MS);
     });
 
-    child.once('close', (code) => {
-      complete(code ?? exitCode);
+    child.once('close', (code, signal) => {
+      complete(code ?? exitCode, signal ?? exitSignal);
     });
 
     child.stdout.on('data', (chunk) => onChunk(stdoutChunks, chunk));
@@ -277,6 +280,7 @@ async function executeForegroundAsk(driver, binary, inv, workspace, timeout, tim
       stdout: res.stdout,
       stderr: res.stderr,
       exitCode: res.exitCode,
+      signal: res.signal,
     });
   } catch (err) {
     die(err.message);

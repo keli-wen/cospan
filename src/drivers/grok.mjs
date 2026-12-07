@@ -1,5 +1,6 @@
 import { createActivityTracker, excerpt } from '../observation.mjs';
-import { BUILTIN_CONFIG, loadEffectiveConfig } from '../targets.mjs';
+import { createSessionCapturer, resolveDriverModelAndEffort, parseJsonStdout } from './shared.mjs';
+import { createStreamOutcome, assertForegroundExitOk } from './stream-outcome.mjs';
 
 const VALID_EFFORTS = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 const FILE_MUTATION_TOOL_RE =
@@ -8,45 +9,16 @@ const FILE_MUTATION_KINDS = new Set(['edit', 'delete', 'move']);
 const READONLY_DISALLOWED_TOOLS = 'search_replace,task';
 const READONLY_BASH_DENY_FLAGS = ['--deny', 'Bash(mkdir*)', '--deny', 'Bash(touch*)'];
 
-function normalizeGrokEffort(effort) {
-  if (effort == null || effort === '') return null;
-  const e = String(effort).trim().toLowerCase();
-  if (!e || e === 'inherit') return null;
-  if (VALID_EFFORTS.has(e)) return e;
-  throw new Error(
-    `invalid --effort "${effort}" for grok (expected none|minimal|low|medium|high|xhigh|max)`
-  );
-}
-
-function pickGrokBaseDefaults(defaults, kind) {
-  const sendModel = defaults.model || defaults.sendModel || 'inherit';
-  if (kind === 'ask') {
-    return {
-      defaultModel: defaults.askModel || sendModel,
-      defaultEffort: defaults.askEffort || 'low',
-    };
-  }
-  return {
-    defaultModel: sendModel,
-    defaultEffort: defaults.effort || defaults.sendEffort || 'high',
-  };
-}
-
-export function resolveGrokModelAndEffort({ kind = 'send', model, effort, config } = {}) {
-  const effective = config || loadEffectiveConfig().config;
-  const defaults = { ...BUILTIN_CONFIG.defaults.grok, ...(effective?.defaults?.grok || {}) };
-  const mappings = { ...BUILTIN_CONFIG.mappings.grok, ...(effective?.mappings?.grok || {}) };
-
-  const { defaultModel, defaultEffort } = pickGrokBaseDefaults(defaults, kind);
-  const rawModel = model || defaultModel;
-  const resolvedModel =
-    rawModel === 'inherit'
-      ? null
-      : Object.hasOwn(mappings, rawModel)
-        ? mappings[rawModel]
-        : rawModel;
-  const rawEffort = effort || defaultEffort;
-  return { model: resolvedModel, effort: normalizeGrokEffort(rawEffort) };
+export function resolveGrokModelAndEffort(options = {}) {
+  return resolveDriverModelAndEffort({
+    ...options,
+    targetId: 'grok',
+    defaultSendModel: 'inherit',
+    defaultSendEffort: 'high',
+    defaultAskEffort: 'low',
+    validEfforts: VALID_EFFORTS,
+    expectedLabel: 'none|minimal|low|medium|high|xhigh|max',
+  });
 }
 
 function buildGrokPermissionFlags({ readonly, permissions }) {
@@ -123,31 +95,10 @@ function extractGrokTerminalError(obj, { requireStopReason = false } = {}) {
   return null;
 }
 
-function parseGrokJsonStdout(stdout) {
-  const trimmed = (stdout || '').trim();
-  if (!trimmed) return null;
-  try {
-    const parsed = JSON.parse(trimmed);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
-  } catch {}
-  for (const line of trimmed.split(/\r?\n/).reverse()) {
-    try {
-      const obj = JSON.parse(line);
-      if (obj && typeof obj === 'object' && !Array.isArray(obj)) return obj;
-    } catch {}
-  }
-  return null;
-}
-
-function formatGrokNative(endEvent, exitCode, streamError) {
-  return {
-    target: 'grok',
-    exit_code: exitCode,
-    ...(typeof endEvent?.stopReason === 'string'
-      ? { stop_reason: excerpt(endEvent.stopReason, 128).text }
-      : {}),
-    ...(streamError ? { stream_error: excerpt(streamError, 512).text } : {}),
-  };
+function grokResultMetadata(event) {
+  return typeof event?.stopReason === 'string'
+    ? { stop_reason: excerpt(event.stopReason, 128).text }
+    : {};
 }
 
 function isGrokFileMutation(toolName, kind) {
@@ -240,9 +191,9 @@ function applyGrokTextEvent(event, state) {
         ? event.text
         : null;
   if (chunk === null) return;
-  state.accumulatedText += chunk;
+  state.outcome.setCandidateReply(chunk, { append: true });
   state.tracker.updateText({
-    key: `${state.sessionId || 'grok'}:text`,
+    key: `${state.session.id || 'grok'}:text`,
     text: chunk,
     delta: true,
   });
@@ -250,15 +201,20 @@ function applyGrokTextEvent(event, state) {
 
 function applyGrokEndEvent(event, state) {
   state.endEvent = event;
-  state.usage = event.usage || state.usage;
-  const terminalError = extractGrokTerminalError(event, { requireStopReason: true });
-  state.streamError ||= terminalError;
-  if (state.streamError) return;
-  state.turnCompleted = true;
-  if (typeof event.text === 'string' && event.text.length > 0) state.finalResponse = event.text;
+  const error = extractGrokTerminalError(event, { requireStopReason: true });
+  if (error) {
+    state.outcome.markTerminalFailure(error);
+    return;
+  }
+  const text = state.outcome.confirmCompletion({
+    reply: event.text || undefined,
+    usage: event.usage,
+    conversationId: state.session.id,
+  });
+  if (text === undefined) return;
   state.tracker.updateText({
-    key: `${state.sessionId || 'grok'}:final`,
-    text: state.finalResponse ?? state.accumulatedText,
+    key: `${state.session.id || 'grok'}:final`,
+    text,
     status: 'done',
   });
 }
@@ -266,71 +222,17 @@ function applyGrokEndEvent(event, state) {
 function dispatchGrokStreamEvent(event, state) {
   const type = event?.type;
   if (type === 'text') applyGrokTextEvent(event, state);
-  else if (type === 'usage') state.usage = event.usage || state.usage;
+  else if (type === 'usage') state.outcome.setUsage(event.usage);
   else if (type === 'tool_call') projectGrokToolCall(event, state);
   else if (type === 'tool_call_update') projectGrokToolUpdate(event, state);
   else if (type === 'end') {
     applyGrokEndEvent(event, state);
     return true;
   } else if (type === 'error') {
-    state.streamError ||= extractGrokErrorMessage(event, 'Grok stream error.');
+    state.outcome.markTerminalFailure(extractGrokErrorMessage(event, ''), 'Grok stream error.');
     return true;
   }
   return false;
-}
-
-function finalizeGrokStream(state, exitCode) {
-  const native = formatGrokNative(state.endEvent, exitCode, state.streamError);
-  if (state.streamError) return { payload: null, streamFailure: state.streamError, native };
-  const nonZero = exitCode !== null && exitCode !== undefined && exitCode !== 0;
-  const stderrDetail = state.stderr.trim();
-  if (!state.turnCompleted) {
-    if (!nonZero) return { payload: null, streamFailure: null, native };
-    const msg = stderrDetail
-      ? `Grok Build exited with code ${exitCode}: ${excerpt(stderrDetail, 512).text}`
-      : `Grok Build exited with code ${exitCode} before completing the turn.`;
-    return {
-      payload: null,
-      streamFailure: msg,
-      native: formatGrokNative(state.endEvent, exitCode, stderrDetail || `exit ${exitCode}`),
-    };
-  }
-  if (nonZero) {
-    const msg = stderrDetail
-      ? `Grok Build exited with code ${exitCode} after end event: ` +
-        `${excerpt(stderrDetail, 512).text}`
-      : `Grok Build exited with code ${exitCode} after end event.`;
-    return {
-      payload: null,
-      streamFailure: msg,
-      native: formatGrokNative(state.endEvent, exitCode, msg),
-    };
-  }
-  return {
-    payload: {
-      response: state.finalResponse ?? state.accumulatedText,
-      conversation_id: state.endEvent?.sessionId || state.endEvent?.session_id || state.sessionId,
-      usage: state.usage,
-    },
-    streamFailure: null,
-    native,
-  };
-}
-
-function validateGrokForegroundParsed(parsed, { stderr, exitCode }) {
-  const terminalError = extractGrokTerminalError(parsed, { requireStopReason: exitCode === 0 });
-  if (terminalError) {
-    throw Object.assign(new Error(terminalError), {
-      native: formatGrokNative(parsed, exitCode, terminalError),
-    });
-  }
-  if (exitCode !== 0) {
-    const msg = extractGrokErrorMessage(
-      parsed,
-      (stderr || '').trim() || `grok ask exited with code ${exitCode}`
-    );
-    throw Object.assign(new Error(msg), { native: formatGrokNative(parsed, exitCode, msg) });
-  }
 }
 
 export const grokDriver = {
@@ -382,21 +284,40 @@ export const grokDriver = {
     return { args, stdinText: prompt, cwd: workspace };
   },
 
-  parseForegroundOutput({ stdout, stderr, exitCode }) {
-    const parsed = parseGrokJsonStdout(stdout);
+  parseForegroundOutput({ stdout, stderr, exitCode, signal = null }) {
+    const parsed = parseJsonStdout(stdout);
+    const native = {
+      target: 'grok',
+      exit_code: exitCode,
+      ...(signal ? { signal } : {}),
+      ...grokResultMetadata(parsed),
+    };
+    const error = extractGrokTerminalError(parsed, { requireStopReason: exitCode === 0 });
+    if (error) {
+      throw Object.assign(new Error(error), {
+        native: { ...native, stream_error: excerpt(error, 512).text },
+      });
+    }
+    assertForegroundExitOk({
+      displayName: 'Grok Build',
+      exitCode,
+      signal,
+      stderr,
+      native,
+      fallbackMessage: extractGrokErrorMessage(parsed, null),
+    });
     if (!parsed) {
       const detail = (stderr || stdout || '').trim();
       throw Object.assign(
         new Error(`grok ask did not return parseable JSON (exit ${exitCode}): ${detail}`),
-        { native: formatGrokNative(null, exitCode, null) }
+        { native }
       );
     }
-    validateGrokForegroundParsed(parsed, { stderr, exitCode });
     return {
       response: typeof parsed.text === 'string' ? parsed.text : '',
       conversationId: parsed.sessionId || parsed.session_id || null,
       usage: parsed.usage || null,
-      native: formatGrokNative(parsed, exitCode, null),
+      native,
     };
   },
 
@@ -407,43 +328,22 @@ export const grokDriver = {
       toolNames: new Map(),
       toolKinds: new Map(),
       toolSeq: 0,
-      sessionId: null,
-      accumulatedText: '',
-      finalResponse: null,
+      session: createSessionCapturer(onConversation),
+      outcome: createStreamOutcome({ target: 'grok', displayName: 'Grok Build', tracker }),
       endEvent: null,
-      turnCompleted: false,
-      usage: null,
-      streamError: null,
-      stderr: '',
-    };
-
-    const captureSession = (ev) => {
-      const candidate = ev?.sessionId || ev?.session_id;
-      if (
-        typeof candidate === 'string' &&
-        candidate &&
-        candidate.length <= 256 &&
-        candidate !== state.sessionId
-      ) {
-        state.sessionId = candidate;
-        onConversation(candidate);
-      }
     };
 
     return {
       warn: tracker.warn,
       snapshot: tracker.snapshot,
-      writeStderr(chunk) {
-        const text = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk || '');
-        state.stderr = excerpt(state.stderr + text, 4096, true).text;
-      },
+      writeStderr: state.outcome.noteStderr,
       acceptEvent(event) {
         tracker.touch();
-        captureSession(event);
+        state.session.capture(event?.sessionId || event?.session_id);
         return dispatchGrokStreamEvent(event, state);
       },
-      finalize(exitCode) {
-        return finalizeGrokStream(state, exitCode);
+      finalize(exitOrCtx) {
+        return state.outcome.finalize(exitOrCtx, grokResultMetadata(state.endEvent));
       },
     };
   },

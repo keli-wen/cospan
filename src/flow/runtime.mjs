@@ -10,8 +10,7 @@ import { formatStandingInstructions, stripDeliverableFooter } from '../envelope.
 import { liveJobStatus, loadState, repoRoot } from '../job-store.mjs';
 import { launchDetachedJob } from '../job-worker.mjs';
 import { boundSnapshot, createActivityTracker, excerpt } from '../observation.mjs';
-import { fileExistsRetry, readTextRetry } from '../state-lock.mjs';
-import { atomicJSON } from '../stream-worker.mjs';
+import { atomicJSON, fileExistsRetry, readTextRetry } from '../state-lock.mjs';
 import { DEFAULT_CANCEL_GRACE_MS } from '../worker-shared.mjs';
 import {
   captureGitBaseline,

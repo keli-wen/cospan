@@ -1,4 +1,6 @@
-import { createActivityTracker, createParser, excerpt } from '../observation.mjs';
+import { createStreamOutcome } from './stream-outcome.mjs';
+import { createSessionCapturer, replayForegroundNdjson } from './shared.mjs';
+import { createActivityTracker } from '../observation.mjs';
 import { resolveDshModelAndEffort, writeDshModelPatchFile } from './dsh-protocol.mjs';
 
 export { resolveDshModelAndEffort, writeDshModelPatchFile } from './dsh-protocol.mjs';
@@ -64,32 +66,6 @@ function cleanDshStderr(stderr) {
     .join('\n');
 }
 
-function finalizeDshStreamState({
-  exitCode,
-  streamError,
-  finalResponse,
-  accumulatedText,
-  turnCompleted,
-  sessionId,
-  usage,
-}) {
-  const native = {
-    target: 'dsh',
-    exit_code: exitCode,
-    ...(streamError ? { stream_error: excerpt(streamError, 512).text } : {}),
-  };
-  if (streamError) return { payload: null, streamFailure: streamError, native };
-  const resolvedText = finalResponse ?? (accumulatedText.length > 0 ? accumulatedText : null);
-  if (turnCompleted || resolvedText !== null) {
-    return {
-      payload: { response: resolvedText ?? '', conversation_id: sessionId, usage },
-      streamFailure: null,
-      native,
-    };
-  }
-  return { payload: null, streamFailure: null, native };
-}
-
 function pickDshErrorText(candidates, fallback = 'DeepSeek Harness turn ended with error.') {
   for (const raw of candidates) {
     const text = typeof raw === 'string' ? raw.trim() : '';
@@ -98,8 +74,7 @@ function pickDshErrorText(candidates, fallback = 'DeepSeek Harness turn ended wi
   return fallback;
 }
 
-function extractDshTerminalError(event, priorError = null) {
-  const fallback = priorError || 'DeepSeek Harness turn ended with error.';
+function extractDshTerminalError(event) {
   if (event?.reason?.kind === 'error') {
     return pickDshErrorText(
       [
@@ -109,32 +84,30 @@ function extractDshTerminalError(event, priorError = null) {
         event.message,
         event.text,
       ],
-      fallback
+      ''
     );
   }
   const explicitError = pickDshErrorText([event?.error, event?.error?.message], null);
   if (explicitError) return explicitError;
   if (event?.isError === true || event?.is_error === true) {
-    return pickDshErrorText([event.message, event.text], fallback);
+    return pickDshErrorText([event.message, event.text], '');
   }
   return null;
 }
 
-function applyDshTerminalEvent(event, state) {
-  const terminalError = extractDshTerminalError(event, state.streamError);
-  if (terminalError) {
-    state.streamError = terminalError;
+function applyDshTerminalEvent(event, { tracker, outcome, session }) {
+  const terminalError = extractDshTerminalError(event);
+  if (terminalError !== null) {
+    outcome.markTerminalFailure(terminalError, undefined, { override: true });
     return;
   }
-  state.turnCompleted = true;
-  state.usage = event.usage || state.usage;
-  const text = extractDshTextPayload(event);
-  if (text !== null) state.finalResponse = text;
-  state.tracker.updateText({
-    key: `${state.sessionId || 'dsh'}:final`,
-    text: state.finalResponse ?? state.accumulatedText,
-    status: 'done',
+  const text = outcome.confirmCompletion({
+    reply: extractDshTextPayload(event),
+    usage: event.usage,
+    conversationId: session.id,
   });
+  if (text !== undefined)
+    tracker.updateText({ key: `${session.id || 'dsh'}:final`, text, status: 'done' });
 }
 
 export const dshDriver = {
@@ -186,69 +159,30 @@ export const dshDriver = {
     return { args, stdinText: prompt, cwd: workspace };
   },
 
-  parseForegroundOutput({ stdout, stderr, exitCode }) {
-    const cleanedStderr = cleanDshStderr(stderr);
-    const session = dshDriver.createStreamSession();
-    const parser = createParser((ev) => session.acceptEvent(ev), session.warn);
-    parser.write(Buffer.from(stdout || '', 'utf8'));
-    parser.end();
-    session.writeStderr(cleanedStderr);
-    const finalized = session.finalize(exitCode);
-    if (finalized.streamFailure) {
-      throw Object.assign(new Error(finalized.streamFailure), { native: finalized.native });
-    }
-    if (!finalized.payload) {
-      throw Object.assign(
-        new Error(
-          `dsh ask did not return a completed turn (exit ${exitCode}): ${cleanedStderr || stdout}`
-        ),
-        { native: finalized.native }
-      );
-    }
-    return {
-      response: finalized.payload.response,
-      conversationId: finalized.payload.conversation_id,
-      usage: finalized.payload.usage,
-      native: finalized.native,
-    };
+  parseForegroundOutput(options) {
+    return replayForegroundNdjson({ ...options, driver: dshDriver, cleanStderr: cleanDshStderr });
   },
 
-  createStreamSession({ onConversation = () => {} } = {}) {
+  createStreamSession({ onConversation } = {}) {
     const tracker = createActivityTracker();
     const toolNames = new Map();
-    const state = {
+    const session = createSessionCapturer(onConversation);
+    const outcome = createStreamOutcome({
+      target: 'dsh',
+      displayName: 'DeepSeek Harness',
       tracker,
-      sessionId: null,
-      accumulatedText: '',
-      finalResponse: null,
-      turnCompleted: false,
-      usage: null,
-      streamError: null,
-    };
-
-    const captureSession = (ev) => {
-      const candidate = ev?.sessionId || ev?.session_id || ev?.session?.id;
-      if (
-        typeof candidate === 'string' &&
-        candidate &&
-        candidate.length <= 256 &&
-        candidate !== state.sessionId
-      ) {
-        state.sessionId = candidate;
-        onConversation(candidate);
-      }
-    };
-
+      defaultFailureMessage: 'DeepSeek Harness turn ended with error.',
+    });
     const applyTextEvent = (event) => {
-      const key = `${state.sessionId || 'dsh'}:text`;
+      const key = `${session.id || 'dsh'}:text`;
       if (typeof event.delta === 'string') {
-        state.accumulatedText += event.delta;
+        outcome.setCandidateReply(event.delta, { append: true });
         tracker.updateText({ key, text: event.delta, delta: true });
         return;
       }
       const full = extractDshTextPayload(event);
       if (full !== null) {
-        state.accumulatedText = full;
+        outcome.setCandidateReply(full);
         tracker.updateText({ key, text: full, delta: false });
       }
     };
@@ -256,20 +190,20 @@ export const dshDriver = {
     return {
       warn: tracker.warn,
       snapshot: tracker.snapshot,
-      writeStderr() {},
+      writeStderr: outcome.noteStderr,
       acceptEvent(event) {
         tracker.touch();
-        captureSession(event);
+        session.capture(event?.sessionId || event?.session_id || event?.session?.id);
         const type = event?.type;
         if (type === 'error') {
-          state.streamError = pickDshErrorText(
-            [event.message, event.error, event.error?.message],
+          outcome.markTerminalFailure(
+            pickDshErrorText([event.message, event.error, event.error?.message], ''),
             'DeepSeek Harness stream error.'
           );
           return true;
         }
         if (TERMINAL_DSH_TYPES.has(type)) {
-          applyDshTerminalEvent(event, state);
+          applyDshTerminalEvent(event, { tracker, outcome, session });
           return true;
         }
         if (TEXT_DSH_TYPES.has(type)) {
@@ -281,9 +215,7 @@ export const dshDriver = {
           projectDshToolResult(event, { tracker, toolNames });
         return false;
       },
-      finalize(exitCode) {
-        return finalizeDshStreamState({ exitCode, ...state });
-      },
+      finalize: outcome.finalize,
     };
   },
 };

@@ -4,48 +4,38 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
   buildSpawnCommand,
-  BUILTIN_CONFIG,
   loadEffectiveConfig,
   resolveTargetBinary,
   workspaceTrajectoryDir,
 } from '../targets.mjs';
 
+import { resolveDriverModelAndEffort, normalizeDriverEffort } from './shared.mjs';
+
 const NATIVE_DSH_EFFORTS = new Set(['off', 'low', 'high', 'max']);
 const MAX_RETAINED_PATCHES = 20;
 
-export function normalizeDshEffort(effort, fallback) {
-  if (!effort) return fallback;
-  const e = String(effort).toLowerCase();
-  if (e === 'inherit') return null;
-  if (NATIVE_DSH_EFFORTS.has(e)) return e;
-  if (e === 'none' || e === 'minimal') return 'off';
-  if (e === 'medium') {
-    process.stderr.write(
-      `cospan: dsh uses off|low|high|max reasoningEffort; mapping --effort medium -> high\n`
-    );
-    return 'high';
-  }
-  if (e === 'xhigh') {
-    process.stderr.write(
-      `cospan: dsh uses off|low|high|max reasoningEffort; mapping --effort xhigh -> max\n`
-    );
-    return 'max';
-  }
-  throw new Error(`invalid --effort "${effort}" for dsh (expected off|low|medium|high|xhigh|max)`);
-}
+const DSH_EFFORT = {
+  targetId: 'dsh',
+  validEfforts: NATIVE_DSH_EFFORTS,
+  expectedLabel: 'off|low|medium|high|xhigh|max',
+  aliases: {
+    none: { to: 'off' },
+    minimal: { to: 'off' },
+    medium: {
+      to: 'high',
+      warn:
+        'cospan: dsh uses off|low|high|max reasoningEffort; ' + 'mapping --effort medium -> high\n',
+    },
+    xhigh: {
+      to: 'max',
+      warn:
+        'cospan: dsh uses off|low|high|max reasoningEffort; ' + 'mapping --effort xhigh -> max\n',
+    },
+  },
+};
 
-function pickDshBaseDefaults(defaults, kind) {
-  const sendModel = defaults.model || defaults.sendModel || 'inherit';
-  if (kind === 'ask') {
-    return {
-      defaultModel: defaults.askModel || sendModel,
-      defaultEffort: defaults.askEffort || 'inherit',
-    };
-  }
-  return {
-    defaultModel: sendModel,
-    defaultEffort: defaults.effort || defaults.sendEffort || 'inherit',
-  };
+export function normalizeDshEffort(effort, fallback) {
+  return normalizeDriverEffort(effort, fallback, DSH_EFFORT);
 }
 
 function encodeDshModelWithProvider(mappedModel, provider) {
@@ -53,25 +43,15 @@ function encodeDshModelWithProvider(mappedModel, provider) {
   return provider && provider !== 'deepseek-official' ? `${provider}/${mappedModel}` : mappedModel;
 }
 
-export function resolveDshModelAndEffort({ kind = 'send', model, effort, config } = {}) {
-  const effective = config || loadEffectiveConfig().config;
-  const defaults = { ...BUILTIN_CONFIG.defaults.dsh, ...(effective?.defaults?.dsh || {}) };
-  const mappings = { ...BUILTIN_CONFIG.mappings.dsh, ...(effective?.mappings?.dsh || {}) };
-
-  const { defaultModel, defaultEffort } = pickDshBaseDefaults(defaults, kind);
-  const rawModel = model || defaultModel;
-  const mappedModel =
-    rawModel === 'inherit'
-      ? null
-      : Object.hasOwn(mappings, rawModel)
-        ? mappings[rawModel]
-        : rawModel;
-  const encodedModel = encodeDshModelWithProvider(mappedModel, defaults.provider);
-  const resolvedEffort = normalizeDshEffort(
-    effort,
-    defaultEffort === 'inherit' ? null : defaultEffort
-  );
-  return { model: encodedModel, effort: resolvedEffort };
+export function resolveDshModelAndEffort(options = {}) {
+  return resolveDriverModelAndEffort({
+    ...options,
+    ...DSH_EFFORT,
+    defaultSendModel: 'inherit',
+    defaultSendEffort: 'inherit',
+    defaultAskEffort: 'inherit',
+    transformModel: (model, defaults) => encodeDshModelWithProvider(model, defaults.provider),
+  });
 }
 
 function splitProviderAndModel(modelSpec, workspace) {

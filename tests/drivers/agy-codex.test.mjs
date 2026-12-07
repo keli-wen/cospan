@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { agyDriver, resolveAgyModel } from '../../src/drivers/agy.mjs';
 import { codexDriver, resolveCodexModelAndEffort } from '../../src/drivers/codex.mjs';
+import { boundSnapshot, bytes } from '../../src/observation.mjs';
 import { BUILTIN_CONFIG } from '../../src/targets.mjs';
 
 test('agy model resolution: gemini-4-hydrogen-medium default, mappings, and overrides', () => {
@@ -375,7 +376,7 @@ test('codex stream session projects ThreadEvents and keeps last agent_message', 
   assert.equal(fin.payload.response, 'Status: DONE\nFound foo in bar.js.');
 });
 
-test('codex stream recovers cleanly from transient Reconnecting... events once turn.completed arrives', () => {
+test('codex stream recovers from transient errors on turn.completed with exit 0', () => {
   const session = codexDriver.createStreamSession();
   session.acceptEvent({ type: 'thread.started', thread_id: 'thr-rec' });
   session.acceptEvent({
@@ -395,14 +396,16 @@ test('codex stream recovers cleanly from transient Reconnecting... events once t
     usage: { input_tokens: 100, output_tokens: 20 },
   });
 
+  assert.equal(session.snapshot().warnings.length, 2);
   const fin = session.finalize(0);
   assert.equal(fin.streamFailure, null);
   assert.equal(fin.payload?.conversation_id, 'thr-rec');
   assert.equal(fin.payload?.response, 'Status: DONE after reconnect.');
   assert.equal(fin.native.stream_error, undefined);
   assert.equal(fin.native.recovered_stream_errors?.length, 2);
+  // Finalize must remain idempotent across repeated calls.
+  assert.deepEqual(session.finalize(0), fin);
 
-  // parseForegroundOutput must also recover when turn.completed arrives
   const fg = codexDriver.parseForegroundOutput({
     exitCode: 0,
     stderr: '',
@@ -418,22 +421,125 @@ test('codex stream recovers cleanly from transient Reconnecting... events once t
   });
   assert.equal(fg.response, 'Foreground recovered reply');
   assert.equal(fg.conversationId, 'thr-fg');
+  assert.equal(fg.native.recovered_stream_errors?.length, 1);
+});
 
-  // Unrecovered Reconnecting... (no turn.completed) must still fail
-  const unrecovered = codexDriver.createStreamSession();
-  unrecovered.acceptEvent({ type: 'error', message: 'Reconnecting... 5/5 (disconnected)' });
-  const finFail = unrecovered.finalize(1);
-  assert.equal(finFail.payload, null);
-  assert.match(finFail.streamFailure, /Reconnecting\.\.\. 5\/5/);
-
-  // Reconnecting... followed by turn.failed must still fail
-  const failedTurn = codexDriver.createStreamSession();
-  failedTurn.acceptEvent({ type: 'error', message: 'Reconnecting... 2/5 (dropped)' });
-  failedTurn.acceptEvent({
-    type: 'turn.failed',
-    error: { message: 'Codex turn failed.' },
+test('codex stream fails on non-zero exit, turn.failed, late or unrecovered errors', () => {
+  // Completed turn with natural non-zero exit must fail (stream + foreground).
+  const badExit = codexDriver.createStreamSession();
+  badExit.acceptEvent({ type: 'error', message: 'Reconnecting... 1/5 (drop)' });
+  badExit.acceptEvent({
+    type: 'item.completed',
+    item: { id: 'm1', type: 'agent_message', text: 'Reply before crash' },
   });
-  const finTurnFail = failedTurn.finalize(1);
-  assert.equal(finTurnFail.payload, null);
-  assert.match(finTurnFail.streamFailure, /Codex turn failed\./);
+  badExit.acceptEvent({ type: 'turn.completed' });
+  const badExitFin = badExit.finalize(1);
+  assert.equal(badExitFin.payload, null);
+  assert.match(badExitFin.streamFailure, /Reconnecting\.\.\. 1\/5/);
+  assert.equal(badExitFin.native.recovered_stream_errors, undefined);
+  assert.throws(
+    () =>
+      codexDriver.parseForegroundOutput({
+        exitCode: 1,
+        stderr: '',
+        stdout: [
+          JSON.stringify({
+            type: 'item.completed',
+            item: { id: 'm1', type: 'agent_message', text: 'Done' },
+          }),
+          JSON.stringify({ type: 'turn.completed' }),
+        ].join('\n'),
+      }),
+    /exited with code 1/
+  );
+
+  // Mid-stream error with partial agent_message but no turn.completed must fail even at exit 0.
+  const partial = codexDriver.createStreamSession();
+  partial.acceptEvent({ type: 'error', message: 'Reconnecting... 5/5 (disconnected)' });
+  partial.acceptEvent({
+    type: 'item.completed',
+    item: { id: 'm1', type: 'agent_message', text: 'Partial reply' },
+  });
+  assert.equal(partial.finalize(0).payload, null);
+  assert.match(partial.finalize(0).streamFailure, /Reconnecting\.\.\. 5\/5/);
+
+  // Sticky turn.failed must not be clobbered by subsequent errors; blank reason falls back.
+  const stickyFail = codexDriver.createStreamSession();
+  stickyFail.acceptEvent({ type: 'turn.failed', error: { message: 'quota gone' } });
+  stickyFail.acceptEvent({ type: 'error', message: 'Reconnecting... 1/5 (drop)' });
+  assert.equal(stickyFail.finalize(1).streamFailure, 'quota gone');
+
+  const blankFail = codexDriver.createStreamSession();
+  blankFail.acceptEvent({ type: 'error', message: 'auth denied' });
+  blankFail.acceptEvent({ type: 'turn.failed', error: { message: '   ' } });
+  assert.equal(blankFail.finalize(1).streamFailure, 'auth denied');
+
+  // Error arriving after turn.completed must fail (no subsequent completion proof).
+  const postComplete = codexDriver.createStreamSession();
+  postComplete.acceptEvent({
+    type: 'item.completed',
+    item: { id: 'm1', type: 'agent_message', text: 'Done' },
+  });
+  postComplete.acceptEvent({ type: 'turn.completed' });
+  postComplete.acceptEvent({ type: 'error', message: 'late transport error' });
+  assert.equal(postComplete.finalize(0).payload, null);
+  assert.equal(postComplete.finalize(0).streamFailure, 'late transport error');
+
+  // Unexpected second turn.started invalidates prior completion.
+  const secondTurn = codexDriver.createStreamSession();
+  secondTurn.acceptEvent({
+    type: 'item.completed',
+    item: { id: 'm1', type: 'agent_message', text: 'Turn 1' },
+  });
+  secondTurn.acceptEvent({ type: 'turn.completed' });
+  secondTurn.acceptEvent({ type: 'turn.started' });
+  secondTurn.acceptEvent({ type: 'error', message: ['non-string'] });
+  assert.equal(secondTurn.finalize(0).payload, null);
+  assert.equal(secondTurn.finalize(0).streamFailure, 'Codex stream error.');
+
+  // Signal termination (exitCode === null) preserves completed payload for worker hard_timeout
+  // policy while suppressing recovered_stream_errors.
+  const sigCleanup = codexDriver.createStreamSession();
+  sigCleanup.acceptEvent({ type: 'error', message: 'Reconnecting... 1/5 (drop)' });
+  sigCleanup.acceptEvent({
+    type: 'item.completed',
+    item: { id: 'm1', type: 'agent_message', text: 'Completed before cleanup timeout' },
+  });
+  sigCleanup.acceptEvent({ type: 'turn.completed' });
+  const sigFin = sigCleanup.finalize(null);
+  assert.equal(sigFin.streamFailure, null);
+  assert.equal(sigFin.payload?.response, 'Completed before cleanup timeout');
+  assert.equal(sigFin.native.recovered_stream_errors, undefined);
+});
+
+test('codex stream bounds recovered_stream_errors so terminal observe keeps collection', () => {
+  const session = codexDriver.createStreamSession();
+  session.acceptEvent({ type: 'thread.started', thread_id: 'thr-many' });
+  for (let i = 1; i <= 160; i += 1) {
+    session.acceptEvent({
+      type: 'error',
+      message: `Reconnecting... ${i}/160 (${'x'.repeat(400)})`,
+    });
+  }
+  session.acceptEvent({
+    type: 'item.completed',
+    item: { id: 'm1', type: 'agent_message', text: 'Recovered after many retries.' },
+  });
+  session.acceptEvent({ type: 'turn.completed' });
+
+  const fin = session.finalize(0);
+  assert.equal(fin.streamFailure, null);
+  assert.equal(fin.native.recovered_stream_errors.length, 5);
+  for (const entry of fin.native.recovered_stream_errors) {
+    assert.ok(Buffer.byteLength(entry, 'utf8') <= 256);
+  }
+  const obs = boundSnapshot({
+    job_id: 'codex-123',
+    target: 'codex',
+    status: 'done',
+    native: fin.native,
+    collection: { command: 'cospan result codex-123', instruction: 'Read result.' },
+  });
+  assert.ok(bytes(obs) <= 8192);
+  assert.equal(obs.collection?.command, 'cospan result codex-123');
 });

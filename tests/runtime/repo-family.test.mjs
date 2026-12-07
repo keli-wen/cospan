@@ -149,7 +149,9 @@ test('repo-family keeps CLI isolated, handles subdirs, and falls back cleanly', 
     assert.ok(!mainStatus.stdout.includes(wtJobId));
 
     // Deleting repo-index still discovers active linked worktrees via `git worktree list`
-    rmTree(path.join(home, 'repo-index'));
+    const indexDir = path.join(home, 'repo-index');
+    rmTree(indexDir);
+    assert.equal(fs.existsSync(indexDir), false);
     clearRepoFamilyCaches();
     const nestedWtSubdir = path.join(wtDir, 'packages', 'sub');
     fs.mkdirSync(nestedWtSubdir, { recursive: true });

@@ -50,5 +50,5 @@ Reuse existing helpers and fakes before writing new harnesses:
 ## 5. Repo-Specific Test Rules
 
 1. **Zero token burn & strict isolation:** Always point `COSPAN_HOME` and `COSPAN_CONFIG_DIR` to a temp directory and override `AGY_BIN`, `CODEX_BIN`, `CLAUDE_BIN`, `DSH_BIN`, and `GROK_BIN` with `FAKE_FILES` so tests never touch `~/.cospan/` or call real CLIs.
-2. **Release background handles before teardown:** Always `wait` or `cancel` spawned background jobs before calling `fs.rmSync(..., { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })` to avoid Windows `EPERM` flakes.
+2. **Temp-directory teardown.** Wait for or cancel background jobs, then call `rmTree(dir)` from [the Windows test helpers](helpers/windows.mjs). It retries transient locks with bounded backoff. On Windows a worker or antivirus scanner can keep a temp directory locked after the job finishes. If retries run out, teardown tolerates `EBUSY`, `EPERM`, or `ENOTEMPTY` only for entries beneath `os.tmpdir()`. Other failures surface normally.
 3. **Mirror real upstream CLI flags:** Inspect the real binary's `--help` output first, update [`src/runtime/drivers/contract-check.mjs`](../src/runtime/drivers/contract-check.mjs), and reflect real flag asymmetries (e.g., `codex exec resume` rejecting `-C`/`-s`) in `tests/fakes/`.

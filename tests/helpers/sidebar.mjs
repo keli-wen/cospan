@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { COSPAN_BIN, FAKE_FILES } from './paths.mjs';
+import { rmTree } from './windows.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX } = FAKE_FILES;
 
@@ -30,7 +31,7 @@ export async function withTempWorkspaces(count, fn) {
     else process.env.COSPAN_HOME = prevHome;
     for (const dir of [...repos, home]) {
       try {
-        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+        rmTree(dir);
       } catch (err) {
         if (!cleanupErr) cleanupErr = err;
       }

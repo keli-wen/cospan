@@ -18,7 +18,7 @@ import {
   workspaceStateDir,
 } from '../../src/runtime/jobs/store.mjs';
 import { cancelBoardJob } from '../../src/hosts/sidebar/state.mjs';
-import { makeTempGitRepo, RM_OPTS, ROOT_DIR, runFlowCospan } from '../helpers/flow.mjs';
+import { makeTempGitRepo, rmFlowDir, ROOT_DIR, runFlowCospan } from '../helpers/flow.mjs';
 
 test('lazy node:module import hook & clear error when register is unavailable', async () => {
   const loaderSrc = fs.readFileSync(
@@ -57,7 +57,7 @@ test('lazy node:module import hook & clear error when register is unavailable', 
     const fn = await loadFlowRunner(entry);
     assert.equal(await fn(), "function:Don't break apostrophes.:NATIVE_TXT_TEXT");
   } finally {
-    fs.rmSync(repo, RM_OPTS);
+    rmFlowDir(repo);
   }
 
   const helpRes = runFlowCospan(['--help'], { cwd: ROOT_DIR });
@@ -133,8 +133,8 @@ test('finishJob commit order, readFinishedTurnText guard, and 55-child retention
   } finally {
     if (prevHome === undefined) delete process.env.COSPAN_HOME;
     else process.env.COSPAN_HOME = prevHome;
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(cfgDir);
   }
 });
 
@@ -210,8 +210,8 @@ test('flow timeout covers import, closes admission, and cleans stray children', 
   } finally {
     if (prevHome === undefined) delete process.env.COSPAN_HOME;
     else process.env.COSPAN_HOME = prevHome;
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(cfgDir);
   }
 });
 
@@ -280,7 +280,7 @@ test('transitive descendant cancellation & honest refusal on descendant PID mism
   } finally {
     if (prevHome === undefined) delete process.env.COSPAN_HOME;
     else process.env.COSPAN_HOME = prevHome;
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(cfgDir);
   }
 });

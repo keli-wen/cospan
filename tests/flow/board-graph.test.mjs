@@ -6,8 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { readFlowGraph, scanFlowPlan } from '../../src/runtime/flow/board-graph.mjs';
 import { ROOT_DIR } from '../helpers/paths.mjs';
-
-const RM_OPTS = { recursive: true, force: true };
+import { rmTree } from '../helpers/windows.mjs';
 
 const DEV_FLOW = `import { agent, refine } from 'cospan/flow';
 const coder = agent('codex/gpt-6.2-astra', { effort: 'xhigh', role: 'coder' });
@@ -126,7 +125,7 @@ test('readFlowGraph pairs the flow file plan with bounded trace steps', () => {
     const missing = readFlowGraph({ job: { id: 'flow-2', model: 'x' }, spec: null });
     assert.deepEqual(missing, { name: 'x', plan: null, steps: [] });
   } finally {
-    fs.rmSync(dir, RM_OPTS);
+    rmTree(dir);
   }
 });
 

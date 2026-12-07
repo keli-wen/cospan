@@ -9,9 +9,40 @@ export { COSPAN_BIN, FAKE_FILES, MCP_SERVER, ROOT_DIR };
 export const TARGET_BIN_ENV_VARS = ['AGY_BIN', 'CODEX_BIN', 'CLAUDE_BIN', 'DSH_BIN', 'GROK_BIN'];
 export const WIN_ONLY = { skip: process.platform !== 'win32', timeout: 60000 };
 
-export function rmTree(dir) {
+const REMOVE_TREE = { recursive: true, force: true };
+export const RM_OPTS = { ...REMOVE_TREE, maxRetries: 10, retryDelay: 100 };
+const LOCK_CODES = new Set(['EBUSY', 'EPERM', 'ENOTEMPTY']);
+const SLEEP_BUF = new Int32Array(new SharedArrayBuffer(4));
+
+function isDescendant(root, target) {
+  const rel = path.relative(root, target);
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+
+function isTempEntry(dir) {
+  const tmp = os.tmpdir();
+  if (!isDescendant(tmp, dir)) return false;
+  // Resolve junctions in the parent without opening the locked entry being removed.
+  const target = path.resolve(dir);
+  const parent = fs.realpathSync.native(path.dirname(target));
+  return isDescendant(fs.realpathSync.native(tmp), path.join(parent, path.basename(target)));
+}
+
+export function rmTree(dir, platform = process.platform) {
   if (!dir) return;
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  if (platform !== 'win32') return fs.rmSync(dir, RM_OPTS);
+  for (let retry = 0; ; retry++) {
+    try {
+      return fs.rmSync(dir, REMOVE_TREE);
+    } catch (err) {
+      if (!LOCK_CODES.has(err.code)) throw err;
+      if (retry === RM_OPTS.maxRetries) {
+        if (isTempEntry(dir)) return;
+        throw err;
+      }
+      Atomics.wait(SLEEP_BUF, 0, 0, (retry + 1) * RM_OPTS.retryDelay);
+    }
+  }
 }
 
 export function buildChildEnv(overrides = {}, unsetKeys = []) {

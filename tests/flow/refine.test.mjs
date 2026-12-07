@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { captureGitBaseline, collectGitManifest } from '../../src/runtime/flow/git-delta.mjs';
 import { listFlows, resolveFlowFile } from '../../src/runtime/flow/loader.mjs';
-import { makeTempGitRepo, RM_OPTS, runFlowCospan } from '../helpers/flow.mjs';
+import { makeTempGitRepo, rmFlowDir, runFlowCospan } from '../helpers/flow.mjs';
 
 test('collectGitManifest captures untracked files and diff --stat without raw diffs', () => {
   const repo = makeTempGitRepo('cospan-refine-test-');
@@ -27,7 +27,7 @@ test('collectGitManifest captures untracked files and diff --stat without raw di
     assert.match(manifest.diffStat, /README\.md \|/);
     assert.doesNotMatch(manifest.diffStat, /export const x = 1/);
   } finally {
-    fs.rmSync(repo, RM_OPTS);
+    rmFlowDir(repo);
   }
 });
 
@@ -96,8 +96,8 @@ test('refine() Session -> Session chaining across evaluator, simplifier, and .co
     assert.equal(res.code, 0, res.stderr);
     assert.match(res.stdout, /Opened PR on session=.*resumed=true/);
   } finally {
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(`${repo}-cospan-cfg`, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(`${repo}-cospan-cfg`);
   }
 });
 
@@ -195,8 +195,8 @@ test('refine() maxRounds=0, consecutive default stage separation, non-code & JS 
     assert.equal(res.code, 0, res.stderr);
     assert.match(res.stdout, /\[Refine: PASS in 1 fix round\(s\) — Prose refined/);
   } finally {
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(`${repo}-cospan-cfg`, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(`${repo}-cospan-cfg`);
   }
 });
 
@@ -250,9 +250,9 @@ test('loader.mjs imports external .md and .txt files from workspace, global, exp
     assert.equal(expRes.code, 0, expRes.stderr);
     assert.match(expRes.stdout, /EXP:EXPLICIT_MD_OK/);
   } finally {
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
-    fs.rmSync(explicitDir, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(cfgDir);
+    rmFlowDir(explicitDir);
   }
 });
 
@@ -320,7 +320,7 @@ test('folder-packaged flows: listFlows, precedence, explicit dir, and ./dev.md i
   } finally {
     if (prevHome === undefined) delete process.env.COSPAN_HOME;
     else process.env.COSPAN_HOME = prevHome;
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(cfgDir);
   }
 });

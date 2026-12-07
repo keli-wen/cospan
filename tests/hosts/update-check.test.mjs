@@ -15,6 +15,7 @@ import {
   readUpdateCache,
 } from '../../src/cli/update-check.mjs';
 import { COSPAN_BIN, FAKE_FILES, MCP_SERVER, ROOT_DIR } from '../helpers/paths.mjs';
+import { rmTree } from '../helpers/windows.mjs';
 
 const FAKE_AGY = FAKE_FILES.agy;
 const NEWER_VERSION = '99.0.0';
@@ -64,7 +65,7 @@ test('packaged version fallback matches the release when package.json is unavail
     const fallback = await import(pathToFileURL(copy).href);
     assert.equal(fallback.PACKAGE_VERSION, PACKAGE_VERSION);
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    rmTree(root);
   }
 });
 
@@ -109,7 +110,7 @@ test('checkForUpdate uses HTTP server, respects TTL cache, and handles opt-out',
     assert.equal(notice2, null);
   } finally {
     server.close();
-    fs.rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    rmTree(base);
   }
 });
 
@@ -254,6 +255,6 @@ test('doctor, send, and MCP surface update notices and stale legacy config overr
     assert.equal(JSON.parse(afterDoc.stdout).stale_overrides.length, 0);
   } finally {
     server.close();
-    fs.rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    rmTree(base);
   }
 });

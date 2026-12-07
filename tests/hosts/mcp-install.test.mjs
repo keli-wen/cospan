@@ -17,6 +17,7 @@ import { TARGET_MODEL_SHORTCUTS } from '../../src/runtime/targets/config.mjs';
 import { listWorkspaceBoard } from '../../src/hosts/sidebar/state.mjs';
 import { apply as applyDshPlugin } from '../../dsh/index.mjs';
 import { FAKE_FILES, MCP_SERVER } from '../helpers/paths.mjs';
+import { rmTree } from '../helpers/windows.mjs';
 
 const {
   agy: FAKE_AGY,
@@ -363,7 +364,7 @@ test('host installer mounts all detected targets and adheres to host schemas', a
     for (const fn of [parseCliArgs, repoRoot, workspaceStateDir, main])
       assert.equal(typeof fn, 'function');
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    rmTree(tmp);
   }
 });
 
@@ -511,8 +512,8 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
     }
   } finally {
     await mcp.close();
-    fs.rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-    fs.rmSync(`${repo}-cfg`, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    rmTree(repo);
+    rmTree(`${repo}-cfg`);
   }
 });
 

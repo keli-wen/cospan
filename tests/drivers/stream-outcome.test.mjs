@@ -13,6 +13,7 @@ import {
   createParser,
 } from '../../src/runtime/observation.mjs';
 import { atomicJSON } from '../../src/runtime/jobs/state-lock.mjs';
+import { rmTree } from '../helpers/windows.mjs';
 
 function outcome() {
   return createStreamOutcome({
@@ -243,7 +244,7 @@ test('JSON foreground selection and session capture preserve protocol metadata',
 
 test('atomicJSON replaces an existing file with newline-terminated JSON', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-atomic-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmTree(dir));
   const file = path.join(dir, 'state.json');
   atomicJSON(file, { previous: true });
   atomicJSON(file, { next: true });

@@ -16,7 +16,7 @@ import {
   repoIndexFilePath,
 } from '../../src/runtime/jobs/repo-family.mjs';
 import { wireWorkerCancelSignal } from '../../src/runtime/jobs/worker-shared.mjs';
-import { BIN, FAKE_FLOW_CLI, makeTempGitRepo, RM_OPTS, runFlowCospan } from '../helpers/flow.mjs';
+import { BIN, FAKE_FLOW_CLI, makeTempGitRepo, rmFlowDir, runFlowCospan } from '../helpers/flow.mjs';
 
 test('finishJob keeps launch order and ID-less wait stays pinned to latest job', async () => {
   const repo = makeTempGitRepo('cospan-wait-pin-');
@@ -71,8 +71,8 @@ test('finishJob keeps launch order and ID-less wait stays pinned to latest job',
   } finally {
     if (prevHome === undefined) delete process.env.COSPAN_HOME;
     else process.env.COSPAN_HOME = prevHome;
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(cfgDir);
   }
 });
 
@@ -133,9 +133,9 @@ test('upfront schema validation, schema: false, cwd worktree override, and MCP r
     if (prevHome === undefined) delete process.env.COSPAN_HOME;
     else process.env.COSPAN_HOME = prevHome;
     spawnSync('git', ['worktree', 'remove', '--force', wtDir], { cwd: repo });
-    fs.rmSync(wtDir, RM_OPTS);
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
+    rmFlowDir(wtDir);
+    rmFlowDir(repo);
+    rmFlowDir(cfgDir);
   }
 });
 
@@ -217,10 +217,10 @@ test('owner watchdog, corrupt sibling teardown error, and absolute --config', as
     if (prevHome === undefined) delete process.env.COSPAN_HOME;
     else process.env.COSPAN_HOME = prevHome;
     spawnSync('git', ['worktree', 'remove', '--force', wtDir], { cwd: repo });
-    fs.rmSync(wtDir, RM_OPTS);
-    fs.rmSync(tmp, RM_OPTS);
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
+    rmFlowDir(wtDir);
+    rmFlowDir(tmp);
+    rmFlowDir(repo);
+    rmFlowDir(cfgDir);
   }
 });
 
@@ -288,9 +288,9 @@ test('flow spawn checks cancel marker & live git common-dir (ignoring stale repo
   } finally {
     if (prevHome === undefined) delete process.env.COSPAN_HOME;
     else process.env.COSPAN_HOME = prevHome;
-    fs.rmSync(repoA, RM_OPTS);
-    fs.rmSync(repoB, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
+    rmFlowDir(repoA);
+    rmFlowDir(repoB);
+    rmFlowDir(cfgDir);
   }
 });
 
@@ -339,7 +339,7 @@ test('schema boolean & object additionalProperties, upfront checks, MCP guards',
     );
     assert.equal(spoofRes.isError, true, 'exit 0 without JSON job_id/flow_id must be isError');
   } finally {
-    fs.rmSync(repo, RM_OPTS);
+    rmFlowDir(repo);
   }
 });
 
@@ -400,7 +400,7 @@ test('cospan flow --wait, dirty-file turnDiff/touches, and flag rejection', () =
     assert.match(ok.stdout, /INLINE_FLOW_OK: rounds=1/);
     assert.match(ok.stdout, /\[cospan flow profile:/);
   } finally {
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(cfgDir);
   }
 });

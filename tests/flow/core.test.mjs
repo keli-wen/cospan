@@ -12,14 +12,7 @@ import {
 } from '../../src/hosts/install/flow-skill-template.mjs';
 import { loadState, workspaceStateDir } from '../../src/runtime/jobs/store.mjs';
 import { callTool } from '../../src/mcp/tools.mjs';
-import {
-  BIN,
-  FAKE_FLOW_CLI,
-  makeTempGitRepo,
-  RM_OPTS,
-  rmFlowDir,
-  runFlowCospan,
-} from '../helpers/flow.mjs';
+import { BIN, FAKE_FLOW_CLI, makeTempGitRepo, rmFlowDir, runFlowCospan } from '../helpers/flow.mjs';
 
 test('agent .run(), synthesize, non-string prompt guard, .continue(), and schema repair', () => {
   assert.deepEqual(Object.keys(flowExports).sort(), [
@@ -97,8 +90,8 @@ test('agent .run(), synthesize, non-string prompt guard, .continue(), and schema
     assert.equal(fgRes.code, 0, fgRes.stderr);
     assert.match(fgRes.stdout, /ALL_UNIT_OK modelB=gpt-6\.0-astra items=repaired/);
   } finally {
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(`${repo}-cospan-cfg`, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(`${repo}-cospan-cfg`);
   }
 });
 
@@ -235,8 +228,8 @@ test('caught synthesize() failure cancels slow sibling without killing unrelated
     assert.equal(hungJob?.status, 'canceled');
   } finally {
     delete process.env.COSPAN_HOME;
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(cfgDir);
   }
 });
 

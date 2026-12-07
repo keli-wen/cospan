@@ -9,9 +9,9 @@ import { checkTargetCliContract } from '../../src/runtime/drivers/contract-check
 import { grokDriver, resolveGrokModelAndEffort } from '../../src/runtime/drivers/grok.mjs';
 import { BUILTIN_CONFIG } from '../../src/runtime/targets/config.mjs';
 import { COSPAN_BIN as BIN, FAKE_FILES, SRC_DIR } from '../helpers/paths.mjs';
+import { rmTree } from '../helpers/windows.mjs';
 
 const { grok: FAKE_GROK } = FAKE_FILES;
-const RM_OPTS = { recursive: true, force: true, maxRetries: 5, retryDelay: 50 };
 
 function makeTempGitRepo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-grok-'));
@@ -360,7 +360,7 @@ test('grok CLI contract check validates 11 flags and ~/.grok/bin fallback resolv
     assert.equal(probe.status, 0, probe.stderr);
     assert.equal(probe.stdout, grokBinPath);
   } finally {
-    fs.rmSync(tmpDir, RM_OPTS);
+    rmTree(tmpDir);
   }
 });
 
@@ -439,7 +439,7 @@ test('grok offline runtime handles ask, send->wait->continue, unauth, and error 
       assert.match(w.stdout, matchRe);
     }
   } finally {
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(`${repo}-cospan-cfg`, RM_OPTS);
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
   }
 });

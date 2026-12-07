@@ -17,6 +17,7 @@ import {
   windowsProcessTable,
 } from '../../src/runtime/jobs/process-tree.mjs';
 import { SRC_DIR } from '../helpers/paths.mjs';
+import { rmTree, RM_OPTS } from '../helpers/windows.mjs';
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -84,6 +85,65 @@ test('every spawn and spawnSync call in src/**/*.mjs passes windowsHide: true', 
   assert.ok(checkedCalls >= 10, `expected at least 10 spawn calls in src/, found ${checkedCalls}`);
 });
 
+test('rmTree retries a Windows lock until the directory is removed', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-rmtree-'));
+  const remove = fs.rmSync;
+  const sleep = t.mock.method(Atomics, 'wait', () => {});
+  let attempts = 0;
+  t.mock.method(fs, 'rmSync', (target, opts) => {
+    if (++attempts <= 2) throw Object.assign(new Error('locked'), { code: 'EBUSY' });
+    remove(target, opts);
+  });
+  try {
+    rmTree(dir, 'win32');
+    assert.equal(fs.existsSync(dir), false);
+    assert.equal(attempts, 3);
+    const delays = sleep.mock.calls.map((call) => call.arguments[3]);
+    assert.deepEqual(delays, [RM_OPTS.retryDelay, 2 * RM_OPTS.retryDelay]);
+  } finally {
+    t.mock.restoreAll();
+    rmTree(dir);
+  }
+});
+
+test('rmTree tolerates only exhausted Windows locks below the temp directory', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-rmtree-'));
+  const tmp = path.join(root, 'tmp');
+  const sibling = path.join(root, 'tmp-sibling');
+  const inside = path.join(tmp, 'repo');
+  try {
+    fs.mkdirSync(tmp);
+    fs.mkdirSync(sibling);
+    fs.symlinkSync(sibling, path.join(tmp, 'linked'), 'junction');
+    fs.symlinkSync(tmp, path.join(root, 'alias'), 'junction');
+    t.mock.method(os, 'tmpdir', () => tmp);
+    const sleep = t.mock.method(Atomics, 'wait', () => {});
+    let failure;
+    t.mock.method(fs, 'rmSync', () => {
+      throw failure;
+    });
+    for (const code of ['EBUSY', 'EPERM', 'ENOTEMPTY']) {
+      failure = Object.assign(new Error(code), { code });
+      sleep.mock.resetCalls();
+      rmTree(inside, 'win32');
+      assert.equal(sleep.mock.callCount(), RM_OPTS.maxRetries);
+    }
+    const sameError = (err) => err === failure;
+    const aliases = [path.join(tmp, 'linked', 'repo'), path.join(root, 'alias', 'repo')];
+    for (const dir of [tmp, root, sibling, ...aliases]) {
+      assert.throws(() => rmTree(dir, 'win32'), sameError);
+    }
+    assert.throws(() => rmTree(inside, 'darwin'), sameError);
+    failure = Object.assign(new Error('I/O error'), { code: 'EIO' });
+    sleep.mock.resetCalls();
+    assert.throws(() => rmTree(inside, 'win32'), sameError);
+    assert.equal(sleep.mock.callCount(), 0);
+  } finally {
+    t.mock.restoreAll();
+    rmTree(root);
+  }
+});
+
 test('repoRoot() memoizes and normalizes paths without re-spawning git rev-parse', () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-memo-root-'));
   const sub1 = path.join(repo, 'nested', 'dir1');
@@ -112,7 +172,7 @@ test('repoRoot() memoizes and normalizes paths without re-spawning git rev-parse
       'uncached subdir must observe disabled .git, proving sub1 hit the memo cache'
     );
   } finally {
-    fs.rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    rmTree(repo);
   }
 });
 

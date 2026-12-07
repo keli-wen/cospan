@@ -18,12 +18,17 @@ jobs:
     name: Verify (${{ matrix.os }}, Node ${{ matrix.node }})
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        node: ['20', '22']
+        include:
+          - os: ubuntu-latest
+            node: '20'
+          - os: ubuntu-latest
+            node: '22'
+          - os: macos-latest
+            node: '22'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -49,5 +54,5 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
-      # Per-file timeout gives multi-process Windows suites headroom while still catching hangs.
-      - run: node tests/run.mjs --test-timeout=240000
+      # Each test file can launch several workers and hold open directory handles.
+      - run: node tests/run.mjs --test-timeout=240000 --test-concurrency=2

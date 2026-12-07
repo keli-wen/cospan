@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { rmTree } from '../helpers/windows.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX } = FAKE_FILES;
 
@@ -79,7 +80,6 @@ function runCospan(args, { cwd, env = {}, input, timeout = 30_000 } = {}) {
 async function withAskRepo(fn) {
   const repo = makeTempGitRepo();
   const cfgDir = `${repo}-cospan-cfg`;
-  const rmOpts = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 };
   const baseEnv = { COSPAN_HOME: cfgDir, COSPAN_NO_UPDATE_CHECK: '1' };
   const pidFiles = [];
   const pidFile = (name) => {
@@ -92,8 +92,8 @@ async function withAskRepo(fn) {
     await fn({ repo, cfgDir, baseEnv, pidFile });
   } finally {
     for (const file of pidFiles) killSafe(readPidFile(file));
-    fs.rmSync(repo, rmOpts);
-    fs.rmSync(cfgDir, rmOpts);
+    rmTree(repo);
+    rmTree(cfgDir);
   }
 }
 

@@ -23,7 +23,7 @@ import {
   BIN,
   FAKE_FLOW_CLI,
   makeTempGitRepo,
-  RM_OPTS,
+  rmFlowDir,
   ROOT_DIR,
   runFlowCospan,
 } from '../helpers/flow.mjs';
@@ -52,7 +52,7 @@ test('git-delta handles subdir cwd, spaces/Unicode paths, and ignores pre-existi
     const manifest = collectGitManifest(subDir, baseline);
     assert.match(manifest.diffStat, /README\.md \|/);
   } finally {
-    fs.rmSync(repo, RM_OPTS);
+    rmFlowDir(repo);
   }
 });
 
@@ -119,8 +119,8 @@ test('diagnostics & restart handle blocked flow jobs accurately without restart 
     );
     assert.match(obsDirect.summary, /blocker/i);
   } finally {
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(`${repo}-cospan-cfg`, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(`${repo}-cospan-cfg`);
   }
 });
 
@@ -160,8 +160,8 @@ test('MCP cospan_flow uses explicit flow run so a flow named "list" executes cle
     assert.equal(waitRes.isError, false);
     assert.match(waitRes.content[0].text, /RAN_LIST_FLOW:hello-list/);
   } finally {
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(cfgDir);
   }
 });
 
@@ -194,7 +194,7 @@ test('saveFlowTrace surfaces write errors and trace coalesces interleaved groupI
   } finally {
     if (prevHome === undefined) delete process.env.COSPAN_HOME;
     else process.env.COSPAN_HOME = prevHome;
-    fs.rmSync(tmp, RM_OPTS);
+    rmFlowDir(tmp);
   }
 });
 
@@ -257,8 +257,8 @@ test('timeout validation, effective wait hint, UTF-8 decoding, and SIMPLIFY.md',
     assert.equal(res.code, 0, res.stderr);
     assert.match(res.stdout, /wait <job-id-1> \[<job-id-2> \.\.\.\] --timeout 60m/);
   } finally {
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(`${repo}-cospan-cfg`, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(`${repo}-cospan-cfg`);
   }
 });
 

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { extractStructuredJson, validateJsonSchema } from '../../src/runtime/flow/schema.mjs';
 import { loadState, updateState, workspaceStateDir } from '../../src/runtime/jobs/store.mjs';
 import { callTool } from '../../src/mcp/tools.mjs';
-import { BIN, makeTempGitRepo, RM_OPTS, runFlowCospan } from '../helpers/flow.mjs';
+import { BIN, makeTempGitRepo, rmFlowDir, runFlowCospan } from '../helpers/flow.mjs';
 
 test('access preservation: .continue() readonly, --readonly, --restricted, --config', () => {
   const repo = makeTempGitRepo('cospan-access-');
@@ -76,8 +76,8 @@ test('access preservation: .continue() readonly, --readonly, --restricted, --con
   } finally {
     if (prevHome === undefined) delete process.env.COSPAN_HOME;
     else process.env.COSPAN_HOME = prevHome;
-    fs.rmSync(repo, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
+    rmFlowDir(repo);
+    rmFlowDir(cfgDir);
   }
 });
 
@@ -165,9 +165,9 @@ test('MCP cwd boundary validation and flow spawn repo/owner rejection', async ()
   } finally {
     if (prevHome === undefined) delete process.env.COSPAN_HOME;
     else process.env.COSPAN_HOME = prevHome;
-    fs.rmSync(repoA, RM_OPTS);
-    fs.rmSync(repoB, RM_OPTS);
-    fs.rmSync(cfgDir, RM_OPTS);
+    rmFlowDir(repoA);
+    rmFlowDir(repoB);
+    rmFlowDir(cfgDir);
   }
 });
 

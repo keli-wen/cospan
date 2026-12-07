@@ -38,6 +38,7 @@ function runCospan(args, { cwd, env = {}, input } = {}) {
       CODEX_BIN: FAKE_CODEX,
       CLAUDE_BIN: FAKE_CLAUDE,
       DSH_BIN: FAKE_DSH,
+      DSH_HOME: path.join(cfgDir, 'dsh'),
       GROK_BIN: FAKE_GROK,
       COSPAN_CONFIG_DIR: cfgDir,
       ...env,
@@ -161,7 +162,10 @@ test('dsh foreground ask + detached send -> wait -> continue lifecycle stays cle
     const wait2 = runCospan(['wait', job2, '--timeout', '10s'], { cwd: repo });
     assert.equal(wait2.code, 0, wait2.stderr);
     assert.match(wait2.stdout, /resumed=true session=dsh-session-888/);
-    assert.match(wait2.stdout, /interactive_resume: dsh tui --resume dsh-session-888/);
+    assert.match(
+      wait2.stdout,
+      /interactive_resume: dsh --profile headless --session-id dsh-session-888/
+    );
 
     const gitSt = spawnSync('git', ['status', '--porcelain'], { cwd: repo, encoding: 'utf8' });
     assert.equal(gitSt.stdout.trim(), '');

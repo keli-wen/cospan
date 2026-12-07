@@ -118,7 +118,7 @@ export const dshDriver = {
     'Install DeepSeek Harness and verify with `dsh --version`.',
 
   humanResumeCommand(conversationId) {
-    return conversationId ? `dsh tui --resume ${conversationId}` : null;
+    return conversationId ? `dsh --profile headless --session-id ${conversationId}` : null;
   },
 
   resolveConfig({ kind = 'send', model, effort, config } = {}) {

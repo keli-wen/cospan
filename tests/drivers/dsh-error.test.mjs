@@ -29,6 +29,7 @@ function runCospanDsh(args, { cwd, env = {} }) {
     env: {
       ...process.env,
       DSH_BIN: FAKE_DSH,
+      DSH_HOME: path.join(cfgDir, 'dsh'),
       COSPAN_HOME: cfgDir,
       COSPAN_CONFIG_DIR: cfgDir,
       ...env,

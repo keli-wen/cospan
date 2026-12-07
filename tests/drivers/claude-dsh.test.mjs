@@ -161,183 +161,272 @@ test('claude stream session projects tool_use, touched_files, tool_result, and r
   assert.equal(fin.native.subtype, 'success');
 });
 
-test('dsh model/effort resolution, out-of-tree --patch overlay, and stream projection', () => {
-  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-dsh-unit-'));
-  const prevHome = process.env.COSPAN_HOME;
-  process.env.COSPAN_HOME = tmpHome;
-  try {
-    const emptyCfg = { defaults: {}, mappings: {} };
-    assert.deepEqual(resolveDshModelAndEffort({ kind: 'send', config: emptyCfg }), {
-      model: null,
-      effort: null,
+function dshFixture(t) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-dsh-'));
+  const dshHome = path.join(home, 'dsh');
+  const env = { COSPAN_HOME: home, COSPAN_CONFIG_DIR: home, DSH_HOME: dshHome, DSH_BIN: FAKE_DSH };
+  for (const [key, value] of Object.entries(env)) {
+    const previous = process.env[key];
+    process.env[key] = value;
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
     });
-    assert.deepEqual(
-      resolveDshModelAndEffort({ kind: 'send', model: 'pro', effort: 'xhigh', config: emptyCfg }),
-      {
-        model: 'deepseek-v4-pro',
-        effort: 'max',
-      }
-    );
-    assert.deepEqual(
-      resolveDshModelAndEffort({ kind: 'send', model: 'v4.1-flash', config: emptyCfg }),
-      {
-        model: 'deepseek-flash',
-        effort: null,
-      }
-    );
-    assert.deepEqual(resolveDshModelAndEffort({ kind: 'send', model: 'chat', config: emptyCfg }), {
-      model: 'chat',
-      effort: null,
-    });
+  }
+  t.after(() => rmTree(home));
 
-    // Default inherit omits --patch completely so user profile model is preserved
-    const invInherit = dshDriver.buildInvocation({
-      kind: 'send',
-      prompt: 'check tests',
-      model: null,
-      effort: null,
-      workspace: '/repo',
-      readonly: false,
-    });
-    assert.ok(!invInherit.args.includes('--patch'));
-    assert.deepEqual(invInherit.args.slice(0, 3), ['--profile', 'headless', '--json']);
-    assert.equal(
-      invInherit.args[invInherit.args.indexOf('--permission-mode') + 1],
-      'danger-full-access'
-    );
-    assert.equal(invInherit.args.at(-1), '-');
+  function writeProfile(profile, content) {
+    const dir = profile ? path.join(dshHome, 'profiles', profile) : dshHome;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'cordis.patch.yml'), content);
+  }
+  function patch(options = {}) {
+    const { args } = dshDriver.buildInvocation({ workspace: home, prompt: 'ping', ...options });
+    const index = args.indexOf('--patch');
+    if (index < 0) return null;
+    const filename = args[index + 1];
+    assert.ok(filename.startsWith(path.join(home, 'trajectories') + path.sep));
+    if (process.platform !== 'win32') assert.equal(fs.statSync(filename).mode & 0o777, 0o600);
+    return JSON.parse(fs.readFileSync(filename, 'utf8'));
+  }
+  return { home, writeProfile, patch };
+}
 
-    // Explicit model/effort generates out-of-tree patch BEFORE --json
-    const invPatched = dshDriver.buildInvocation({
-      kind: 'send',
-      prompt: 'deep fix',
+test('dsh model/effort resolution, out-of-tree --patch overlay, and stream projection', (t) => {
+  const { home: tmpHome } = dshFixture(t);
+  const emptyCfg = { defaults: {}, mappings: {} };
+  assert.deepEqual(resolveDshModelAndEffort({ kind: 'send', config: emptyCfg }), {
+    model: null,
+    effort: null,
+  });
+  assert.deepEqual(
+    resolveDshModelAndEffort({ kind: 'send', model: 'pro', effort: 'xhigh', config: emptyCfg }),
+    {
       model: 'deepseek-v4-pro',
       effort: 'max',
-      workspace: '/repo',
-      readonly: true,
-      permissions: 'restricted',
-      conversationId: 'dsh-s9',
-    });
-    const patchIdx = invPatched.args.indexOf('--patch');
-    const jsonIdx = invPatched.args.indexOf('--json');
-    assert.ok(patchIdx > 0 && patchIdx < jsonIdx, '--patch launcher flag must precede --json');
-    const patchFile = invPatched.args[patchIdx + 1];
-    assert.ok(patchFile.startsWith(tmpHome), 'patch file must live out-of-tree under COSPAN_HOME');
-    const patchJson = JSON.parse(fs.readFileSync(patchFile, 'utf8'));
-    assert.deepEqual(patchJson, [
-      {
-        id: 'agent-default-model',
-        config: { provider: 'deepseek-official', model: 'deepseek-v4-pro', reasoningEffort: 'max' },
-      },
-    ]);
-    assert.equal(invPatched.args[invPatched.args.indexOf('--permission-mode') + 1], 'read-only');
-    assert.equal(invPatched.args[invPatched.args.indexOf('--session-id') + 1], 'dsh-s9');
+    }
+  );
+  assert.deepEqual(
+    resolveDshModelAndEffort({ kind: 'send', model: 'v4.1-flash', config: emptyCfg }),
+    {
+      model: 'deepseek-flash',
+      effort: null,
+    }
+  );
+  assert.deepEqual(resolveDshModelAndEffort({ kind: 'send', model: 'chat', config: emptyCfg }), {
+    model: 'chat',
+    effort: null,
+  });
 
-    // Stream projection
-    let seenSession = null;
-    const sess = dshDriver.createStreamSession({ onConversation: (id) => (seenSession = id) });
-    sess.acceptEvent({ type: 'session', sessionId: 'dsh-s9' });
-    sess.acceptEvent({ type: 'tool_call', id: 'c1', name: 'write_file', input: { path: 'a.txt' } });
-    sess.acceptEvent({ type: 'tool_result', id: 'c1', name: 'write_file', output: 'ok' });
-    sess.acceptEvent({ type: 'text', delta: 'Part 1 ' });
-    sess.acceptEvent({ type: 'text', delta: 'Part 2' });
-    sess.acceptEvent({ type: 'final', sessionId: 'dsh-s9', text: 'Part 1 Part 2' });
-    assert.equal(seenSession, 'dsh-s9');
-    assert.deepEqual(sess.snapshot().touched_files, ['a.txt']);
-    assert.equal(sess.finalize(0).payload.response, 'Part 1 Part 2');
-  } finally {
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
-    rmTree(tmpHome);
-  }
+  // An empty DSH home needs no overlay.
+  const invInherit = dshDriver.buildInvocation({
+    kind: 'send',
+    prompt: 'check tests',
+    model: null,
+    effort: null,
+    workspace: '/repo',
+    readonly: false,
+  });
+  assert.ok(!invInherit.args.includes('--patch'));
+  assert.deepEqual(invInherit.args.slice(0, 3), ['--profile', 'headless', '--json']);
+  assert.equal(
+    invInherit.args[invInherit.args.indexOf('--permission-mode') + 1],
+    'danger-full-access'
+  );
+  assert.equal(invInherit.args.at(-1), '-');
+
+  // Explicit model/effort generates out-of-tree patch BEFORE --json
+  const invPatched = dshDriver.buildInvocation({
+    kind: 'send',
+    prompt: 'deep fix',
+    model: 'deepseek-v4-pro',
+    effort: 'max',
+    workspace: '/repo',
+    readonly: true,
+    permissions: 'restricted',
+    conversationId: 'dsh-s9',
+  });
+  const patchIdx = invPatched.args.indexOf('--patch');
+  const jsonIdx = invPatched.args.indexOf('--json');
+  assert.ok(patchIdx > 0 && patchIdx < jsonIdx, '--patch launcher flag must precede --json');
+  const patchFile = invPatched.args[patchIdx + 1];
+  assert.ok(patchFile.startsWith(tmpHome), 'patch file must live out-of-tree under COSPAN_HOME');
+  const patchJson = JSON.parse(fs.readFileSync(patchFile, 'utf8'));
+  assert.deepEqual(patchJson, [
+    {
+      id: 'agent-default-model',
+      config: { provider: 'deepseek-official', model: 'deepseek-v4-pro', reasoningEffort: 'max' },
+    },
+  ]);
+  assert.equal(invPatched.args[invPatched.args.indexOf('--permission-mode') + 1], 'read-only');
+  assert.equal(invPatched.args[invPatched.args.indexOf('--session-id') + 1], 'dsh-s9');
+
+  // Stream projection
+  let seenSession = null;
+  const sess = dshDriver.createStreamSession({ onConversation: (id) => (seenSession = id) });
+  sess.acceptEvent({ type: 'session', sessionId: 'dsh-s9' });
+  sess.acceptEvent({ type: 'tool_call', id: 'c1', name: 'write_file', input: { path: 'a.txt' } });
+  sess.acceptEvent({ type: 'tool_result', id: 'c1', name: 'write_file', output: 'ok' });
+  sess.acceptEvent({ type: 'text', delta: 'Part 1 ' });
+  sess.acceptEvent({ type: 'text', delta: 'Part 2' });
+  sess.acceptEvent({ type: 'final', sessionId: 'dsh-s9', text: 'Part 1 Part 2' });
+  assert.equal(seenSession, 'dsh-s9');
+  assert.deepEqual(sess.snapshot().touched_files, ['a.txt']);
+  assert.equal(sess.finalize(0).payload.response, 'Part 1 Part 2');
 });
 
-test('dsh inherit + --effort preserves DSH_HOME model without deepseek-flash fallback', () => {
-  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-dsh-inherit-'));
-  const tmpDsh = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-dsh-home-'));
-  const prevHome = process.env.COSPAN_HOME;
-  const prevDshHome = process.env.DSH_HOME;
-  const prevDshBin = process.env.DSH_BIN;
-  process.env.COSPAN_HOME = tmpHome;
-  process.env.DSH_HOME = tmpDsh;
-  process.env.DSH_BIN = FAKE_DSH;
-  try {
-    assert.throws(
-      () =>
-        dshDriver.buildInvocation({
-          kind: 'send',
-          prompt: 'hi',
-          model: null,
-          effort: 'high',
-          workspace: '/repo',
-        }),
-      /cannot apply --effort "high" for dsh when model is "inherit"/
-    );
+test('dsh inherit + --effort preserves DSH_HOME model without deepseek-flash fallback', (t) => {
+  const { patch, writeProfile } = dshFixture(t);
+  assert.throws(
+    () => patch({ effort: 'high' }),
+    /cannot apply --effort "high" for dsh when model is "inherit"/
+  );
+  writeProfile(
+    'headless',
+    '- id: agent-default-model\n  name: "@deepseek-ai/dsh-agent-default-model"\n' +
+      '  config:\n    provider: custom-prov\n    model: deepseek-v4-pro\n'
+  );
+  assert.deepEqual(patch({ effort: 'high' }), [
+    {
+      id: 'agent-default-model',
+      config: { provider: 'custom-prov', model: 'deepseek-v4-pro', reasoningEffort: 'high' },
+    },
+  ]);
+  const root = {
+    id: 'agent-default-model',
+    config: { provider: 'home-prov', model: 'home-model' },
+  };
+  writeProfile('', JSON.stringify([root]));
+  assert.deepEqual(patch({ effort: 'max' }), [
+    { id: root.id, config: { ...root.config, reasoningEffort: 'max' } },
+  ]);
 
-    fs.mkdirSync(path.join(tmpDsh, 'profiles', 'headless'), { recursive: true });
-    fs.writeFileSync(
-      path.join(tmpDsh, 'profiles', 'headless', 'cordis.patch.yml'),
-      `- id: agent-default-model\n  name: "@deepseek-ai/dsh-agent-default-model"\n` +
-        `  config:\n    provider: custom-prov\n    model: deepseek-v4-pro\n`
-    );
-    const invProfile = dshDriver.buildInvocation({
-      kind: 'send',
-      prompt: 'hi',
-      model: null,
-      effort: 'high',
-      workspace: '/repo',
-    });
-    const pIdx1 = invProfile.args.indexOf('--patch');
-    const patch1 = JSON.parse(fs.readFileSync(invProfile.args[pIdx1 + 1], 'utf8'));
-    assert.deepEqual(patch1, [
+  assert.deepEqual(
+    extractDshAgentDefaultModelFromText(
+      '- id: other\n  config:\n    foo: bar\n' +
+        '- id: agent-default-model\n  config:\n    provider: "p1"\n    model: \'m1\' # comment\n'
+    ),
+    { provider: 'p1', model: 'm1' }
+  );
+});
+
+test('dsh inherits desktop provider and model settings, omitting UI and credentials', (t) => {
+  const { patch, writeProfile } = dshFixture(t);
+  writeProfile('headless', '# no overrides\n');
+  writeProfile(
+    'desktop',
+    [
+      '- id: ui-chat',
+      '  config: {"theme":"dark"}',
+      '- id: locale',
+      '  config: {"locale":"en"}',
+      '- id: agent-default-model',
+      '  config:',
+      '    provider: desktop',
+      '    model: desktop-model',
+      '    reasoningEffort: high',
+      '- id: llm-deepseek',
+      '  config:',
+      '    baseURL: "https://example.test/v1" # saved by Desktop',
+      '    apiKey: private-value',
+      '    api_key: |',
+      '      private-value',
+      '    toKen: !!js env.PRIVATE',
+      '    secret: private-value',
+      '    password: private-value',
+      '    headers: {"Authorization":"private-value","bearer":"private-value","Accept":"json"}',
+      '    dynamic: !!js >',
+      '      private-expression',
+      '    models:',
+      '      - id: my-model',
+      '        maxTokens: 4096',
+      '        secret: private-value',
+    ].join('\r\n')
+  );
+  const provider = {
+    id: 'llm-deepseek',
+    config: {
+      baseURL: 'https://example.test/v1',
+      headers: { Accept: 'json' },
+      models: [{ id: 'my-model', maxTokens: 4096 }],
+    },
+  };
+  const config = { provider: 'desktop', model: 'desktop-model', reasoningEffort: 'high' };
+  const model = (overrides) => ({ id: 'agent-default-model', config: { ...config, ...overrides } });
+  assert.deepEqual(patch({ kind: 'ask' }), [model({}), provider]);
+  assert.deepEqual(patch({ effort: 'low' }), [model({ reasoningEffort: 'low' }), provider]);
+  assert.deepEqual(patch({ model: 'other/chosen' }), [
+    model({ provider: 'other', model: 'chosen' }),
+    provider,
+  ]);
+  const configured = dshDriver.resolveConfig({
+    config: { defaults: { dsh: { model: 'other/configured', effort: 'low' } } },
+  });
+  assert.deepEqual(patch(configured), [
+    model({ provider: 'other', model: 'configured', reasoningEffort: 'low' }),
+    provider,
+  ]);
+});
+
+test('dsh reserves explicit headless and home ids before applying cospan overrides', (t) => {
+  const { patch, writeProfile } = dshFixture(t);
+  writeProfile(
+    'desktop',
+    JSON.stringify([
+      { id: 'agent-default-model', config: { provider: 'desktop', model: 'desktop-model' } },
+      { id: 'llm-deepseek', config: { baseURL: 'https://desktop.test' } },
+      { id: 'llm-openai', config: { baseURL: 'https://unused.test' } },
       {
-        id: 'agent-default-model',
-        config: { provider: 'custom-prov', model: 'deepseek-v4-pro', reasoningEffort: 'high' },
-      },
-    ]);
-
-    fs.writeFileSync(
-      path.join(tmpDsh, 'cordis.patch.yml'),
-      JSON.stringify([
-        {
-          id: 'agent-default-model',
-          config: { provider: 'home-prov', model: 'home-model' },
+        id: 'llm-pi-ai',
+        config: {
+          providers: {
+            custom: {
+              baseURL: 'https://pi.test',
+              refreshToken: 'private',
+              x: '!!js private',
+              expression: { __jsExpr: 'private' },
+            },
+          },
         },
-      ])
-    );
-    const invHome = dshDriver.buildInvocation({
-      kind: 'send',
-      prompt: 'hi',
-      model: null,
-      effort: 'max',
-      workspace: '/repo',
-    });
-    const pIdx2 = invHome.args.indexOf('--patch');
-    const patch2 = JSON.parse(fs.readFileSync(invHome.args[pIdx2 + 1], 'utf8'));
-    assert.deepEqual(patch2, [
-      {
-        id: 'agent-default-model',
-        config: { provider: 'home-prov', model: 'home-model', reasoningEffort: 'max' },
       },
-    ]);
+    ])
+  );
+  writeProfile('headless', '- config: {}\n  id: "llm-deepseek"\n');
+  writeProfile(
+    '',
+    JSON.stringify([
+      { id: 'llm-openai', disabled: true },
+      { id: 'agent-default-model', config: { provider: 'root', model: 'root-model' } },
+    ])
+  );
+  const pi = { id: 'llm-pi-ai', config: { providers: { custom: { baseURL: 'https://pi.test' } } } };
+  assert.deepEqual(patch(), [pi]);
+  assert.deepEqual(patch({ effort: 'low' }), [
+    pi,
+    {
+      id: 'agent-default-model',
+      config: {
+        provider: 'root',
+        model: 'root-model',
+        reasoningEffort: 'low',
+      },
+    },
+  ]);
+});
 
-    assert.deepEqual(
-      extractDshAgentDefaultModelFromText(
-        '- id: other\n  config:\n    foo: bar\n' +
-          '- id: agent-default-model\n  config:\n    provider: "p1"\n    model: \'m1\' # comment\n'
-      ),
-      { provider: 'p1', model: 'm1' }
-    );
-  } finally {
-    if (prevHome === undefined) delete process.env.COSPAN_HOME;
-    else process.env.COSPAN_HOME = prevHome;
-    if (prevDshHome === undefined) delete process.env.DSH_HOME;
-    else process.env.DSH_HOME = prevDshHome;
-    if (prevDshBin === undefined) delete process.env.DSH_BIN;
-    else process.env.DSH_BIN = prevDshBin;
-    rmTree(tmpHome);
-    rmTree(tmpDsh);
-  }
+test('dsh uses the web provider patch only when desktop is absent', (t) => {
+  const { patch, writeProfile } = dshFixture(t);
+  const web = [
+    { id: 'llm-openai', config: { baseURL: 'https://web.test' } },
+    { id: 'agent-default-model', config: { provider: 'web', model: 'web-model' } },
+  ];
+  writeProfile('web', JSON.stringify(web));
+  assert.deepEqual(patch(), web);
+  writeProfile('desktop', '# empty desktop patch');
+  assert.equal(patch(), null);
+  assert.deepEqual(patch({ effort: 'low' }), [
+    { id: 'agent-default-model', config: { ...web[1].config, reasoningEffort: 'low' } },
+  ]);
 });
 
 test('zero-token CLI contract checker validates all 4 fakes and detects flag drift', () => {

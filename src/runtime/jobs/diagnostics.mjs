@@ -250,7 +250,7 @@ function writeStoredJobDeliverable(job, status, body) {
   const accessLabel = job.readonly ? 'readonly' : 'writable';
   let resumeCmd = null;
   try {
-    resumeCmd = getDriver(job.target).humanResumeCommand?.(job.conversation_id) || null;
+    resumeCmd = getDriver(job.target).humanResumeCommand?.(job.conversation_id, job.id) || null;
   } catch {}
   process.stdout.write(
     `# Job ${job.id} (target=${job.target}, ${accessLabel}, status=${status}` +

@@ -117,8 +117,8 @@ export const dshDriver = {
     'DeepSeek Harness CLI (`dsh`) was not found. ' +
     'Install DeepSeek Harness and verify with `dsh --version`.',
 
-  humanResumeCommand(conversationId) {
-    return conversationId ? `dsh --profile headless --session-id ${conversationId}` : null;
+  humanResumeCommand(conversationId, jobId) {
+    return conversationId && jobId ? `cospan continue --id ${jobId} --wait --stdin` : null;
   },
 
   resolveConfig({ kind = 'send', model, effort, config } = {}) {

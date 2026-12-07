@@ -328,13 +328,7 @@ test('dsh inherits desktop provider and model settings, omitting UI and credenti
       '- id: llm-deepseek',
       '  config:',
       '    baseURL: "https://example.test/v1" # saved by Desktop',
-      '    apiKey: private-value',
-      '    api_key: |',
-      '      private-value',
-      '    toKen: !!js env.PRIVATE',
-      '    secret: private-value',
-      '    password: private-value',
-      '    headers: {"Authorization":"private-value","bearer":"private-value","Accept":"json"}',
+      '    apiKeyEnv: Desktop_GATEWAY_2',
       '    dynamic: !!js >',
       '      private-expression',
       '    models:',
@@ -347,7 +341,7 @@ test('dsh inherits desktop provider and model settings, omitting UI and credenti
     id: 'llm-deepseek',
     config: {
       baseURL: 'https://example.test/v1',
-      headers: { Accept: 'json' },
+      apiKeyEnv: 'Desktop_GATEWAY_2',
       models: [{ id: 'my-model', maxTokens: 4096 }],
     },
   };
@@ -368,6 +362,59 @@ test('dsh inherits desktop provider and model settings, omitting UI and credenti
   ]);
 });
 
+test('dsh copies only routing fields and skips credential-bearing URLs at each level', (t) => {
+  const { patch, writeProfile } = dshFixture(t);
+  for (const baseURL of [
+    'https://user:private@example.test/v1',
+    'https://private@example.test/v1',
+    'https://example.test/v1?signed=private',
+    'https://example.test/v1#private',
+    'https://example.test/v1\nAuthorization: Bearer private',
+    'file:///private',
+    '!!js private',
+  ]) {
+    const unsafe = {
+      baseURL,
+      headers: { 'X-Custom': 'private' },
+      customCredential: 'private',
+      nested: { baseURL: 'https://private.test' },
+    };
+    const good = { baseURL: 'http://localhost:9000/v1', api: 'openai-completions' };
+    writeProfile(
+      'desktop',
+      JSON.stringify([
+        { id: 'llm-deepseek', config: unsafe },
+        {
+          id: 'llm-pi-ai',
+          config: {
+            providers: {
+              unsafe,
+              local: {
+                ...good,
+                extra: unsafe,
+                models: [{ id: 'm', headers: unsafe, extra: 'private' }],
+              },
+            },
+          },
+        },
+        {
+          id: 'agent-default-model',
+          config: {
+            ...unsafe,
+            provider: 'local',
+            model: 'm',
+            reasoningEffort: '!!js private',
+          },
+        },
+      ])
+    );
+    assert.deepEqual(patch(), [
+      { id: 'llm-pi-ai', config: { providers: { local: { ...good, models: [{ id: 'm' }] } } } },
+      { id: 'agent-default-model', config: { provider: 'local', model: 'm' } },
+    ]);
+  }
+});
+
 test('dsh reserves explicit headless and home ids before applying cospan overrides', (t) => {
   const { patch, writeProfile } = dshFixture(t);
   writeProfile(
@@ -382,7 +429,8 @@ test('dsh reserves explicit headless and home ids before applying cospan overrid
           providers: {
             custom: {
               baseURL: 'https://pi.test',
-              refreshToken: 'private',
+              apiKeyEnv: 'Custom_Gateway_Key',
+              extra: { refreshToken: 'private' },
               x: '!!js private',
               expression: { __jsExpr: 'private' },
             },
@@ -399,7 +447,12 @@ test('dsh reserves explicit headless and home ids before applying cospan overrid
       { id: 'agent-default-model', config: { provider: 'root', model: 'root-model' } },
     ])
   );
-  const pi = { id: 'llm-pi-ai', config: { providers: { custom: { baseURL: 'https://pi.test' } } } };
+  const pi = {
+    id: 'llm-pi-ai',
+    config: {
+      providers: { custom: { baseURL: 'https://pi.test', apiKeyEnv: 'Custom_Gateway_Key' } },
+    },
+  };
   assert.deepEqual(patch(), [pi]);
   assert.deepEqual(patch({ effort: 'low' }), [
     pi,
@@ -414,7 +467,66 @@ test('dsh reserves explicit headless and home ids before applying cospan overrid
   ]);
 });
 
-test('dsh uses the web provider patch only when desktop is absent', (t) => {
+test('dsh rejects unrepresentable credential bindings only on inherited routes', (t) => {
+  const { home, patch, writeProfile } = dshFixture(t);
+  const endpoint = { baseURL: 'https://gateway.test/v1' };
+  for (const apiKeyEnv of [
+    null,
+    '',
+    '9KEY',
+    'bad-ref',
+    '${KEY}',
+    '!!js private',
+    { __jsExpr: 'private' },
+  ]) {
+    writeProfile(
+      'desktop',
+      JSON.stringify([
+        { id: 'llm-pi-ai', config: { providers: { gateway: { ...endpoint, apiKeyEnv } } } },
+      ])
+    );
+    assert.throws(
+      () => patch({ model: 'gateway/m' }),
+      /apiKeyEnv must be a literal environment-variable name/
+    );
+  }
+
+  writeProfile(
+    'desktop',
+    [
+      '- id: llm-deepseek',
+      '  config:',
+      '    baseURL: https://gateway.test/v1',
+      '    apiKeyEnv: !!js |',
+      '      private-expression',
+    ].join('\n')
+  );
+  assert.throws(() => patch(), /apiKeyEnv must be a literal environment-variable name/);
+  writeProfile('headless', '- id: llm-deepseek\n  config: {}');
+  assert.equal(patch(), null);
+  writeProfile('headless', '# empty');
+
+  for (const binding of [{ apiKey: 'private' }, { headers: { 'X-Gateway-Key': 'private' } }]) {
+    writeProfile(
+      'desktop',
+      JSON.stringify([{ id: 'llm-deepseek', config: { ...endpoint, ...binding } }])
+    );
+    assert.throws(() => patch(), /inline credentials or custom headers/);
+  }
+  writeProfile(
+    'desktop',
+    JSON.stringify([
+      {
+        id: 'llm-deepseek',
+        config: { baseURL: 'https://private@gateway.test', apiKeyEnv: 'GATEWAY_KEY' },
+      },
+    ])
+  );
+  assert.throws(() => patch(), /baseURL cannot be preserved with apiKeyEnv/);
+  assert.equal(fs.existsSync(path.join(home, 'trajectories')), false);
+});
+
+test('dsh uses the same Web profile for its fallback model and provider', (t) => {
   const { patch, writeProfile } = dshFixture(t);
   const web = [
     { id: 'llm-openai', config: { baseURL: 'https://web.test' } },
@@ -425,6 +537,7 @@ test('dsh uses the web provider patch only when desktop is absent', (t) => {
   writeProfile('desktop', '# empty desktop patch');
   assert.equal(patch(), null);
   assert.deepEqual(patch({ effort: 'low' }), [
+    web[0],
     { id: 'agent-default-model', config: { ...web[1].config, reasoningEffort: 'low' } },
   ]);
 });

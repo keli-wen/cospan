@@ -8,14 +8,15 @@ import { loadEffectiveConfig, workspaceTrajectoryDir } from '../targets/config.m
 import { resolveDriverModelAndEffort, normalizeDriverEffort } from './shared.mjs';
 
 import {
+  NATIVE_DSH_EFFORTS,
   extractDshAgentDefaultModelFromText,
+  inheritedDshPatch,
   modelFromDshConfig,
   readDshProfilePatch,
 } from './dsh-profile.mjs';
 
 export { extractDshAgentDefaultModelFromText } from './dsh-profile.mjs';
 
-const NATIVE_DSH_EFFORTS = new Set(['off', 'low', 'high', 'max']);
 const MAX_RETAINED_PATCHES = 20;
 const MODEL_ID = 'agent-default-model';
 
@@ -76,21 +77,20 @@ export function dshHomeDir() {
   return process.env.DSH_HOME || path.join(os.homedir(), '.dsh');
 }
 
-function readDshConfiguredModelFromHome(dshHome, explicit, source, checkWeb) {
-  for (const layer of explicit) {
-    if (layer === null || layer?.has(MODEL_ID)) return layer?.get(MODEL_ID)?.config;
-  }
-  const config = source?.get(MODEL_ID)?.config;
-  if (!checkWeb || modelFromDshConfig(config)) return config;
-  return readDshProfilePatch(dshHome, 'web')?.get(MODEL_ID)?.config;
+function inheritedDshProfile(dshHome, needsModel) {
+  const desktop = readDshProfilePatch(dshHome, 'desktop');
+  if (desktop === undefined) return readDshProfilePatch(dshHome, 'web');
+  if (!needsModel || modelFromDshConfig(desktop?.get(MODEL_ID)?.config)) return desktop;
+  const web = readDshProfilePatch(dshHome, 'web');
+  return modelFromDshConfig(web?.get(MODEL_ID)?.config) ? web : desktop;
 }
 
-function probeDshProfileDefaultModel(dshHome) {
+function probeDshProfileDefaultModel(workspace) {
   const binary = resolveTargetBinary('dsh');
-  if (!binary || /\.(mjs|cjs|js)$/i.test(binary)) return null;
-  if (!fs.existsSync(path.join(dshHome, 'profiles', 'headless'))) return null;
+  if (!binary) return null;
   const spawnCmd = buildSpawnCommand(binary, ['--profile', 'headless', '--dump-config']);
   const res = spawnSync(spawnCmd.cmd, spawnCmd.args, {
+    cwd: workspace,
     encoding: 'utf8',
     timeout: 5000,
     windowsHide: true,
@@ -100,10 +100,14 @@ function probeDshProfileDefaultModel(dshHome) {
   return extractDshAgentDefaultModelFromText(res.stdout);
 }
 
-function resolveDshPatchTarget({ model, effort, workspace }, dshHome, config) {
+function resolveDshPatchTarget({ model, effort, workspace }, dshHome, config, hasRoutes) {
   if (model) return splitProviderAndModel(model, workspace);
-  const inherited = modelFromDshConfig(config) || probeDshProfileDefaultModel(dshHome);
-  if (inherited) return inherited;
+  const configured = modelFromDshConfig(config);
+  if (configured) return configured;
+  const shouldProbe =
+    hasRoutes || (effort && fs.existsSync(path.join(dshHome, 'profiles', 'headless')));
+  const target = shouldProbe ? probeDshProfileDefaultModel(workspace) : null;
+  if (target || !effort) return target;
   throw new Error(
     `cannot apply --effort "${effort}" for dsh when model is "inherit" because no configured ` +
       `provider/model was found in ${dshHome}; configure agent-default-model in ${dshHome} or ` +
@@ -126,21 +130,23 @@ function pruneOldPatchFiles(patchesDir) {
 export function writeDshModelPatchFile({ workspace, model, effort }) {
   const dshHome = dshHomeDir();
   const explicit = [readDshProfilePatch(dshHome), readDshProfilePatch(dshHome, 'headless')];
-  const desktop = readDshProfilePatch(dshHome, 'desktop');
-  const source = desktop === undefined ? readDshProfilePatch(dshHome, 'web') : desktop;
+  const modelOwner = explicit.find((layer) => layer === null || layer?.has(MODEL_ID));
+  const source = inheritedDshProfile(dshHome, !model && effort && modelOwner === undefined);
+  const entries = [...(source?.values() || [])].filter(
+    ({ id }) => !explicit.some((layer) => layer === null || layer?.has(id))
+  );
+  const modelLayer = modelOwner === undefined ? source : modelOwner;
+  const config = modelLayer?.get(MODEL_ID)?.config;
+  const hasRoutes = entries.some(({ id }) => id !== MODEL_ID);
+  const target = resolveDshPatchTarget({ model, effort, workspace }, dshHome, config, hasRoutes);
   const patches = new Map();
-  for (const [id, entry] of source || []) {
-    if (explicit.some((layer) => layer === null || layer?.has(id))) continue;
-    if (id === MODEL_ID && entry.config && !modelFromDshConfig(entry.config)) continue;
-    if (Object.keys(entry.config || {}).length || entry.disabled !== undefined) {
-      patches.set(id, entry);
-    }
+  for (const entry of entries) {
+    const patch = inheritedDshPatch(entry, target?.provider);
+    if (patch) patches.set(entry.id, patch);
   }
   if (model || effort) {
-    const checkWeb = !model && desktop !== undefined;
-    const config = readDshConfiguredModelFromHome(dshHome, explicit, source, checkWeb);
-    const target = resolveDshPatchTarget({ model, effort, workspace }, dshHome, config);
-    const reasoningEffort = effort || config?.reasoningEffort;
+    const reasoningEffort =
+      effort || (NATIVE_DSH_EFFORTS.has(config?.reasoningEffort) && config.reasoningEffort);
     patches.set(MODEL_ID, {
       id: MODEL_ID,
       config: { ...target, ...(typeof reasoningEffort === 'string' ? { reasoningEffort } : {}) },

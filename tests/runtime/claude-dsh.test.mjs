@@ -40,6 +40,7 @@ function runCospan(args, { cwd, env = {}, input } = {}) {
       DSH_BIN: FAKE_DSH,
       DSH_HOME: path.join(cfgDir, 'dsh'),
       GROK_BIN: FAKE_GROK,
+      COSPAN_HOME: cfgDir,
       COSPAN_CONFIG_DIR: cfgDir,
       ...env,
     },
@@ -162,9 +163,8 @@ test('dsh foreground ask + detached send -> wait -> continue lifecycle stays cle
     const wait2 = runCospan(['wait', job2, '--timeout', '10s'], { cwd: repo });
     assert.equal(wait2.code, 0, wait2.stderr);
     assert.match(wait2.stdout, /resumed=true session=dsh-session-888/);
-    assert.match(
-      wait2.stdout,
-      /interactive_resume: dsh --profile headless --session-id dsh-session-888/
+    assert.ok(
+      wait2.stdout.includes(`interactive_resume: cospan continue --id ${job2} --wait --stdin`)
     );
 
     const gitSt = spawnSync('git', ['status', '--porcelain'], { cwd: repo, encoding: 'utf8' });
@@ -366,5 +366,145 @@ test('dsh inherit + --effort uses DSH_HOME configured model in runtime execution
     rmTree(repo);
     rmTree(`${repo}-cospan-cfg`);
     rmTree(dshHome);
+  }
+});
+
+test('dsh executes provider-only and Web fallback overlays and the printed continuation', () => {
+  const repo = makeTempGitRepo();
+  const cfgDir = `${repo}-cospan-cfg`;
+  const credentials = {
+    DEEPSEEK_API_KEY: 'fixture-official-value',
+    DESKTOP_GATEWAY_KEY: 'fixture-desktop-value',
+    WEB_GATEWAY_KEY: 'fixture-web-value',
+  };
+  const desktopEnv = { ...credentials, FAKE_DSH_EXPECT_API_KEY: credentials.DESKTOP_GATEWAY_KEY };
+  const webEnv = { ...credentials, FAKE_DSH_EXPECT_API_KEY: credentials.WEB_GATEWAY_KEY };
+  function writeProfile(profile, entries) {
+    const dir = path.join(cfgDir, 'dsh', 'profiles', profile);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'cordis.patch.yml'), JSON.stringify(entries));
+  }
+  try {
+    writeProfile('desktop', [
+      {
+        id: 'llm-deepseek',
+        config: { baseURL: 'https://desktop.test/v1', apiKeyEnv: 'DESKTOP_GATEWAY_KEY' },
+      },
+      { id: 'llm-pi-ai', config: { providers: { unused: { headers: { 'X-Key': 'fixture' } } } } },
+    ]);
+    writeProfile('web', [
+      {
+        id: 'llm-deepseek',
+        config: { baseURL: 'https://web.test/v2', apiKeyEnv: 'WEB_GATEWAY_KEY' },
+      },
+      { id: 'agent-default-model', config: { provider: 'deepseek-official', model: 'web-model' } },
+    ]);
+
+    const ask = runCospan(['ask', '--to', 'dsh', '--prompt', 'provider only'], {
+      cwd: repo,
+      env: desktopEnv,
+    });
+    assert.equal(ask.code, 0, ask.stderr);
+    assert.match(ask.stdout, /dsh_model=deepseek-flash effort=default patched=true/);
+    assert.match(ask.stdout, /dsh_baseURL=https:\/\/desktop\.test\/v1/);
+
+    const send = runCospan(
+      ['send', '--to', 'dsh', '--wait', '--effort', 'low', '--prompt', 'use web model'],
+      { cwd: repo, env: webEnv }
+    );
+    assert.equal(send.code, 0, send.stderr);
+    const webModel = /dsh_provider=deepseek-official dsh_model=web-model effort=low patched=true/;
+    const webEndpoint = /dsh_baseURL=https:\/\/web\.test\/v2/;
+    assert.match(send.stdout, webModel);
+    assert.match(send.stdout, webEndpoint);
+    const jobId = /^# Job (dsh-[\w-]+)/m.exec(send.stdout)?.[1];
+    assert.ok(jobId);
+    const command = /<!-- interactive_resume: (.+?) -->/.exec(send.stdout)?.[1];
+    assert.equal(command, `cospan continue --id ${jobId} --wait --stdin`);
+    const followUp = runCospan(command.split(' ').slice(1), {
+      cwd: repo,
+      env: webEnv,
+      input: 'Check the second file.\nInclude the line number.',
+    });
+    assert.equal(followUp.code, 0, followUp.stderr);
+    assert.match(followUp.stdout, webModel);
+    assert.match(followUp.stdout, webEndpoint);
+    assert.match(followUp.stdout, /resumed=true session=dsh-session-888/);
+    assert.match(followUp.stdout, /Check the second file\.\nInclude the line number\./);
+
+    const trajectories = path.join(cfgDir, 'trajectories');
+    const files = fs
+      .readdirSync(trajectories, { recursive: true })
+      .filter((name) => path.basename(name).startsWith('dsh-patch-'));
+    assert.equal(files.length, 3);
+    for (const file of files) {
+      const content = fs.readFileSync(path.join(trajectories, file), 'utf8');
+      assert.ok(Object.values(credentials).every((value) => !content.includes(value)));
+    }
+  } finally {
+    rmTree(repo);
+    rmTree(cfgDir);
+  }
+});
+
+test('dsh runs the official model with unrelated header-authenticated routes configured', () => {
+  const repo = makeTempGitRepo();
+  const cfgDir = `${repo}-cospan-cfg`;
+  const dir = path.join(cfgDir, 'dsh', 'profiles', 'desktop');
+  const marker = 'fake-dsh-started';
+  const run = (...args) =>
+    runCospan(['ask', '--to', 'dsh', '--prompt', 'reply', ...args], {
+      cwd: repo,
+      env: { FAKE_DSH_TOUCH_FILE: marker },
+    });
+  try {
+    const headers = { 'X-Provider-Credential': 'fixture-header-auth' };
+    const safe = { baseURL: 'https://safe.test/v1' };
+    const official = { id: 'llm-deepseek', config: { baseURL: 'https://official.test/v1' } };
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'cordis.patch.yml'),
+      JSON.stringify([
+        { id: 'agent-default-model', config: { provider: 'gateway', model: 'custom' } },
+        { id: 'llm-pi-ai', config: { providers: { gateway: { headers }, safe } } },
+        { id: 'llm-openai', config: { baseURL: 'https://other.test/v1', headers } },
+        official,
+      ])
+    );
+
+    const result = run('--model', 'flash');
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, /dsh_provider=deepseek-official dsh_model=deepseek-flash/);
+    assert.match(result.stdout, /dsh_baseURL=https:\/\/official\.test\/v1/);
+    assert.ok(fs.existsSync(path.join(repo, marker)));
+    const trajectories = path.join(cfgDir, 'trajectories');
+    const files = fs
+      .readdirSync(trajectories, { recursive: true })
+      .filter((name) => path.basename(name).startsWith('dsh-patch-'));
+    assert.equal(files.length, 1);
+    const entries = JSON.parse(fs.readFileSync(path.join(trajectories, files[0]), 'utf8'));
+    assert.deepEqual(entries, [
+      {
+        id: 'agent-default-model',
+        config: { provider: 'deepseek-official', model: 'deepseek-flash' },
+      },
+      { id: 'llm-pi-ai', config: { providers: { safe } } },
+      official,
+    ]);
+
+    fs.unlinkSync(path.join(repo, marker));
+    for (const args of [[], ['--model', 'openai/custom']]) {
+      const rejected = run(...args);
+      assert.notEqual(rejected.code, 0);
+      assert.match(
+        rejected.stderr,
+        /Cannot inherit DSH provider with inline credentials or custom headers/
+      );
+      assert.doesNotMatch(rejected.stderr, /fixture-header-auth/);
+      assert.ok(!fs.existsSync(path.join(repo, marker)));
+    }
+  } finally {
+    rmTree(repo);
+    rmTree(cfgDir);
   }
 });

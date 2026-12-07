@@ -4,19 +4,22 @@ import path from 'node:path';
 
 const VALID_DSH_EFFORTS = new Set(['off', 'low', 'high', 'max']);
 
-function validatePatchOverlay(patchPath) {
-  const parsed = JSON.parse(fs.readFileSync(patchPath, 'utf8'));
-  if (!Array.isArray(parsed) || !parsed[0] || parsed[0].id !== 'agent-default-model') {
-    throw new Error('invalid dsh --patch: expected array with id="agent-default-model"');
+function applyPatchOverlay(patchPath, configs) {
+  const entries = JSON.parse(fs.readFileSync(patchPath, 'utf8'));
+  if (!Array.isArray(entries)) throw new Error('invalid dsh --patch: expected a patch list');
+  for (const { id, config, disabled } of entries) {
+    if (id !== 'agent-default-model' && !id.startsWith('llm-')) {
+      throw new Error(`patch: entry "${id}" not found`);
+    }
+    if (id === 'agent-default-model' && config) {
+      if (!config.provider || !config.model) throw new Error('missing provider or model');
+      if (config.reasoningEffort != null && !VALID_DSH_EFFORTS.has(config.reasoningEffort)) {
+        throw new Error(`invalid dsh reasoningEffort: ${config.reasoningEffort}`);
+      }
+    }
+    if (disabled) configs.delete(id);
+    else if (config) configs.set(id, config);
   }
-  const cfg = parsed[0].config || {};
-  if (!cfg.provider || !cfg.model) {
-    throw new Error('invalid dsh --patch: agent-default-model requires provider and model');
-  }
-  if (cfg.reasoningEffort != null && !VALID_DSH_EFFORTS.has(cfg.reasoningEffort)) {
-    throw new Error(`invalid dsh reasoningEffort: ${cfg.reasoningEffort}`);
-  }
-  return cfg;
 }
 
 function parseFakeDshArgs(argv) {
@@ -92,16 +95,30 @@ if (st.profile !== 'headless') {
   process.exit(2);
 }
 
-let modelCfg = {
+const configs = new Map();
+configs.set('agent-default-model', {
   provider: 'deepseek-official',
   model: 'deepseek-flash',
   reasoningEffort: 'default',
-};
+});
 try {
-  for (const p of st.patchFiles) modelCfg = validatePatchOverlay(p);
+  for (const p of st.patchFiles) applyPatchOverlay(p, configs);
 } catch (err) {
   process.stderr.write(`fake-dsh patch error: ${err.message}\n`);
   process.exit(2);
+}
+
+const modelCfg = configs.get('agent-default-model');
+if (argv.includes('--dump-config')) {
+  process.stdout.write(JSON.stringify([{ id: 'agent-default-model', config: modelCfg }]) + '\n');
+  process.exit(0);
+}
+const provider = modelCfg.provider === 'deepseek-official' ? 'deepseek' : modelCfg.provider;
+const route = configs.get(`llm-${provider}`) || configs.get('llm-pi-ai')?.providers?.[provider];
+const expectedKey = process.env.FAKE_DSH_EXPECT_API_KEY;
+if (expectedKey && process.env[route?.apiKeyEnv ?? 'DEEPSEEK_API_KEY'] !== expectedKey) {
+  process.stderr.write('fake-dsh: provider resolved the wrong credential\n');
+  process.exit(1);
 }
 
 if (process.env.FAKE_DSH_UNAUTH === '1') {
@@ -172,7 +189,8 @@ const summary =
   `Status: DONE\ndsh_provider=${modelCfg.provider} dsh_model=${modelCfg.model} ` +
   `effort=${modelCfg.reasoningEffort || 'default'} patched=${st.patchFiles.length > 0} ` +
   `perm=${st.permMode} approval=${st.approval} ` +
-  `resumed=${Boolean(st.sessionId)} session=${sessionId}\nprompt_echo=${prompt}`;
+  `resumed=${Boolean(st.sessionId)} session=${sessionId}\n` +
+  `dsh_baseURL=${route?.baseURL || 'default'}\nprompt_echo=${prompt}`;
 
 process.stdout.write(JSON.stringify({ type: 'text', delta: summary }) + '\n');
 process.stdout.write(

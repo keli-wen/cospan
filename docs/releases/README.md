@@ -4,6 +4,7 @@ Versioned release notes and visual release overviews live here.
 
 ## Releases
 
+- **[v0.2.2](v0.2.2.md)** — DeepSeek Harness (`dsh`) automatic desktop-to-headless LLM/model profile inheritance & resume hints, unified 4-signal Stream Outcome Arbiter across all 5 harnesses, 2-level modular repository layout (`web/` + `src/{cli,mcp,runtime,hosts}`) with ESLint boundary zones, and stabilized macOS/Windows CI.
 - **[v0.2.1](v0.2.1.md)** — Live flow topology view & history deletion in the unified sidebar, workspace-first `.cospan/flows/` with blocker-safe `refine()` loops and in-repo `dev`/`review` presets, Codex transient `Reconnecting...` stream recovery, and refreshed README visuals & FAQ.
 - **[v0.2.0](v0.2.0.md)** — `cospan-flow`: programmable cross-harness workflows (`agent`, `synthesize`, `orchestrate`, `refine`) with zero host/DSL lock-in, native `.md` prompt imports, structured schema self-repair, stage bottleneck & Mermaid trace profiling (`cospan flow trace` & `trace.upsertIn`), transitive process-tree cancellation, and 5-harness host/MCP/sidebar integration.
 - **[v0.1.4](v0.1.4.md)** — xAI Grok Build (5th harness & host plugin), inline `--wait`, and runtime hardening: full `grok` driver + `.grok-plugin/` bundle, single-command `send`/`continue`/`restart --wait`, atomic result-before-status writes, scroll-stable silent sidebar polling, `agy` default migration to `hydrogen`, and ADLC governance (`SIMPLIFY.md`, `REVIEW.md`, domain test runner).
@@ -18,10 +19,24 @@ Cospan release headers use the **Pixel Blueprint** style (`3:2` landscape, `#F8F
 
 **Layout follows the release, not a fixed 2×2 grid**: Pixel Blueprint locks the visual language (grid, pixel-chamfer frames, palette, typography), while each release picks the layout that fits its actual scope—`1×1` hero schematic for a single flagship capability, `1×2` split for two pillars or before/after, `1×3` / `1+2` bento for three highlights, or `2×2` when a release genuinely has four equal pillars.
 
-Every release doc includes an attribution line directly beneath its header image:
+Every release doc embeds its header image at a compact centered display width (`width="640"`, keeping the 3:2 overview crisp and above the fold on GitHub Releases rather than filling the entire viewport) with an attribution line directly beneath:
 
-```markdown
-_Header illustration generated via [`cospan-codex`](../../skills/codex/SKILL.md)._
+```html
+<p align="center">
+  <img
+    src="../../releases/assets/cospan-X.Y.Z-overview.png"
+    width="640"
+    alt="cospan X.Y.Z overview"
+  />
+</p>
+
+<p align="center">
+  <em
+    >Header illustration generated via
+    <a href="../../skills/codex/SKILL.md"><code>cospan-codex</code></a
+    >.</em
+  >
+</p>
 ```
 
 ## Release Contributors Section Convention

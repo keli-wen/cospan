@@ -589,6 +589,7 @@ test('board caches headers and hydrates only selected flows and sessions', async
       target: 'agy',
       status: 'done',
       cwd: remote,
+      caller_session_id: 'other-session',
       started_at: `2026-01-${day}`,
       finished_at: `2026-01-${day}`,
       spec_file: path.join(home, id + '.spec.json'),
@@ -615,10 +616,7 @@ test('board caches headers and hydrates only selected flows and sessions', async
     const first = listGlobalRepos(repo, { callerSessionId: caller });
     assert.equal(first.session_count, 2);
     assert.ok(reads.includes(state));
-    assert.equal(
-      reads.some((f) => /\.(spec|progress|status)\.json$/u.test(f)),
-      false
-    );
+    assert.ok(!reads.some((f) => /\.(spec|progress|status)\.json$/u.test(f)));
     reads.length = 0;
     assert.deepEqual(listGlobalRepos(repo, { callerSessionId: caller }), first);
     assert.equal(reads.includes(state), false);

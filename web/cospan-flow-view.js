@@ -267,8 +267,8 @@ const CospanFlowView = (function () {
       elapsed_ms: !running && firstStart && lastEnd ? Math.max(0, lastEnd - firstStart) : 0,
       prompt_preview: '',
       caller_match: kids.some((k) => k.caller_match),
-      worktree_name: sorted[0] ? sorted[0].worktree_name : null,
-      workspace_root: sorted[0] ? sorted[0].workspace_root : null,
+      worktree_name: sorted[0]?.flow_owner_root ? null : sorted[0]?.worktree_name || null,
+      workspace_root: sorted[0]?.flow_owner_root || sorted[0]?.workspace_root || null,
     };
   }
 

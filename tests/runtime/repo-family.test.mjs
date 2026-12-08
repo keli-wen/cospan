@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { listGlobalRepos } from '../../src/hosts/sidebar/global-index.mjs';
+import { listGlobalRepos, resolveSidebarRepo } from '../../src/hosts/sidebar/global-index.mjs';
 import { apply as applyDshPlugin } from '../../dsh/index.mjs';
 import { terminateVerifiedWorker } from '../../src/runtime/jobs/tree.mjs';
 import { pidAlive } from '../../src/runtime/jobs/store.mjs';
@@ -21,6 +21,7 @@ import {
   readBoardJobDetail,
 } from '../../src/hosts/sidebar/state.mjs';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { seedTrajectory } from '../helpers/sidebar.mjs';
 import { rmTree } from '../helpers/windows.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX } = FAKE_FILES;
@@ -28,6 +29,7 @@ const { agy: FAKE_AGY, codex: FAKE_CODEX } = FAKE_FILES;
 function runGit(args, cwd) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
   assert.equal(r.status, 0, `git ${args.join(' ')} failed: ${r.stderr}`);
+  return r.stdout.trim();
 }
 
 function runCospanInHome(args, { cwd, home, env = {} }) {
@@ -93,6 +95,75 @@ function sendAndWaitAgy(cwd, home, prompt, sessionId = 'sess-shared') {
   const jobId = JSON.parse(sendRes.stdout).job_id;
   assert.equal(runCospanInHome(['wait', jobId, '--timeout', '10s'], { cwd, home }).code, 0);
   return jobId;
+}
+
+for (const bare of [false, true]) {
+  const layout = bare ? 'bare' : 'separate-git-dir';
+  test(`the sidebar uses the public root of a real ${layout} repository`, async () => {
+    await withWorktreeFixture(async ({ tmp, mainRepo }) => {
+      const dir = fs.realpathSync(tmp);
+      const metadata = path.join(dir, bare ? 'storage' : 'metadata.git');
+      const checkout = bare ? metadata : path.join(dir, 'project');
+      const linked = path.join(dir, 'a-linked');
+      const cloneArgs = bare ? ['--bare'] : ['--separate-git-dir', metadata];
+      runGit(['clone', '-q', ...cloneArgs, mainRepo, checkout], dir);
+      runGit(['worktree', 'add', '-q', '--detach', linked, 'HEAD'], checkout);
+
+      const empty = listGlobalRepos(checkout);
+      assert.deepEqual(
+        empty.repos.map((r) => [r.workspace_root, r.total]),
+        [[checkout, 0]]
+      );
+
+      // The main checkout's state can predate registration of the first linked worktree.
+      registerRepoTrajectory(linked);
+      for (const root of [checkout, linked]) {
+        seedTrajectory(root, [
+          { id: path.basename(root), cwd: root, target: 'codex', status: 'done' },
+        ]);
+      }
+      for (const pin of [[linked, checkout], [linked], [mainRepo]]) {
+        const { repos } = listGlobalRepos(pin);
+        const listed = repos.filter((r) => r.total > 0);
+        assert.deepEqual(
+          listed.map((r) => [r.workspace_root, r.label, r.total, r.pinned]),
+          [[checkout, path.basename(checkout), 2, pin[0] !== mainRepo]]
+        );
+        const board = listWorkspaceBoard(pin, { repo: checkout, limit: 8 });
+        assert.deepEqual(
+          new Set(board.jobs.map((j) => j.workspace_root)),
+          new Set([checkout, linked])
+        );
+        assert.equal(board.jobs.find((j) => j.workspace_root === checkout).worktree_name, null);
+        if (!bare) assert.equal(resolveSidebarRepo(pin, metadata), null);
+      }
+      if (bare) {
+        runGit(['config', 'extensions.worktreeConfig', 'true'], checkout);
+        runGit(['config', '--worktree', 'core.bare', 'true'], checkout);
+        runGit(['config', '--local', '--unset', 'core.bare'], checkout);
+        assert.equal(runGit(['rev-parse', '--is-bare-repository'], checkout), 'true');
+        for (const pin of [checkout, linked, mainRepo]) {
+          assert.equal(listGlobalRepos(pin).repos.find((r) => r.total)?.workspace_root, checkout);
+        }
+      } else {
+        registerRepoTrajectory(checkout);
+        const fresh = path.join(dir, '0-fresh-worktree');
+        runGit(['worktree', 'add', '-q', '--detach', fresh, 'HEAD'], checkout);
+        const moved = path.join(dir, 'removed-primary');
+        fs.renameSync(checkout, moved);
+        registerRepoTrajectory(fresh); // Index first read while its primary checkout is absent.
+        const survivor = listGlobalRepos([fresh, linked]).repos.find((r) => r.total);
+        assert.equal(survivor.workspace_root, linked);
+        fs.renameSync(moved, checkout);
+        for (const pin of [checkout, linked, mainRepo]) {
+          assert.equal(listGlobalRepos(pin).repos.find((r) => r.total)?.workspace_root, checkout);
+        }
+        fs.renameSync(checkout, moved);
+        fs.renameSync(linked, path.join(dir, 'removed-linked'));
+        assert.ok(listGlobalRepos(mainRepo).repos.every((r) => r.total === 0));
+      }
+    });
+  });
 }
 
 test('repo-family aggregates main + linked worktrees (even after worktree removal)', async () => {

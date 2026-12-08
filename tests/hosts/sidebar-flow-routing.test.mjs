@@ -1,0 +1,249 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { listGlobalRepos, resolveSidebarJobRoot } from '../../src/hosts/sidebar/global-index.mjs';
+import { startSidecarServer } from '../../src/hosts/sidebar/sidecar-server.mjs';
+import {
+  listWorkspaceBoard,
+  deleteBoardJob,
+  readBoardJobDetail,
+} from '../../src/hosts/sidebar/state.mjs';
+import { workspaceTrajectoryDir } from '../../src/runtime/targets/config.mjs';
+import { seedTrajectory, withTempWorkspaces } from '../helpers/sidebar.mjs';
+import { settle, withBoardDom } from '../helpers/board-dom.mjs';
+
+const flow = { id: 'flow', target: 'flow', status: 'done' };
+const child = { id: 'child', flow_id: flow.id, target: 'codex', status: 'done' };
+
+test('unqualified multi-root actions resolve the parent before a child-only family', async () => {
+  await withTempWorkspaces(2, async ({ repos }) => {
+    const [first, second] = repos.map((dir) => fs.realpathSync(dir));
+    seedTrajectory(first, [{ ...child, cwd: first }]);
+    seedTrajectory(second, [{ ...flow, cwd: second }]);
+    const sidecar = await startSidecarServer({ quiet: true, token: 'fixture' });
+    const q = new URLSearchParams({ id: flow.id });
+    for (const root of [first, second]) q.append('workspace', root);
+    try {
+      const detail = await fetch(`${sidecar.url}/api/job?${q}`);
+      assert.equal(detail.status, 200);
+      assert.equal((await detail.json()).job.workspace_root, second);
+      for (const action of ['cancel', 'delete']) {
+        const res = await fetch(`${sidecar.url}/api/${action}?${q}`, {
+          method: 'POST',
+          headers: { 'X-Sidecar-Token': 'fixture' },
+        });
+        assert.equal(res.status, 200);
+        const result = await res.json();
+        assert.equal(result.ok, true);
+        if (action === 'delete') assert.deepEqual(result.deleted_ids, [flow.id]);
+      }
+      assert.equal(resolveSidebarJobRoot([first, second], null, flow.id), first);
+      assert.equal(readBoardJobDetail(first, child.id).ok, true);
+    } finally {
+      await sidecar.close();
+    }
+  });
+});
+
+test('placeholder deletion follows the server owner across repos', async () => {
+  await withTempWorkspaces(2, async ({ repos }) => {
+    const [owner, other] = repos.map((dir) => fs.realpathSync(dir)).sort();
+    seedTrajectory(owner, [{ ...child, cwd: owner, started_at: '2026-02-01' }]);
+    seedTrajectory(other, [
+      { ...child, cwd: other, id: 'oldest', started_at: '2026-01-01', caller_session_id: 's' },
+    ]);
+    const roots = [other, owner];
+    const options = { callerSessionId: 's' };
+    const session = listWorkspaceBoard(roots, { ...options, scope: 'session' });
+    assert.deepEqual(
+      session.jobs.map((j) => j.flow_owner_root),
+      [owner, owner]
+    );
+    for (const ordering of [roots, [...roots].reverse()]) {
+      const page = listWorkspaceBoard(ordering, { repo: owner, limit: 1 });
+      assert.equal(page.jobs.length, 2);
+      assert.ok(page.jobs.every((j) => j.flow_owner_root === owner));
+      assert.deepEqual(listWorkspaceBoard(ordering, { repo: other }).jobs, []);
+    }
+    assert.equal(resolveSidebarJobRoot(roots, other, flow.id), null);
+    await withBoardDom(async ({ CospanBoard, container }) => {
+      const requests = [];
+      const board = CospanBoard.mount(container, {
+        host: 'agy',
+        getInitialState: () => ({ sessionId: 's' }),
+        fetchRepos: async () => listGlobalRepos(roots, options),
+        fetchBoard: async (fields) => listWorkspaceBoard(roots, { ...options, ...fields }),
+        deleteJob: async (id, repo) => {
+          requests.push([id, repo]);
+          const root = resolveSidebarJobRoot(roots, repo, id);
+          return root ? deleteBoardJob(root, id, { includeFlowRepos: true }) : { ok: false };
+        },
+      });
+      try {
+        await settle();
+        board.openFlow(flow.id);
+        await settle();
+        container.querySelector('.fp-stop').click();
+        assert.deepEqual(requests, []);
+        container.querySelector('.fp-stop').click();
+        await settle();
+        assert.deepEqual(requests, [[flow.id, owner]]);
+        assert.deepEqual(listWorkspaceBoard(roots).jobs, []);
+      } finally {
+        board.destroy();
+      }
+    });
+  });
+});
+
+test('a bare family keeps its placeholder owner when a different worktree is pinned', async () => {
+  await withTempWorkspaces(1, async ({ home }) => {
+    const tmp = fs.realpathSync(home);
+    const [early, middle, late] = ['a', 'm', 'z'].map((name) => path.join(tmp, name));
+    const bare = path.join(tmp, 'bare.git');
+    const index = path.join(home, 'repo-index');
+    fs.mkdirSync(index);
+    execFileSync('git', ['init', '--bare', '-q', bare], { windowsHide: true });
+    for (const root of [early, middle, late]) {
+      fs.mkdirSync(root);
+      seedTrajectory(root, [{ ...child, id: path.basename(root), cwd: root }]);
+    }
+    fs.writeFileSync(
+      path.join(index, 'bare.json'),
+      JSON.stringify({
+        common_git_dir: bare,
+        trajectories: [early, late].map((root) => ({
+          workspace_root: root,
+          trajectory_dir: workspaceTrajectoryDir(root),
+        })),
+      })
+    );
+    for (const pin of [early, middle, late]) {
+      const { repos } = listGlobalRepos(pin);
+      const owning = repos.find((r) => r.total);
+      assert.equal(owning.workspace_root, bare);
+      const page = listWorkspaceBoard(pin, { repo: bare, limit: 1 });
+      assert.deepEqual(
+        page.jobs.map((j) => j.flow_owner_root),
+        [bare, bare, bare]
+      );
+      assert.equal(resolveSidebarJobRoot(pin, bare, flow.id), bare);
+    }
+    const result = deleteBoardJob(bare, flow.id, { includeFlowRepos: true });
+    assert.deepEqual(new Set(result.deleted_ids), new Set(['a', 'm', 'z']));
+  });
+});
+
+test('a surviving child repo lists the finished flow after its parent repo is gone', async () => {
+  await withTempWorkspaces(2, async ({ repos, home }) => {
+    const [active, living] = repos.map((dir) => fs.realpathSync(dir));
+    const gone = path.join(fs.realpathSync(home), 'removed-checkout');
+    seedTrajectory(gone, [
+      { ...flow, cwd: gone },
+      { id: 'unrelated', cwd: gone, target: 'agy', status: 'done' },
+    ]);
+    seedTrajectory(living, [{ ...child, cwd: living }]);
+    const { repos: index } = listGlobalRepos(active);
+    assert.deepEqual(
+      index.map((r) => [r.workspace_root, r.total]),
+      [
+        [active, 0],
+        [living, 1],
+      ]
+    );
+    const { jobs } = listWorkspaceBoard(active, { repo: living, limit: 1 });
+    assert.deepEqual(new Set(jobs.map((j) => j.id)), new Set([flow.id, child.id]));
+    for (const requested of [gone, living]) {
+      const root = resolveSidebarJobRoot(active, requested, flow.id);
+      assert.equal(root, gone);
+      assert.equal(readBoardJobDetail(root, flow.id).job.workspace_root, gone);
+    }
+    const deleted = deleteBoardJob(gone, flow.id, { includeFlowRepos: true });
+    assert.deepEqual(new Set(deleted.deleted_ids), new Set([flow.id, child.id]));
+    assert.equal(readBoardJobDetail(gone, 'unrelated').ok, true);
+  });
+});
+
+test('Session count and cards share legacy attribution and prefer state headers', async (t) => {
+  await withTempWorkspaces(2, async ({ repos, home }) => {
+    const [active, remote] = repos.map((dir) => fs.realpathSync(dir));
+    const spec = (name, session) => {
+      const file = path.join(home, name + '.spec.json');
+      fs.writeFileSync(file, JSON.stringify({ prompt: name, caller_session_id: session }));
+      return file;
+    };
+    const solo = spec('solo', 'legacy');
+    const nested = spec('nested', 'legacy');
+    const conflict = spec('conflict', 'legacy');
+    const unattributed = spec('no-session', null);
+    const missing = path.join(home, 'missing.spec.json');
+    const record = (id, fields) => ({ id, target: 'agy', status: 'done', cwd: remote, ...fields });
+    const records = [
+      record('solo', { spec_file: solo }),
+      record(flow.id, { ...flow, caller_session_id: 'elsewhere' }),
+      record('nested', { flow_id: flow.id, spec_file: nested, caller_session_id: null }),
+      record('sibling', { flow_id: flow.id }),
+      record('other', { caller_session_id: 'other', spec_file: conflict }),
+      record('no-session', { spec_file: unattributed }),
+      record('missing', { spec_file: missing }),
+    ];
+    seedTrajectory(remote, records);
+    const reads = [];
+    const read = fs.readFileSync;
+    t.mock.method(fs, 'readFileSync', (file, ...args) => {
+      if (String(file).endsWith('.spec.json')) reads.push(file);
+      return read(file, ...args);
+    });
+    listGlobalRepos(active);
+    assert.deepEqual(reads, []);
+    const options = { callerSessionId: 'legacy' };
+    assert.equal(listGlobalRepos(active, options).session_count, 2);
+    assert.deepEqual(reads.sort(), [nested, solo, unattributed].sort());
+    reads.length = 0;
+    const board = listWorkspaceBoard(active, { ...options, scope: 'session' });
+    assert.deepEqual(
+      new Set(board.jobs.map((j) => j.id)),
+      new Set(['solo', 'nested', 'flow', 'sibling'])
+    );
+    assert.equal(board.jobs.find((j) => j.id === 'solo').caller_session_id, 'legacy');
+    assert.ok(board.jobs.find((j) => j.id === 'nested').caller_match);
+    assert.ok(board.jobs.find((j) => j.id === flow.id).caller_match);
+    assert.equal(listGlobalRepos(active, options).session_count, 2);
+    assert.deepEqual(reads, []);
+    records[0].caller_session_id = 'different-session';
+    seedTrajectory(remote, records);
+    assert.equal(listGlobalRepos(active, options).session_count, 1);
+    const newSession = listWorkspaceBoard(active, {
+      scope: 'session',
+      callerSessionId: 'different-session',
+    });
+    assert.deepEqual(
+      newSession.jobs.map((j) => [j.id, j.caller_session_id]),
+      [['solo', 'different-session']]
+    );
+    assert.deepEqual(reads, [], 'rewriting one header must not reread any unchanged specs');
+    // Changing the artifact path invalidates only that job's metadata.
+    const replacement = spec('nested-replacement', 'replacement-session');
+    records[2].spec_file = replacement;
+    seedTrajectory(remote, records);
+    assert.equal(listGlobalRepos(active, options).session_count, 0);
+    assert.equal(
+      listGlobalRepos(active, { callerSessionId: 'replacement-session' }).session_count,
+      1
+    );
+    assert.deepEqual(reads, [replacement]);
+
+    reads.length = 0;
+    spec('nested-replacement', 'edited-in-place');
+    records[0].finished_at = '2026-01-02';
+    seedTrajectory(remote, records);
+    const edited = listWorkspaceBoard(active, {
+      scope: 'session',
+      callerSessionId: 'edited-in-place',
+    });
+    assert.equal(edited.jobs.find((j) => j.id === 'nested').caller_session_id, 'edited-in-place');
+    assert.deepEqual(reads, [replacement]);
+  });
+});

@@ -8,20 +8,22 @@ import {
 } from '../../runtime/targets/config.mjs';
 import { readTextRetry } from '../../runtime/jobs/state-lock.mjs';
 import { resolveFamilyTrajectories } from '../../runtime/jobs/repo-family.mjs';
+import { callerSessionFor, inheritBoardSpecs } from './board-spec.mjs';
 import { pidAlive } from '../../runtime/jobs/store.mjs';
 
-// Snapshot state headers and family registrations, never per-job artifacts. Drop vanished files
-// after each inventory so a long-lived sidecar doesn't retain deleted trajectories or homes.
+// Cache file projections by version. An inventory drops snapshots for paths it no longer visits.
 const snapshots = new Map();
 
-function readSnapshot(file, project) {
+const readJson = (file) => JSON.parse(readTextRetry(file));
+
+function readSnapshot(file, project, read = readJson) {
   try {
     const stat = fs.statSync(file);
     const cached = snapshots.get(file);
     if (cached?.mtimeMs === stat.mtimeMs && cached.ino === stat.ino && cached.size === stat.size) {
       return cached.value;
     }
-    const value = project(JSON.parse(readTextRetry(file)));
+    const value = project(read(file), cached?.value);
     snapshots.set(file, { mtimeMs: stat.mtimeMs, ino: stat.ino, size: stat.size, value });
     return value;
   } catch {
@@ -32,9 +34,13 @@ function readSnapshot(file, project) {
 
 export function trajectoryHeaders(dir) {
   return (
-    readSnapshot(path.join(dir, 'state.json'), (s) =>
-      Array.isArray(s?.jobs) ? s.jobs.filter((j) => typeof j?.id === 'string') : []
-    ) || []
+    readSnapshot(path.join(dir, 'state.json'), (state, previous) => {
+      const jobs = Array.isArray(state?.jobs)
+        ? state.jobs.filter((j) => typeof j?.id === 'string')
+        : [];
+      inheritBoardSpecs(jobs, previous);
+      return jobs;
+    }) || []
   );
 }
 
@@ -65,27 +71,73 @@ function absolutePath(input) {
   }
 }
 
-// A brand-new active worktree can predate its first repo-index registration. Read its Git
-// pointer only while resolving host workspace roots; inventorying historical jobs never runs Git.
-function workspaceIdentity(input) {
+// Git pointers and config can change independently of both state.json and repo-index.
+function gitMetadata(file, project, visited) {
+  visited?.add(file);
+  return readSnapshot(file, project, readTextRetry);
+}
+
+function checkoutGitDir(root, visited) {
+  const marker = path.join(root, '.git');
+  const stat = fs.statSync(marker, { throwIfNoEntry: false });
+  if (stat?.isDirectory()) return canonical(marker);
+  if (!stat?.isFile()) return null;
+  return gitMetadata(
+    marker,
+    (text) => {
+      const pointer = /^gitdir:\s*(.+)$/mu.exec(text)?.[1].trim();
+      return pointer ? canonical(path.resolve(root, pointer)) : null;
+    },
+    visited
+  );
+}
+
+function layoutSettings(text) {
+  let section;
+  const flags = {};
+  for (const line of text.split(/\r?\n/u)) {
+    if (/^\s*\[/u.test(line)) {
+      section = /^\s*\[(core|extensions)\]\s*(?:[#;].*)?$/iu.exec(line)?.[1].toLowerCase();
+      continue;
+    }
+    const match = /^\s*(bare|worktreeconfig)(?:\s*=\s*"?([\w+-]*)"?)?\s*(?:[#;].*)?$/iu.exec(line);
+    if (!match) continue;
+    const key = match[1].toLowerCase();
+    if (
+      (section === 'core' && key === 'bare') ||
+      (section === 'extensions' && key === 'worktreeconfig')
+    ) {
+      flags[key] = match[2] === undefined || /^(?:true|yes|on|1)$/iu.test(match[2]);
+    }
+  }
+  return flags;
+}
+
+function defaultSource(common, visited) {
+  const base = gitMetadata(path.join(common, 'config'), layoutSettings, visited);
+  const local = base?.worktreeconfig
+    ? gitMetadata(path.join(common, 'config.worktree'), layoutSettings, visited)
+    : null;
+  if (local?.bare ?? base?.bare) return common;
+  return path.basename(common) === '.git' ? path.dirname(common) : null;
+}
+
+// A brand-new active worktree can predate its first repo-index registration.
+function workspaceIdentity(input, visited) {
   const candidate = canonical(input);
-  let dir = fs.statSync(candidate, { throwIfNoEntry: false })?.isFile()
-    ? path.dirname(candidate)
-    : candidate;
+  const stat = fs.statSync(candidate, { throwIfNoEntry: false });
+  if (!stat) return { root: candidate, common: null };
+  let dir = stat.isFile() ? path.dirname(candidate) : candidate;
   while (true) {
-    const marker = path.join(dir, '.git');
-    const stat = fs.statSync(marker, { throwIfNoEntry: false });
-    if (stat?.isDirectory()) return { root: dir, common: canonical(marker) };
-    if (stat?.isFile()) {
-      const pointer = /^gitdir:\s*(.+)$/mu.exec(fs.readFileSync(marker, 'utf8'))?.[1].trim();
-      if (pointer) {
-        const gitDir = path.resolve(dir, pointer);
-        const link = path.join(gitDir, 'commondir');
-        const common = fs.existsSync(link)
-          ? path.resolve(gitDir, readTextRetry(link).trim())
-          : gitDir;
-        return { root: dir, common: canonical(common) };
-      }
+    const gitDir = checkoutGitDir(dir, visited);
+    if (gitDir) {
+      const common = gitMetadata(
+        path.join(gitDir, 'commondir'),
+        (text) => canonical(path.resolve(gitDir, text.trim())),
+        visited
+      );
+      if (!common) return { root: dir, common: gitDir, source: dir };
+      return { root: dir, common, source: defaultSource(common, visited) };
     }
     const parent = path.dirname(dir);
     if (parent === dir) return { root: candidate, common: null };
@@ -93,21 +145,16 @@ function workspaceIdentity(input) {
   }
 }
 
-function indexEntries(record) {
+function parseRegistration(record) {
   const common = absolutePath(record?.common_git_dir);
-  if (!common || !Array.isArray(record.trajectories)) return [];
-  const entries = [];
-  // Older main-tree jobs can predate registration of the first linked worktree.
-  if (path.basename(common) === '.git') {
-    const root = path.dirname(common);
-    entries.push([workspaceTrajectoryDir(root), { root, common }]);
-  }
+  if (!common || !Array.isArray(record.trajectories)) return null;
+  const registered = new Map();
   for (const item of record.trajectories) {
     const root = absolutePath(item?.workspace_root);
     const trajectory = absolutePath(item?.trajectory_dir);
-    if (root && trajectory) entries.push([trajectory, { root, common }]);
+    if (root && trajectory) registered.set(trajectory, root);
   }
-  return entries;
+  return { common, registered };
 }
 
 function familyRegistrations(home, visited) {
@@ -117,8 +164,17 @@ function familyRegistrations(home, visited) {
     if (!file.isFile() || !file.name.endsWith('.json')) continue;
     const filePath = path.join(dir, file.name);
     visited.add(filePath);
-    for (const [trajectory, identity] of readSnapshot(filePath, indexEntries) || []) {
-      byTrajectory.set(trajectory, identity);
+    const record = readSnapshot(filePath, parseRegistration);
+    if (!record) continue;
+    const { common, registered } = record;
+    // A primary checkout points directly to common. A linked checkout points to its own
+    // administration directory. Resolve this against the current filesystem on each inventory.
+    const source =
+      [...registered.values()].find((root) => checkoutGitDir(root, visited) === common) ||
+      defaultSource(common, visited);
+    if (source) byTrajectory.set(workspaceTrajectoryDir(source), { root: source, common, source });
+    for (const [trajectory, root] of registered) {
+      byTrajectory.set(trajectory, { root, common, source });
     }
   }
   return byTrajectory;
@@ -130,7 +186,7 @@ function isRunning(job) {
 
 const inferredRoots = new WeakMap();
 
-function inferredIdentity(jobs, trajectory) {
+function inferredRoot(jobs, trajectory) {
   if (inferredRoots.has(jobs)) return inferredRoots.get(jobs);
   const job = jobs.find((j) => absolutePath(j?.workspace_root) || absolutePath(j?.cwd));
   const cwd = absolutePath(job?.workspace_root) || absolutePath(job?.cwd);
@@ -140,38 +196,51 @@ function inferredIdentity(jobs, trajectory) {
     const parent = path.dirname(root);
     root = parent === root ? null : parent;
   }
-  const identity = cwd && { root: canonical(root || cwd), common: null };
-  inferredRoots.set(jobs, identity);
-  return identity;
+  const resolved = cwd && canonical(root || cwd);
+  inferredRoots.set(jobs, resolved);
+  return resolved;
+}
+
+function inferredIdentity(jobs, trajectory, commonDirs, visited) {
+  const root = inferredRoot(jobs, trajectory);
+  if (!root) return null;
+  const gitDir = commonDirs.size ? checkoutGitDir(root, visited) : null;
+  return commonDirs.has(gitDir) ? { root, common: gitDir, source: root } : { root, common: null };
 }
 
 function addEntry(families, identity, trajectoryDir, jobs, pinned = false) {
-  const { root, common } = identity;
+  const { root, common, source } = identity;
   const key = common || root;
   let family = families.get(key);
   if (!family) {
-    family = { common, pinned: false, entries: new Map() };
+    family = { source, pinned: false, entries: new Map() };
     families.set(key, family);
   }
+  if (source && (!family.source || root === source)) family.source = source;
   if (pinned) family.pinned = true;
   family.entries.set(root, { workspace_root: root, trajectory_dir: trajectoryDir, jobs });
 }
 
 function finalizeFamily(family) {
   const entries = [...family.entries.values()];
-  const main =
-    family.common && path.basename(family.common) === '.git' ? path.dirname(family.common) : null;
-  // Fold first: an extinct worktree may be the only trajectory of a perfectly live repository.
+  const source = family.source;
+  // Prefer checkouts with recorded history when the primary is gone. Pinning a fresh, empty
+  // worktree should not move that history or change the owner used by placeholder actions.
+  const roots = entries
+    .sort(
+      (a, b) =>
+        Number(b.jobs.length > 0) - Number(a.jobs.length > 0) ||
+        a.workspace_root.localeCompare(b.workspace_root)
+    )
+    .map((entry) => entry.workspace_root);
   const surviving =
-    main && fs.existsSync(main)
-      ? main
-      : entries.find((e) => fs.existsSync(e.workspace_root))?.workspace_root ||
-        (family.common && fs.existsSync(family.common) ? family.common : null);
+    source && fs.existsSync(source) ? source : roots.find((root) => fs.existsSync(root));
   if (!family.pinned && !entries.some((e) => e.jobs.length)) return null;
   const listed = Boolean(family.pinned || surviving);
-  const root = surviving || entries[0].workspace_root;
+  const root = surviving || source || roots[0];
   for (const entry of entries) {
     entry.repo_root = root;
+    entry.repo_exists = Boolean(surviving);
     entry.is_primary = entry.workspace_root === root;
     entry.worktree_name = entry.is_primary ? null : path.basename(entry.workspace_root);
   }
@@ -186,23 +255,28 @@ function inventory(inputs) {
   for (const input of Array.isArray(inputs) ? inputs : [inputs]) {
     const dir = absolutePath(input);
     if (!dir) continue;
-    const identity = workspaceIdentity(dir);
+    const identity =
+      registrations.get(workspaceTrajectoryDir(dir)) || workspaceIdentity(dir, visited);
     const trajectory = workspaceTrajectoryDir(identity.root);
     const registered = registrations.get(trajectory) || identity;
     registrations.set(trajectory, registered);
-    if (registered.common && path.basename(registered.common) === '.git') {
-      const root = path.dirname(registered.common);
-      registrations.set(workspaceTrajectoryDir(root), { root, common: registered.common });
+    if (registered.source) {
+      const root = registered.source;
+      registrations.set(workspaceTrajectoryDir(root), { ...registered, root });
     }
     addEntry(families, registered, trajectory, [], true);
   }
+  const commonDirs = new Set(
+    [...registrations.values()].map((entry) => entry.common).filter(Boolean)
+  );
   const base = path.join(home, 'trajectories');
   for (const dir of children(base)) {
     if (!dir.isDirectory()) continue;
     const trajectory = path.join(base, dir.name);
     visited.add(path.join(trajectory, 'state.json'));
     const jobs = trajectoryHeaders(trajectory);
-    const identity = registrations.get(trajectory) || inferredIdentity(jobs, trajectory);
+    const identity =
+      registrations.get(trajectory) || inferredIdentity(jobs, trajectory, commonDirs, visited);
     if (identity) addEntry(families, identity, trajectory, jobs);
   }
   for (const file of snapshots.keys()) if (!visited.has(file)) snapshots.delete(file);
@@ -219,22 +293,41 @@ export function groupJobHeaders(entries) {
       const id = job.target === 'flow' ? job.id : job.flow_id || job.id;
       let group = groups.get(id);
       if (!group) {
-        group = { id, owner: entry.repo_root, members: [], running: false, started: 0, latest: 0 };
+        group = { id, members: [], running: false, started: 0, latest: 0 };
         groups.set(id, group);
       }
       group.members.push({ job, entry });
-      if (job.id === id) group.owner = entry.repo_root;
       if (isRunning(job)) group.running = true;
       const started = Date.parse(job.started_at) || 0;
       group.started = job.id === id ? started : group.started || started;
       group.latest = Math.max(group.latest, started, Date.parse(job.finished_at) || 0);
     }
   }
+  for (const group of groups.values()) assignGroupOwner(group);
   return [...groups.values()];
 }
 
+function assignGroupOwner(group) {
+  let parent;
+  let firstRoot;
+  let survivingRoot;
+  // A placeholder's owner stays stable across changes in active-root or member order.
+  for (const { job, entry } of group.members) {
+    const root = entry.repo_root;
+    if (job.id === group.id) parent = entry;
+    if (!firstRoot || root < firstRoot) firstRoot = root;
+    if (entry.repo_exists && (!survivingRoot || root < survivingRoot)) survivingRoot = root;
+  }
+  group.owner = parent?.repo_root || survivingRoot || firstRoot;
+  group.displayRoot = parent?.repo_exists ? group.owner : survivingRoot || group.owner;
+}
+
 export function matchesSession(group, session) {
-  return Boolean(session && group.members.some(({ job }) => job.caller_session_id === session));
+  if (!session) return false;
+  return (
+    group.members.some(({ job }) => job.caller_session_id === session) ||
+    group.members.some(({ job }) => !job.caller_session_id && callerSessionFor(job) === session)
+  );
 }
 
 function describeRepo(family) {
@@ -260,17 +353,21 @@ function catalog(inputs) {
   const byOwner = new Map();
   for (const family of families) {
     family.groups = [];
+    family.flowsDisplayedElsewhere = new Map();
     family.foreignFlowIds = new Set();
     family.pageEntries = new Set(family.entries);
     byOwner.set(family.workspace_root, family);
   }
   const groups = groupJobHeaders(families.flatMap((family) => family.entries));
   for (const group of groups) {
-    const owner = byOwner.get(group.owner);
-    owner.groups.push(group);
+    if (group.owner !== group.displayRoot) {
+      byOwner.get(group.owner).flowsDisplayedElsewhere.set(group.id, group);
+    }
+    const page = byOwner.get(group.displayRoot);
+    page.groups.push(group);
     for (const { entry } of group.members) {
-      owner.pageEntries.add(entry);
-      if (entry.repo_root !== group.owner)
+      page.pageEntries.add(entry);
+      if (entry.repo_root !== group.displayRoot)
         byOwner.get(entry.repo_root).foreignFlowIds.add(group.id);
     }
   }
@@ -335,7 +432,7 @@ export function resolveSidebarRepo(roots, repo) {
 }
 
 function membersInFamily(family, id) {
-  const group = family.groups.find((g) => g.id === id);
+  const group = family.flowsDisplayedElsewhere.get(id) || family.groups.find((g) => g.id === id);
   if (group) return [...new Set(group.members.map((m) => m.entry))];
   // A job selected inside a flow must belong to this repo. A foreign parent's flow_id alone
   // never authorizes deleting these children.
@@ -343,22 +440,28 @@ function membersInFamily(family, id) {
 }
 
 export function resolveSidebarJobRoot(roots, repo, id) {
-  const hasJob = (entry) =>
-    trajectoryHeaders(entry.trajectory_dir).some((j) => j.id === id || j.flow_id === id);
   if (repo == null) {
+    let childOnlyRoot = null;
     // Legacy detail/action calls discover live sibling worktrees even without a repo-index file.
     for (const input of Array.isArray(roots) ? roots : [roots]) {
       const dir = absolutePath(input);
       if (!dir) continue;
       const { root } = workspaceIdentity(dir);
-      if (resolveFamilyTrajectories(root).some(hasJob)) return root;
+      for (const entry of resolveFamilyTrajectories(root)) {
+        const jobs = trajectoryHeaders(entry.trajectory_dir);
+        if (jobs.some((j) => j.id === id)) return root;
+        if (!childOnlyRoot && jobs.some((j) => j.flow_id === id)) childOnlyRoot = root;
+      }
     }
-    return null;
+    return childOnlyRoot;
   }
   const target = absolutePath(repo);
   if (!target) return null;
   const family = catalog(roots).find((f) => containsRoot(f, target));
-  return family && membersInFamily(family, id).length ? family.workspace_root : null;
+  if (!family) return null;
+  const entries = membersInFamily(family, id);
+  const exact = entries.find((e) => e.jobs.some((j) => j.id === id));
+  return exact?.workspace_root || (entries.length ? family.workspace_root : null);
 }
 
 // Consult fresh headers before a mutation. Only a flow owned by the validated repository can
@@ -383,9 +486,9 @@ export function globalBoardPage(roots, repo) {
     ...entry,
     jobs: trajectoryHeaders(entry.trajectory_dir),
   }));
-  // Include children launched from another repository, but show the flow card only at its parent.
+  // Rehydrate the whole flow once, on the page selected from its complete membership.
   const groups = groupJobHeaders(entries).filter(
-    (g) => g.owner === family.workspace_root && !family.foreignFlowIds.has(g.id)
+    (g) => g.displayRoot === family.workspace_root && !family.foreignFlowIds.has(g.id)
   );
   return { workspace, groups };
 }

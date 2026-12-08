@@ -24,18 +24,16 @@ import {
   matchesSession,
   trajectoryHeaders,
 } from './global-index.mjs';
+import { boardSpecMeta, callerSessionFor, extractCleanTaskPrompt } from './board-spec.mjs';
 import { excerpt } from '../../runtime/observation.mjs';
 import { resolveFamilyTrajectories } from '../../runtime/jobs/repo-family.mjs';
 import { readTextRetry } from '../../runtime/jobs/state-lock.mjs';
 import { DEFAULT_CANCEL_GRACE_MS } from '../../runtime/jobs/worker-shared.mjs';
 
-const PROMPT_PREVIEW_BYTES = 260;
 const PROMPT_DETAIL_BYTES = 4096;
 const LATEST_TEXT_PREVIEW_BYTES = 320;
 const RESULT_MAX_BYTES = 16384;
 const LOG_TAIL_MAX_BYTES = 4096;
-const MAX_SPEC_CACHE_ENTRIES = 500;
-const specMetaCache = new Map();
 
 export function resolveBoardWorkspace(workspaceInput) {
   let candidate = typeof workspaceInput === 'string' ? workspaceInput.trim() : '';
@@ -90,42 +88,6 @@ function extractProgressText(progress) {
   return '';
 }
 
-function extractCleanTaskPrompt(rawPrompt) {
-  const text = String(rawPrompt || '').trim();
-  if (!text) return '';
-  const taskTag = '\n\n[Task]\n';
-  const taskIdx = text.indexOf(taskTag);
-  if (taskIdx !== -1 && text.startsWith('[cospan delegation context]')) {
-    return text.slice(taskIdx + taskTag.length).trim();
-  }
-  const followPrefix = /^\[cospan follow-up \|[^\]]*\]\s*/u;
-  if (followPrefix.test(text)) {
-    return text.replace(followPrefix, '').trim();
-  }
-  const mdTaskIdx = text.indexOf('## Task\n');
-  if (mdTaskIdx !== -1 && mdTaskIdx < 600) {
-    return text.slice(mdTaskIdx + '## Task\n'.length).trim();
-  }
-  return text;
-}
-
-function normalizeWhitespacePreview(rawPrompt, byteLimit) {
-  const cleaned = extractCleanTaskPrompt(rawPrompt);
-  const lines = cleaned
-    .split(/\r?\n/u)
-    .map((l) => l.trim())
-    .filter(Boolean);
-  for (const line of lines) {
-    if (/^#+\s*(?:context|background|task|goal|summary|背景|任务|目标)\s*$/iu.test(line)) {
-      continue;
-    }
-    const plain = line.replace(/^#+\s*/u, '').trim();
-    if (plain.length > 1) return excerpt(plain, byteLimit).text;
-  }
-  const collapsed = cleaned.replace(/\s+/g, ' ').trim();
-  return collapsed ? excerpt(collapsed, byteLimit).text : '';
-}
-
 function computeElapsedMs(startedAt, finishedAt, status) {
   const startMs = Date.parse(startedAt || '');
   if (!Number.isFinite(startMs)) return 0;
@@ -158,21 +120,6 @@ function extractBoardProgressSummary(progress) {
     latest_text: rawLatest ? excerpt(rawLatest, LATEST_TEXT_PREVIEW_BYTES).text : '',
     last_event_at: progress?.last_event_at || null,
   };
-}
-
-function readCachedSpecMeta(specFile) {
-  if (!specFile) return null;
-  if (specMetaCache.has(specFile)) return specMetaCache.get(specFile);
-  const spec = readJsonSafe(specFile);
-  if (!spec) return null;
-  const meta = {
-    caller_host: spec.caller_host || null,
-    caller_session_id: spec.caller_session_id || null,
-    prompt_preview: normalizeWhitespacePreview(spec.prompt || '', PROMPT_PREVIEW_BYTES),
-  };
-  if (specMetaCache.size >= MAX_SPEC_CACHE_ENTRIES) specMetaCache.clear();
-  specMetaCache.set(specFile, meta);
-  return meta;
 }
 
 function findJobInFamily(roots, jobId) {
@@ -218,17 +165,17 @@ function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry) {
       terminalCards.set(cacheKey, card);
     }
   }
+  const callerSession = callerSessionFor(job);
   return {
     ...card.item,
+    caller_session_id: callerSession,
     ...extractFlowSummary(job, familyEntry),
-    caller_match: Boolean(
-      normalizedCallerSessionId && card.item.caller_session_id === normalizedCallerSessionId
-    ),
+    caller_match: Boolean(normalizedCallerSessionId && callerSession === normalizedCallerSessionId),
   };
 }
 
 function hydrateCard(job, status, hasResult) {
-  const specMeta = readCachedSpecMeta(job.spec_file);
+  const specMeta = boardSpecMeta(job);
   const progress = readJsonSafe(job.progress_file);
   const { finishedAt, reason } = enrichTerminalFields(job, status);
   return {
@@ -243,7 +190,6 @@ function hydrateCard(job, status, hasResult) {
     finished_at: finishedAt,
     elapsed_ms: computeElapsedMs(job.started_at, finishedAt, status),
     caller_host: job.caller_host || specMeta?.caller_host || null,
-    caller_session_id: job.caller_session_id || specMeta?.caller_session_id || null,
     prompt_preview: specMeta?.prompt_preview || '',
     ...extractBoardProgressSummary(progress),
     conversation_id: job.conversation_id || null,
@@ -321,6 +267,7 @@ export function listWorkspaceBoard(workspaceInput, options = {}) {
   const jobs = [...running, ...page].flatMap((g) =>
     g.members.map(({ job, entry }) => {
       const item = buildBoardJobItem(job, caller, entry);
+      if (job.flow_id && g.owner) item.flow_owner_root = g.owner;
       if (
         job.id === g.id &&
         (sessionOnly || (options.includeGlobalSession && matchesSession(g, caller)))
@@ -571,7 +518,6 @@ export function deleteBoardJob(workspaceInput, jobId, { includeFlowRepos = false
     }
     for (const v of res.removed) {
       unlinkJobArtifacts(v);
-      if (v.spec_file) specMetaCache.delete(v.spec_file);
       terminalCards.delete(entry.trajectory_dir + '/' + v.id);
       deletedIds.push(v.id);
     }

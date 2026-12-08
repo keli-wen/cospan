@@ -418,8 +418,10 @@ export function listGlobalRepos(inputs = process.cwd(), { callerSessionId } = {}
 }
 
 function containsRoot(family, root) {
+  const target = canonical(root);
   return (
-    family.workspace_root === root || family.entries.some((entry) => entry.workspace_root === root)
+    family.workspace_root === target ||
+    family.entries.some((entry) => entry.workspace_root === target)
   );
 }
 

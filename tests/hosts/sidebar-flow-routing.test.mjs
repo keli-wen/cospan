@@ -19,7 +19,7 @@ const child = { id: 'child', flow_id: flow.id, target: 'codex', status: 'done' }
 
 test('unqualified multi-root actions resolve the parent before a child-only family', async () => {
   await withTempWorkspaces(2, async ({ repos }) => {
-    const [first, second] = repos.map((dir) => fs.realpathSync(dir));
+    const [first, second] = repos.map((dir) => fs.realpathSync.native(dir));
     seedTrajectory(first, [{ ...child, cwd: first }]);
     seedTrajectory(second, [{ ...flow, cwd: second }]);
     const sidecar = await startSidecarServer({ quiet: true, token: 'fixture' });
@@ -51,7 +51,7 @@ test('unqualified multi-root actions resolve the parent before a child-only fami
 
 test('placeholder deletion follows the server owner across repos', async () => {
   await withTempWorkspaces(2, async ({ repos }) => {
-    const [owner, other] = repos.map((dir) => fs.realpathSync(dir)).sort();
+    const [owner, other] = repos.map((dir) => fs.realpathSync.native(dir)).sort();
     seedTrajectory(owner, [{ ...child, cwd: owner, started_at: '2026-02-01' }]);
     seedTrajectory(other, [
       { ...child, cwd: other, id: 'oldest', started_at: '2026-01-01', caller_session_id: 's' },
@@ -102,7 +102,7 @@ test('placeholder deletion follows the server owner across repos', async () => {
 
 test('a bare family keeps its placeholder owner when a different worktree is pinned', async () => {
   await withTempWorkspaces(1, async ({ home }) => {
-    const tmp = fs.realpathSync(home);
+    const tmp = fs.realpathSync.native(home);
     const [early, middle, late] = ['a', 'm', 'z'].map((name) => path.join(tmp, name));
     const bare = path.join(tmp, 'bare.git');
     const index = path.join(home, 'repo-index');
@@ -140,8 +140,8 @@ test('a bare family keeps its placeholder owner when a different worktree is pin
 
 test('a surviving child repo lists the finished flow after its parent repo is gone', async () => {
   await withTempWorkspaces(2, async ({ repos, home }) => {
-    const [active, living] = repos.map((dir) => fs.realpathSync(dir));
-    const gone = path.join(fs.realpathSync(home), 'removed-checkout');
+    const [active, living] = repos.map((dir) => fs.realpathSync.native(dir));
+    const gone = path.join(fs.realpathSync.native(home), 'removed-checkout');
     seedTrajectory(gone, [
       { ...flow, cwd: gone },
       { id: 'unrelated', cwd: gone, target: 'agy', status: 'done' },
@@ -170,7 +170,7 @@ test('a surviving child repo lists the finished flow after its parent repo is go
 
 test('Session count and cards share legacy attribution and prefer state headers', async (t) => {
   await withTempWorkspaces(2, async ({ repos, home }) => {
-    const [active, remote] = repos.map((dir) => fs.realpathSync(dir));
+    const [active, remote] = repos.map((dir) => fs.realpathSync.native(dir));
     const spec = (name, session) => {
       const file = path.join(home, name + '.spec.json');
       fs.writeFileSync(file, JSON.stringify({ prompt: name, caller_session_id: session }));

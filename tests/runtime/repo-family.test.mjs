@@ -101,7 +101,7 @@ for (const bare of [false, true]) {
   const layout = bare ? 'bare' : 'separate-git-dir';
   test(`the sidebar uses the public root of a real ${layout} repository`, async () => {
     await withWorktreeFixture(async ({ tmp, mainRepo }) => {
-      const dir = fs.realpathSync(tmp);
+      const dir = fs.realpathSync.native(tmp);
       const metadata = path.join(dir, bare ? 'storage' : 'metadata.git');
       const checkout = bare ? metadata : path.join(dir, 'project');
       const linked = path.join(dir, 'a-linked');
@@ -233,7 +233,7 @@ test('repo-family keeps CLI isolated, handles subdirs, and falls back cleanly', 
     const { repos } = listGlobalRepos(nestedWtSubdir);
     assert.deepEqual(
       repos.map((r) => [r.workspace_root, r.pinned, r.total]),
-      [[fs.realpathSync(mainRepo), true, 2]]
+      [[fs.realpathSync.native(mainRepo), true, 2]]
     );
     const page = listWorkspaceBoard(nestedWtSubdir, { repo: repos[0].workspace_root, limit: 8 });
     assert.deepEqual(new Set(page.jobs.map((j) => j.id)), new Set([mainJobId, wtJobId]));

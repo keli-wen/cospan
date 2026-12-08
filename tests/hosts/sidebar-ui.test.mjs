@@ -514,9 +514,9 @@ test('Antigravity sidecar enforces token auth and emits sidecar.json', async () 
 
 test('global repos fold worktrees, pin empty roots, and hide extinct orphans', async () => {
   await withTempWorkspace(async ({ repo, home }) => {
-    const main = fs.realpathSync(repo);
+    const main = fs.realpathSync.native(repo);
     const common = path.join(main, '.git');
-    const fixture = fs.realpathSync(home);
+    const fixture = fs.realpathSync.native(home);
     const empty = path.join(fixture, 'fresh');
     const worktree = path.join(fixture, 'branch');
     const deleted = path.join(fixture, 'deleted-branch');
@@ -580,7 +580,7 @@ test('global repos fold worktrees, pin empty roots, and hide extinct orphans', a
 
 test('board caches headers and hydrates only selected flows and sessions', async (t) => {
   await withTempWorkspace(async ({ repo, home }) => {
-    const remote = fs.realpathSync(home);
+    const remote = fs.realpathSync.native(home);
     const caller = 'global-session';
     const job = (id, day, fields = {}) => ({
       id,

@@ -336,7 +336,7 @@ async function mountFlowControl(host, root) {
 for (const host of ['DSH', 'Antigravity']) {
   test(`${host} keeps a focused flow and scopes cross-repo cancellation and deletion`, async () => {
     await withTempWorkspaces(2, async ({ repos: [rootA, rootB], home }) => {
-      const repo = fs.realpathSync(rootA);
+      const repo = fs.realpathSync.native(rootA);
       const id = 'flow-parent';
       const legacyId = 'flow-legacy';
       const legacyChild = 'legacy-child';
@@ -367,7 +367,10 @@ for (const host of ['DSH', 'Antigravity']) {
         updateState((state) => {
           state.jobs.push({ id: 'new-parent', target: 'flow', status: 'done' });
         }, rootA);
-        const stale = await request('delete', { id: 'new-parent', repo: fs.realpathSync(rootB) });
+        const stale = await request('delete', {
+          id: 'new-parent',
+          repo: fs.realpathSync.native(rootB),
+        });
         assert.equal(stale.status, 404);
         assert.ok(loadState(rootB).jobs.some((j) => j.id === 'late-child'));
         assert.equal((await request('delete', { id: 'new-parent', repo })).status, 200);

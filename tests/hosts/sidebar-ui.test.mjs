@@ -417,16 +417,16 @@ test('Antigravity sidecar enforces token auth and emits sidecar.json', async () 
       });
       const hangId = JSON.parse(hang.stdout).job_id;
 
+      const getAuth = (p) =>
+        fetch(`${sidecar.url}${p}`, { headers: { 'X-Sidecar-Token': 'test-tok' } });
       const wsParam = encodeURIComponent(pathToFileURL(repo).href);
-      const boardRes = await fetch(
-        `${sidecar.url}/api/board?workspace=${wsParam}&conversationId=agy-conv-9`
-      );
+      const boardRes = await getAuth(`/api/board?workspace=${wsParam}&conversationId=agy-conv-9`);
       assert.equal(boardRes.status, 200);
       const boardJson = await boardRes.json();
       assert.equal(boardJson.jobs[0].id, hangId);
       assert.equal(boardJson.jobs[0].caller_match, true);
 
-      const jobRes = await fetch(`${sidecar.url}/api/job?id=${encodeURIComponent(hangId)}`);
+      const jobRes = await getAuth(`/api/job?id=${encodeURIComponent(hangId)}`);
       assert.equal(jobRes.status, 200);
       assert.equal((await jobRes.json()).job_id, hangId);
 
@@ -455,9 +455,7 @@ test('Antigravity sidecar enforces token auth and emits sidecar.json', async () 
       const authDelete = await postJson('/api/delete', { workspace: repo, id: hangId }, 'test-tok');
       assert.equal(authDelete.status, 200);
       assert.equal((await authDelete.json()).ok, true);
-      const afterBoard = await (
-        await fetch(`${sidecar.url}/api/board?workspace=${wsParam}`)
-      ).json();
+      const afterBoard = await (await getAuth(`/api/board?workspace=${wsParam}`)).json();
       assert.equal(
         afterBoard.jobs.some((j) => j.id === hangId),
         false

@@ -242,15 +242,11 @@ export function listWorkspaceBoard(workspaceInput, options = {}) {
   const caller =
     typeof options.callerSessionId === 'string' ? options.callerSessionId.trim() || null : null;
   const sessionOnly = options.scope === 'session';
-  const global = sessionOnly || options.includeGlobalSession || options.repo;
-  const board = global
-    ? globalBoardPage(workspaceInput, sessionOnly ? null : options.repo)
-    : localBoardPage(workspaceInput);
-  let groups = board.groups;
-  if (sessionOnly) groups = groups.filter((g) => matchesSession(g, caller));
-  else if (options.includeGlobalSession) {
-    groups = groups.filter((g) => g.pinned || matchesSession(g, caller));
-  }
+  const board =
+    sessionOnly || options.repo
+      ? globalBoardPage(workspaceInput, sessionOnly ? null : options.repo)
+      : localBoardPage(workspaceInput);
+  const groups = sessionOnly ? board.groups.filter((g) => matchesSession(g, caller)) : board.groups;
 
   const running = groups.filter((g) => g.running);
   const recent = groups
@@ -268,11 +264,7 @@ export function listWorkspaceBoard(workspaceInput, options = {}) {
     g.members.map(({ job, entry }) => {
       const item = buildBoardJobItem(job, caller, entry);
       if (job.flow_id && g.owner) item.flow_owner_root = g.owner;
-      if (
-        job.id === g.id &&
-        (sessionOnly || (options.includeGlobalSession && matchesSession(g, caller)))
-      )
-        item.caller_match = true;
+      if (job.id === g.id && sessionOnly) item.caller_match = true;
       return item;
     })
   );

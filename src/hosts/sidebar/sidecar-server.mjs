@@ -64,11 +64,9 @@ function sendJson(res, status, payload) {
   sendResponse(res, status, 'application/json; charset=utf-8', JSON.stringify(payload));
 }
 
-function isAuthorizedRequest(req, expectedToken) {
-  return (
-    req.method === 'GET' ||
-    Boolean(expectedToken && req.headers['x-sidecar-token'] === expectedToken)
-  );
+function isAuthorizedRequest(req, url, expectedToken) {
+  if (req.method === 'GET' && !url.pathname.startsWith('/api/')) return true;
+  return Boolean(expectedToken && req.headers['x-sidecar-token'] === expectedToken);
 }
 
 function readJsonBody(req) {
@@ -223,7 +221,7 @@ export function startSidecarServer({ port, token, workspaceFallback, quiet = fal
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url || '/', `http://${BIND_HOST}`);
-      if (!isAuthorizedRequest(req, expectedToken)) {
+      if (!isAuthorizedRequest(req, url, expectedToken)) {
         sendJson(res, 401, { ok: false, error: 'unauthorized' });
         return;
       }

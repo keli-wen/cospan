@@ -4558,9 +4558,8 @@ ol.cospan-md-list {
           const trace = action === 'trace';
           // Only a single known primary workspace makes an unqualified command unambiguous.
           const cwd = job.workspace_root;
-          const qualify =
-            cwd &&
-            (cwd !== (state.workspace || state.pinned[0]?.workspace_root) || state.pinned.length !== 1);
+          const primary = state.pinned[0]?.workspace_root || state.workspace;
+          const qualify = cwd && (cwd !== primary || state.pinned.length !== 1);
           if (canInsert()) {
             const where = qualify ? ` in workspace ${JSON.stringify(cwd)}` : '';
             return trace
@@ -6281,6 +6280,7 @@ ol.cospan-md-list {
           state.indexReady = true;
           const repos = index.repos;
           state.pinned = repos.filter((repo) => repo.pinned);
+          if (state.pinned[0]?.workspace_root) state.workspace = state.pinned[0].workspace_root;
           state.running = repos.reduce((n, repo) => n + repo.running, 0);
           const next = new Map();
           for (const info of repos) {

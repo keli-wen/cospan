@@ -26,7 +26,9 @@ test('unqualified multi-root actions resolve the parent before a child-only fami
     const q = new URLSearchParams({ id: flow.id });
     for (const root of [first, second]) q.append('workspace', root);
     try {
-      const detail = await fetch(`${sidecar.url}/api/job?${q}`);
+      const detail = await fetch(`${sidecar.url}/api/job?${q}`, {
+        headers: { 'X-Sidecar-Token': 'fixture' },
+      });
       assert.equal(detail.status, 200);
       assert.equal((await detail.json()).job.workspace_root, second);
       for (const action of ['cancel', 'delete']) {

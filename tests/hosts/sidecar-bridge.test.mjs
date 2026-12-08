@@ -125,16 +125,31 @@ test('Antigravity bridge forwards all roots and protects targeted cross-repo act
   });
 });
 
-test('Antigravity rejects mutations when the host supplies no token', async () => {
-  const sidecar = await startSidecarServer({ token: '', quiet: true });
+test('Antigravity rejects mutations and API reads without a valid token', async () => {
+  const noTok = await startSidecarServer({ token: '', quiet: true });
   try {
-    const res = await fetch(`${sidecar.url}/api/delete`, {
+    const res = await fetch(`${noTok.url}/api/delete`, {
       method: 'POST',
       headers: { 'X-Sidecar-Token': 'unconfigured' },
     });
     assert.equal(res.status, 401);
+    assert.equal((await fetch(`${noTok.url}/api/repos`)).status, 401);
   } finally {
-    await sidecar.close();
+    await noTok.close();
+  }
+  const guarded = await startSidecarServer({ token: 'secret-tok', quiet: true });
+  try {
+    assert.equal((await fetch(`${guarded.url}/`)).status, 200);
+    assert.equal((await fetch(`${guarded.url}/api/repos`)).status, 401);
+    assert.equal((await fetch(`${guarded.url}/api/board`)).status, 401);
+    assert.equal((await fetch(`${guarded.url}/api/job?id=missing`)).status, 401);
+    assert.equal(
+      (await fetch(`${guarded.url}/api/repos`, { headers: { 'X-Sidecar-Token': 'secret-tok' } }))
+        .status,
+      200
+    );
+  } finally {
+    await guarded.close();
   }
 });
 

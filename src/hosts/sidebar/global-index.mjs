@@ -476,8 +476,7 @@ export function globalBoardPage(roots, repo) {
   const families = repo ? lookupFamilies(roots) : catalog(roots);
   const workspace = families.find((f) => f.pinned)?.workspace_root || '';
   if (!repo) {
-    const groups = families.flatMap((f) => f.groups.map((g) => ({ ...g, pinned: f.pinned })));
-    return { workspace, groups };
+    return { workspace, groups: families.flatMap((f) => f.groups) };
   }
   const target = absolutePath(repo);
   const family = families.find((f) => containsRoot(f, target));

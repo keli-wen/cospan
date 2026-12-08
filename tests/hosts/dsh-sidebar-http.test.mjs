@@ -320,7 +320,9 @@ async function mountFlowControl(host, root) {
   return {
     request(action, fields) {
       if (action === 'list')
-        return fetch(`${sidecar.url}/api/board?${new URLSearchParams(fields)}`);
+        return fetch(`${sidecar.url}/api/board?${new URLSearchParams(fields)}`, {
+          headers: { 'X-Sidecar-Token': token },
+        });
       return fetch(`${sidecar.url}/api/${action}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Sidecar-Token': token },

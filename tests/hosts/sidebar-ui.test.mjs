@@ -15,10 +15,17 @@ import {
   listWorkspaceBoard,
   readBoardJobDetail,
 } from '../../src/hosts/sidebar/state.mjs';
+import { listGlobalRepos } from '../../src/hosts/sidebar/global-index.mjs';
+import { workspaceTrajectoryDir } from '../../src/runtime/targets/config.mjs';
 import { startSidecarServer } from '../../src/hosts/sidebar/sidecar-server.mjs';
 import { buildDshClientBundle, syncDshClient } from '../../src/hosts/install/dsh-client-sync.mjs';
 import { FAKE_FILES, ROOT_DIR } from '../helpers/paths.mjs';
-import { loadDshClientModule, runCospanInHome, withTempWorkspace } from '../helpers/sidebar.mjs';
+import {
+  loadDshClientModule,
+  runCospanInHome,
+  seedTrajectory,
+  withTempWorkspace,
+} from '../helpers/sidebar.mjs';
 
 const { codex: FAKE_CODEX } = FAKE_FILES;
 
@@ -504,5 +511,151 @@ test('Antigravity sidecar enforces token auth and emits sidecar.json', async () 
     } finally {
       await sidecar.close();
     }
+  });
+});
+
+test('global repos fold worktrees, pin empty roots, and hide extinct orphans', async () => {
+  await withTempWorkspace(async ({ repo, home }) => {
+    const main = fs.realpathSync(repo);
+    const common = path.join(main, '.git');
+    const fixture = fs.realpathSync(home);
+    const empty = path.join(fixture, 'fresh');
+    const worktree = path.join(fixture, 'branch');
+    const deleted = path.join(fixture, 'deleted-branch');
+    const scratch = path.join(fixture, 'deleted-scratch');
+    const live = path.join(fixture, 'deleted-live');
+    const wtGit = path.join(common, 'worktrees', 'branch');
+    for (const dir of [empty, worktree, wtGit]) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(worktree, '.git'), 'gitdir: ' + wtGit);
+    fs.writeFileSync(path.join(wtGit, 'commondir'), '../..');
+    const index = path.join(home, 'repo-index');
+    fs.mkdirSync(index);
+    fs.writeFileSync(
+      path.join(index, 'family.json'),
+      JSON.stringify({
+        common_git_dir: common,
+        trajectories: [
+          { workspace_root: deleted, trajectory_dir: workspaceTrajectoryDir(deleted) },
+        ],
+      })
+    );
+    seedTrajectory(deleted, [{ id: 'historical', status: 'done', caller_session_id: 's' }]);
+    seedTrajectory(scratch, [
+      { id: 'orphan', status: 'done', cwd: scratch, caller_session_id: 'scratch-session' },
+    ]);
+    seedTrajectory(live, [{ id: 'live', status: 'running', cwd: live, pid: process.pid }]);
+    for (const [index, parent] of ['first', 'second'].entries()) {
+      const root = path.join(fixture, parent, 'shared');
+      fs.mkdirSync(root, { recursive: true });
+      seedTrajectory(root, [
+        { id: parent, status: 'done', cwd: root, started_at: `2026-01-0${index + 1}` },
+      ]);
+    }
+    const roots = [pathToFileURL(worktree).href, empty, main];
+    const result = listGlobalRepos(roots, { callerSessionId: 's' });
+    assert.deepEqual(
+      result.repos.map((r) => [r.label, r.pinned, r.total, r.running]),
+      [
+        [path.basename(main), true, 1, 0],
+        ['fresh', true, 0, 0],
+        ['deleted-live', false, 1, 1],
+        [path.join('second', 'shared'), false, 1, 0],
+        [path.join('first', 'shared'), false, 1, 0],
+      ]
+    );
+    assert.equal(result.session_count, 1);
+    assert.equal(listGlobalRepos(roots, { callerSessionId: 'scratch-session' }).session_count, 1);
+    const scratchBoard = listWorkspaceBoard(roots, {
+      scope: 'session',
+      callerSessionId: 'scratch-session',
+    });
+    assert.deepEqual(
+      scratchBoard.jobs.map((j) => j.id),
+      ['orphan']
+    );
+    assert.deepEqual(
+      listWorkspaceBoard(roots, { repo: main, limit: 1 }).jobs.map((j) => j.id),
+      ['historical']
+    );
+  });
+});
+
+test('board caches headers and hydrates only selected flows and sessions', async (t) => {
+  await withTempWorkspace(async ({ repo, home }) => {
+    const remote = fs.realpathSync(home);
+    const caller = 'global-session';
+    const job = (id, day, fields = {}) => ({
+      id,
+      target: 'agy',
+      status: 'done',
+      cwd: remote,
+      started_at: `2026-01-${day}`,
+      finished_at: `2026-01-${day}`,
+      spec_file: path.join(home, id + '.spec.json'),
+      progress_file: path.join(home, id + '.progress.json'),
+      ...fields,
+    });
+    const jobs = [
+      job('old', '01'),
+      job('mid', '03'),
+      job('parent', '12', { target: 'flow', result_file: path.join(home, 'late.result') }),
+      job('child', '02', { flow_id: 'parent', caller_session_id: caller }),
+      job('sibling', '01', { flow_id: 'parent' }),
+      job('live', '01', { status: 'running', pid: process.pid }),
+    ];
+    const state = seedTrajectory(remote, jobs);
+    seedTrajectory(repo, [job('local', '01', { cwd: repo, caller_session_id: caller })]);
+    for (const j of jobs) fs.writeFileSync(j.spec_file, '{"prompt":"sample"}');
+    const reads = [];
+    const read = fs.readFileSync;
+    t.mock.method(fs, 'readFileSync', (file, ...args) => {
+      reads.push(String(file));
+      return read(file, ...args);
+    });
+    const first = listGlobalRepos(repo, { callerSessionId: caller });
+    assert.equal(first.session_count, 2);
+    assert.ok(reads.includes(state));
+    assert.equal(
+      reads.some((f) => /\.(spec|progress|status)\.json$/u.test(f)),
+      false
+    );
+    reads.length = 0;
+    assert.deepEqual(listGlobalRepos(repo, { callerSessionId: caller }), first);
+    assert.equal(reads.includes(state), false);
+    const options = { repo: remote, limit: 1 };
+    const page = listWorkspaceBoard(repo, options);
+    assert.deepEqual(page.jobs.map((j) => j.id).sort(), ['child', 'live', 'parent', 'sibling']);
+    assert.equal(page.remaining, 2);
+    assert.ok(reads.includes(jobs[2].spec_file));
+    assert.ok(!reads.includes(jobs[0].spec_file) && !reads.includes(jobs[1].spec_file));
+    reads.length = 0;
+    listWorkspaceBoard(repo, options);
+    assert.ok(!reads.includes(jobs[2].progress_file));
+    assert.ok(reads.includes(jobs[5].progress_file));
+    assert.equal(page.jobs.find((j) => j.id === 'parent').has_result, false);
+    fs.writeFileSync(jobs[2].result_file, 'finished');
+    assert.equal(
+      listWorkspaceBoard(repo, options).jobs.find((j) => j.id === 'parent').has_result,
+      true
+    );
+    const session = listWorkspaceBoard(repo, { callerSessionId: caller, scope: 'session' });
+    assert.deepEqual(session.jobs.map((j) => j.id).sort(), ['child', 'local', 'parent', 'sibling']);
+    assert.ok(session.jobs.find((j) => j.id === 'parent').caller_match);
+    assert.ok(!reads.includes(jobs[0].spec_file) && !reads.includes(jobs[1].spec_file));
+    assert.deepEqual(
+      listWorkspaceBoard(repo, { ...options, offset: 1 }).jobs.map((j) => j.id),
+      ['live', 'mid']
+    );
+    seedTrajectory(remote, [...jobs, job('new', '15')]);
+    assert.equal(listGlobalRepos(repo).repos.find((r) => r.workspace_root === remote).total, 5);
+    assert.deepEqual(
+      listWorkspaceBoard(repo, options).jobs.map((j) => j.id),
+      ['live', 'new']
+    );
+    const roots = [repo, remote, remote];
+    assert.equal(listWorkspaceBoard(roots).jobs.length, 8);
+    assert.equal(readBoardJobDetail(roots, 'parent').result_text, 'finished');
+    assert.equal((await cancelBoardJob(roots, 'mid')).status, 'done');
+    assert.deepEqual(deleteBoardJob(roots, 'mid').deleted_ids, ['mid']);
   });
 });

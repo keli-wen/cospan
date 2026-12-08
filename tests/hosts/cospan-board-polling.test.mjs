@@ -1,250 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { ROOT_DIR } from '../helpers/paths.mjs';
-
-function matchesSimpleSelector(node, sel) {
-  if (!node || typeof node !== 'object') return false;
-  const attrRe = /\[data-([a-z-]+)(?:=['"]([^'"]+)['"])?\]/gu;
-  for (const m of sel.matchAll(attrRe)) {
-    const key = m[1].replace(/-([a-z])/gu, (_, c) => c.toUpperCase());
-    if (m[2] === undefined) {
-      if (!(key in (node.dataset || {}))) return false;
-    } else if (node.dataset?.[key] !== m[2]) {
-      return false;
-    }
-  }
-  const classMatches = sel.replace(attrRe, '').match(/\.[a-z0-9_-]+/giu) || [];
-  const classes = String(node.className || '').split(/\s+/u);
-  return classMatches.every((cls) => classes.includes(cls.slice(1)));
-}
-
-function collectMatches(root, sel, out = []) {
-  for (const child of root.children || []) {
-    if (matchesSimpleSelector(child, sel)) out.push(child);
-    collectMatches(child, sel, out);
-  }
-  return out;
-}
-
-function resetDescendantScroll(node) {
-  if (!node || typeof node !== 'object') return;
-  if ('scrollTop' in node) node.scrollTop = 0;
-  for (const child of node.children || []) resetDescendantScroll(child);
-}
-
-function createFakeNode(tag) {
-  const listeners = new Map();
-  let textVal = '';
-  const node = {
-    tagName: tag,
-    className: '',
-    hidden: false,
-    disabled: false,
-    isConnected: true,
-    scrollTop: 0,
-    textWrites: 0,
-    rects: [{ width: 320, height: 600 }],
-    style: {},
-    dataset: {},
-    children: [],
-    parentNode: null,
-    get textContent() {
-      return textVal;
-    },
-    set textContent(v) {
-      textVal = String(v ?? '');
-      node.textWrites += 1;
-      node.scrollTop = 0;
-      node.children = [];
-    },
-    get firstElementChild() {
-      return node.children[0] || null;
-    },
-    get nextElementSibling() {
-      if (!node.parentNode) return null;
-      const idx = node.parentNode.children.indexOf(node);
-      return idx >= 0 ? node.parentNode.children[idx + 1] || null : null;
-    },
-    getClientRects() {
-      return node.rects;
-    },
-    setAttribute() {},
-    removeAttribute() {},
-    select() {},
-    focus() {},
-    contains(target) {
-      let cur = target;
-      while (cur) {
-        if (cur === node) return true;
-        cur = cur.parentNode;
-      }
-      return false;
-    },
-    addEventListener(type, fn) {
-      if (!listeners.has(type)) listeners.set(type, new Set());
-      listeners.get(type).add(fn);
-    },
-    removeEventListener(type, fn) {
-      listeners.get(type)?.delete(fn);
-    },
-    click() {
-      const ev = { stopPropagation() {} };
-      for (const fn of listeners.get('click') || []) fn(ev);
-    },
-    appendChild(child) {
-      if (!child) return child;
-      child.parentNode = node;
-      node.children.push(child);
-      return child;
-    },
-    append(...items) {
-      for (const it of items) node.appendChild(it);
-    },
-    replaceChildren(...items) {
-      node.scrollTop = 0;
-      node.children = [];
-      for (const it of items) node.appendChild(it);
-    },
-    insertBefore(child, ref) {
-      const wasConnected = child.parentNode !== null;
-      const oldIdx = node.children.indexOf(child);
-      if (oldIdx !== -1) node.children.splice(oldIdx, 1);
-      if (wasConnected) resetDescendantScroll(child);
-      const idx = node.children.indexOf(ref);
-      child.parentNode = node;
-      if (idx === -1) node.children.push(child);
-      else node.children.splice(idx, 0, child);
-      return child;
-    },
-    removeChild(child) {
-      const idx = node.children.indexOf(child);
-      if (idx !== -1) node.children.splice(idx, 1);
-      if (child) child.parentNode = null;
-      return child;
-    },
-    replaceWith(next) {
-      if (!node.parentNode) return;
-      const idx = node.parentNode.children.indexOf(node);
-      if (idx !== -1) {
-        next.parentNode = node.parentNode;
-        node.parentNode.children[idx] = next;
-      }
-    },
-    remove() {
-      if (!node.parentNode) return;
-      const idx = node.parentNode.children.indexOf(node);
-      if (idx !== -1) node.parentNode.children.splice(idx, 1);
-      node.parentNode = null;
-    },
-    querySelector(sel) {
-      return collectMatches(node, sel)[0] || null;
-    },
-    querySelectorAll(sel) {
-      return collectMatches(node, sel);
-    },
-    classList: { add() {} },
-    set innerHTML(_v) {
-      node.firstChild = createFakeNode('svg');
-    },
-    firstChild: null,
-  };
-  return node;
-}
-
-function createFakeDom() {
-  const docListeners = new Map();
-  const body = createFakeNode('body');
-  const copied = [];
-  const doc = {
-    hidden: false,
-    body,
-    copied,
-    createElement: createFakeNode,
-    createTextNode: (t) => ({ textContent: String(t) }),
-    execCommand(cmd) {
-      if (cmd === 'copy' && body.children.length > 0) {
-        copied.push(body.children[body.children.length - 1].value);
-        return true;
-      }
-      return false;
-    },
-    addEventListener(type, fn) {
-      if (!docListeners.has(type)) docListeners.set(type, new Set());
-      docListeners.get(type).add(fn);
-    },
-    removeEventListener(type, fn) {
-      docListeners.get(type)?.delete(fn);
-    },
-    emit(type) {
-      for (const fn of docListeners.get(type) || []) fn();
-    },
-    listenerCount(type) {
-      return docListeners.get(type)?.size || 0;
-    },
-  };
-  return { doc, container: createFakeNode('div') };
-}
-
-async function withFakeBoardEnv(fn) {
-  const { doc, container } = createFakeDom();
-  const timeouts = new Map();
-  const observers = [];
-  let nextTimerId = 1;
-  const saved = {
-    document: globalThis.document,
-    IntersectionObserver: globalThis.IntersectionObserver,
-    setTimeout: globalThis.setTimeout,
-    clearTimeout: globalThis.clearTimeout,
-    setInterval: globalThis.setInterval,
-    clearInterval: globalThis.clearInterval,
-    CospanBoard: globalThis.CospanBoard,
-  };
-  globalThis.document = doc;
-  globalThis.IntersectionObserver = class FakeIntersectionObserver {
-    constructor(cb) {
-      this.cb = cb;
-      this.disconnected = false;
-      this.observed = [];
-      observers.push(this);
-    }
-    observe(target) {
-      this.observed.push(target);
-    }
-    disconnect() {
-      this.disconnected = true;
-    }
-    trigger(isIntersecting) {
-      if (!this.disconnected) this.cb([{ isIntersecting }]);
-    }
-  };
-  globalThis.setTimeout = (cb, ms) => {
-    const id = nextTimerId++;
-    timeouts.set(id, { cb, ms });
-    return id;
-  };
-  globalThis.clearTimeout = (id) => timeouts.delete(id);
-  globalThis.setInterval = (cb, ms) => {
-    const id = nextTimerId++;
-    timeouts.set(id, { cb, ms, interval: true });
-    return id;
-  };
-  globalThis.clearInterval = (id) => timeouts.delete(id);
-
-  const uiDir = path.join(ROOT_DIR, 'web');
-  const flowViewSrc = fs.readFileSync(path.join(uiDir, 'cospan-flow-view.js'), 'utf8');
-  const boardSrc = fs.readFileSync(path.join(uiDir, 'cospan-board.js'), 'utf8');
-  new Function(`${flowViewSrc}\n${boardSrc}`)();
-  try {
-    await fn({ CospanBoard: globalThis.CospanBoard, doc, container, timeouts, observers });
-  } finally {
-    Object.assign(globalThis, saved);
-  }
-}
+import {
+  withBoardDom,
+  liveReaderJob,
+  readerDetail,
+  mountPagedRepos,
+  mountCutoffBoard,
+  mountSwitchingBoard,
+  collectActionTexts,
+  settle,
+  repoInfo,
+  history,
+  deferred,
+  flowJobs,
+  jobListing,
+} from '../helpers/board-dom.mjs';
 
 test('CospanBoard pauses when hidden/collapsed and resumes via visibility & observer', async () => {
-  await withFakeBoardEnv(async ({ CospanBoard, doc, container, timeouts, observers }) => {
+  await withBoardDom(async ({ CospanBoard, container, timeouts, observers, setHidden }) => {
     let notify;
     const pending = [];
     let fetchCount = 0;
@@ -255,112 +28,72 @@ test('CospanBoard pauses when hidden/collapsed and resumes via visibility & obse
         notify = cb;
         return () => {};
       },
-      fetchBoard: () => {
-        fetchCount += 1;
+      fetchRepos: () => {
+        fetchCount++;
         return new Promise((resolve) => pending.push(resolve));
       },
+      fetchBoard: async () => ({ jobs: [] }),
     });
     assert.equal(fetchCount, 1);
     assert.equal(observers.length, 1);
 
     // Hide document while fetch #1 is in flight and switch session: must NOT stall inFlight
-    doc.hidden = true;
-    doc.emit('visibilitychange');
+    setHidden(true);
     notify({ sessionId: 's2' });
-    pending.shift()({ workspace: '/w1', caller_session_id: 's1', jobs: [] });
-    await new Promise((r) => process.nextTick(r));
+    pending.shift()({ repos: [], session_count: 0 });
+    await settle();
     assert.equal(timeouts.size, 0);
     assert.equal(fetchCount, 1);
 
     // Showing document resumes immediately with fetch #2 and schedules 8s idle poll
-    doc.hidden = false;
-    doc.emit('visibilitychange');
+    setHidden(false);
     assert.equal(fetchCount, 2);
-    pending.shift()({ workspace: '/w2', caller_session_id: 's2', jobs: [] });
-    await new Promise((r) => process.nextTick(r));
+    pending.shift()({ repos: [], session_count: 0 });
+    await settle();
     assert.equal([...timeouts.values()].find((t) => !t.interval)?.ms, 8000);
 
     // Collapsing sidebar (empty rects + observer not intersecting) pauses polling
-    container.rects = [];
     observers[0].trigger(false);
     assert.equal(timeouts.size, 0);
 
     // Expanding sidebar resumes immediately via IntersectionObserver and uses 2s running poll
-    container.rects = [{ width: 320, height: 600 }];
     observers[0].trigger(true);
     assert.equal(fetchCount, 3);
     pending.shift()({
-      workspace: '/w2',
-      caller_session_id: 's2',
-      jobs: [{ id: 'j1', target: 'codex', status: 'running', started_at: '2026-01-01T00:00:00Z' }],
+      repos: [repoInfo('/w2', 1, { pinned: true, running: 1 })],
+      session_count: 0,
     });
-    await new Promise((r) => process.nextTick(r));
+    await settle();
     assert.equal([...timeouts.values()].find((t) => !t.interval)?.ms, 2000);
 
     // Disconnecting container also prevents polling
-    container.isConnected = false;
+    container.remove();
     observers[0].trigger(false);
     assert.equal(timeouts.size, 0);
 
     board.destroy();
     assert.equal(timeouts.size, 0);
     assert.equal(observers[0].disconnected, true);
-    assert.equal(doc.listenerCount('visibilitychange'), 0);
+    setHidden(false);
+    assert.equal(fetchCount, 3);
   });
 });
 
-async function flushMicrotasks() {
-  for (let i = 0; i < 6; i += 1) {
-    await new Promise((r) => process.nextTick(r));
-  }
-}
-
 test('CospanBoard keeps detail DOM and scrollTop across running polls and updates', async () => {
-  await withFakeBoardEnv(async ({ CospanBoard, doc, container }) => {
-    const longPrompt = Array.from({ length: 12 }, (_, i) => `${i + 1}. Long prompt line`).join(
-      '\n'
-    );
-    const longReply1 = Array.from({ length: 10 }, (_, i) => `- Step ${i + 1} initial output`).join(
-      '\n'
-    );
-    const longReply2 = `${longReply1}\n- Step 11 streamed output`;
-
-    let liveJob = {
-      id: 'agy-run-1',
-      target: 'agy',
-      status: 'running',
-      started_at: '2026-01-01T00:00:00Z',
-      caller_match: true,
-      prompt_preview: '1. Long prompt line',
-      recent_activities: [{ tool: 'read_file', detail: 'a.ts' }],
-      touched_files: ['/tmp/a.ts'],
-      latest_text: longReply1,
-    };
-    let liveDetail = {
-      ok: true,
-      prompt: longPrompt,
-      progress: {
-        recent_activities: liveJob.recent_activities,
-        touched_files: liveJob.touched_files,
-        latest_text: longReply1,
-      },
-    };
-
+  await withBoardDom(async ({ CospanBoard, copied, container }) => {
+    let liveJob = liveReaderJob();
+    const longReply2 = liveJob.latest_text + '\n- Step 11 streamed output';
     const board = CospanBoard.mount(container, {
       host: 'agy',
       getInitialState: () => ({ workspaceLabel: '/ws', sessionId: 's1' }),
-      fetchBoard: async () => ({
-        workspace: '/ws',
-        caller_session_id: 's1',
-        jobs: [liveJob],
-      }),
-      fetchDetail: async () => liveDetail,
+      ...jobListing(() => [liveJob]),
+      fetchDetail: async () => readerDetail(liveJob),
     });
-    await flushMicrotasks();
+    await settle();
 
     // Expand job card, then expand both query and reply viewports and scroll them down
     container.querySelector('.cospan-task-summary').click();
-    await flushMicrotasks();
+    await settle();
     const detailWrap = container.querySelector('.cospan-task-detail');
     const queryVp = container.querySelector('.cospan-qa-viewport[data-kind="query"]');
     const replyVp = container.querySelector('.cospan-qa-viewport[data-kind="reply"]');
@@ -372,16 +105,16 @@ test('CospanBoard keeps detail DOM and scrollTop across running polls and update
     assert.equal(replyVp.dataset.state, 'expanded');
     queryVp.scrollTop = 180;
     replyVp.scrollTop = 95;
-    const queryWritesBefore = queryVp.textWrites;
+    const queryBody = queryVp.firstElementChild;
 
     // Poll #1: identical payload must not oscillate detailLoading or rewrite viewports
     await board.refresh();
-    await flushMicrotasks();
+    await settle();
     assert.equal(container.querySelector('.cospan-task-detail'), detailWrap);
     assert.equal(container.querySelector('.cospan-qa-viewport[data-kind="query"]'), queryVp);
     assert.equal(queryVp.scrollTop, 180);
     assert.equal(replyVp.scrollTop, 95);
-    assert.equal(queryVp.textWrites, queryWritesBefore);
+    assert.equal(queryVp.firstElementChild, queryBody);
 
     // Poll #2: new tool activity + touched file + streamed reply text keep DOM & scrollTop
     liveJob = {
@@ -393,22 +126,14 @@ test('CospanBoard keeps detail DOM and scrollTop across running polls and update
       touched_files: ['/tmp/a.ts', '/tmp/b.ts'],
       latest_text: longReply2,
     };
-    liveDetail = {
-      ...liveDetail,
-      progress: {
-        recent_activities: liveJob.recent_activities,
-        touched_files: liveJob.touched_files,
-        latest_text: longReply2,
-      },
-    };
     await board.refresh();
-    await flushMicrotasks();
+    await settle();
     assert.equal(container.querySelector('.cospan-task-detail'), detailWrap);
     assert.equal(container.querySelector('.cospan-qa-viewport[data-kind="query"]'), queryVp);
     assert.equal(container.querySelector('.cospan-qa-viewport[data-kind="reply"]'), replyVp);
     assert.equal(queryVp.scrollTop, 180);
     assert.equal(replyVp.scrollTop, 95);
-    assert.equal(queryVp.textWrites, queryWritesBefore);
+    assert.equal(queryVp.firstElementChild, queryBody);
     // Touched files stay one collapsed line until asked for, then list relative paths.
     assert.match(container.querySelector('.cospan-files-label').textContent, /2/);
     assert.equal(container.querySelectorAll('.cospan-file-row').length, 0);
@@ -422,8 +147,8 @@ test('CospanBoard keeps detail DOM and scrollTop across running polls and update
     const replyCard = container.querySelector('.cospan-qa-card[data-kind="reply"]');
     // The card header only carries "copy"; expanding lives in the bar under the text.
     replyCard.querySelectorAll('.cospan-link-btn')[0].click();
-    await flushMicrotasks();
-    assert.equal(doc.copied.at(-1), longReply2);
+    await settle();
+    assert.equal(copied.at(-1), longReply2);
     assert.equal(queryVp.scrollTop, 180);
     assert.equal(replyVp.scrollTop, 95);
 
@@ -435,9 +160,8 @@ test('CospanBoard keeps detail DOM and scrollTop across running polls and update
 
     // Transitioning to terminal hides cancel button without tearing down the detail drawer
     liveJob = { ...liveJob, status: 'done', finished_at: '2026-01-01T00:05:00Z' };
-    liveDetail = { ...liveDetail, result_text: `${longReply2}\n- Done` };
     await board.refresh();
-    await flushMicrotasks();
+    await settle();
     assert.equal(container.querySelector('.cospan-task-detail'), detailWrap);
     assert.equal(container.querySelector('.cospan-cancel-btn').hidden, true);
     assert.equal(replyVp.scrollTop, 95);
@@ -446,14 +170,8 @@ test('CospanBoard keeps detail DOM and scrollTop across running polls and update
   });
 });
 
-function collectText(node) {
-  if (!node) return '';
-  if (!node.children || node.children.length === 0) return String(node.textContent || '');
-  return node.children.map(collectText).join('');
-}
-
 test('CospanBoard keeps scroll on reorder and settles queued/failed detail fetches', async () => {
-  await withFakeBoardEnv(async ({ CospanBoard, doc, container }) => {
+  await withBoardDom(async ({ CospanBoard, setHidden, container }) => {
     const longPrompt = Array.from({ length: 10 }, (_, i) => `Line ${i + 1} prompt`).join('\n');
     const longReply = Array.from({ length: 10 }, (_, i) => `- Line ${i + 1} reply`).join('\n');
     let jobs = [
@@ -464,14 +182,14 @@ test('CospanBoard keeps scroll on reorder and settles queued/failed detail fetch
     const board = CospanBoard.mount(container, {
       host: 'agy',
       getInitialState: () => ({ workspaceLabel: '/ws', sessionId: 's1' }),
-      fetchBoard: async () => ({ workspace: '/ws', caller_session_id: 's1', jobs }),
+      ...jobListing(() => jobs),
       fetchDetail: (id) =>
         new Promise((resolve, reject) => {
           if (!resolvers.has(id)) resolvers.set(id, []);
           resolvers.get(id).push({ resolve, reject });
         }),
     });
-    await flushMicrotasks();
+    await settle();
 
     // Expand bottom card, load detail, expand both viewports, and scroll them down
     container.querySelectorAll('.cospan-task-summary')[1].click();
@@ -483,7 +201,7 @@ test('CospanBoard keeps scroll on reorder and settles queued/failed detail fetch
         prompt: longPrompt,
         progress: { latest_text: longReply },
       });
-    await flushMicrotasks();
+    await settle();
     const botCard = container.querySelectorAll('.cospan-task-card')[1];
     const qVp = botCard.querySelector('.cospan-qa-viewport[data-kind="query"]');
     const rVp = botCard.querySelector('.cospan-qa-viewport[data-kind="reply"]');
@@ -507,8 +225,7 @@ test('CospanBoard keeps scroll on reorder and settles queued/failed detail fetch
     ];
     await board.refresh();
     assert.equal(resolvers.get('j-bot').length, 1);
-    doc.hidden = true;
-    doc.emit('visibilitychange');
+    setHidden(true);
     resolvers
       .get('j-bot')
       .shift()
@@ -517,133 +234,419 @@ test('CospanBoard keeps scroll on reorder and settles queued/failed detail fetch
         prompt: longPrompt,
         progress: { latest_text: '' },
       });
-    await flushMicrotasks();
+    await settle();
     assert.equal(resolvers.get('j-bot').length, 0);
 
     // Reopening sidebar drains the queued terminal fetch; failure clears loadingDetail
-    doc.hidden = false;
-    doc.emit('visibilitychange');
-    await flushMicrotasks();
+    setHidden(false);
+    await settle();
     assert.equal(resolvers.get('j-bot').length, 1);
     container.querySelector('.cospan-lang-btn').click();
-    assert.match(collectText(rVp), /Loading record|正在读取记录/);
+    assert.match(rVp.textContent, /Loading record|正在读取记录/);
     resolvers.get('j-bot').shift().reject(new Error('network blip'));
-    await flushMicrotasks();
-    assert.doesNotMatch(collectText(rVp), /Loading record|正在读取记录/);
+    await settle();
+    assert.doesNotMatch(rVp.textContent, /Loading record|正在读取记录/);
 
     board.destroy();
   });
 });
 
 test('Flow Page surfaces cancel errors, skips placeholder fetches, and deletes jobs', async () => {
-  await withFakeBoardEnv(async ({ CospanBoard, container }) => {
-    let jobs = [
-      {
-        id: 'flow-run-1',
-        target: 'flow',
-        model: 'dev',
-        status: 'running',
-        started_at: '2026-01-01T00:00:00Z',
-        caller_match: true,
-        prompt_preview: 'Running flow',
-      },
-      {
-        id: 'codex-step-1',
-        target: 'codex',
-        model: 'gpt-6.2-astra',
-        status: 'running',
-        flow_id: 'flow-run-1',
-        parent_job_id: 'flow-run-1',
-        flow_stage: 'dev',
-        flow_role: 'coder',
-        started_at: '2026-01-01T00:00:01Z',
-      },
-      {
-        id: 'solo-done-1',
-        target: 'claude',
-        model: 'claude-opus',
-        status: 'done',
-        started_at: '2026-01-01T00:00:02Z',
-        finished_at: '2026-01-01T00:00:09Z',
-        elapsed_ms: 7000,
-        caller_match: true,
-        prompt_preview: 'Finished standalone job',
-      },
-      {
-        id: 'orphan-1',
-        target: 'agy',
-        status: 'done',
-        flow_id: 'flow-missing-9',
-        parent_job_id: 'flow-missing-9',
-        flow_stage: 'review',
-        flow_role: 'reviewer',
-        started_at: '2026-01-01T00:00:00Z',
-        finished_at: '2026-01-01T00:00:10Z',
-      },
-    ];
+  await withBoardDom(async ({ CospanBoard, container }) => {
+    let jobs = flowJobs();
+    const canceled = [];
     const detailCalls = [];
     const deleted = [];
     const board = CospanBoard.mount(container, {
       host: 'agy',
       getInitialState: () => ({ workspaceLabel: '/ws', sessionId: 's1' }),
-      fetchBoard: async () => ({ workspace: '/ws', caller_session_id: 's1', jobs }),
-      fetchDetail: async (id) => {
-        detailCalls.push(id);
+      ...jobListing(() => jobs, '/flow'),
+      fetchDetail: async (id, repo) => {
+        detailCalls.push([id, repo]);
         return { ok: true, prompt: `prompt ${id}`, result_text: `result ${id}` };
       },
-      cancelJob: async () => ({ ok: false, message: 'Descendant refused SIGTERM' }),
-      deleteJob: async (id) => {
-        deleted.push(id);
+      cancelJob: async (id, repo) => {
+        canceled.push([id, repo]);
+        return { ok: false, message: 'Descendant refused SIGTERM' };
+      },
+      deleteJob: async (id, repo) => {
+        deleted.push([id, repo]);
         jobs = jobs.filter((j) => j.id !== id && j.flow_id !== id);
         return { ok: true, job_id: id };
       },
     });
-    await flushMicrotasks();
+    await settle();
 
     // 1. Open running flow page -> 2-step stop failure stays visible on Flow Page error banner
     board.openFlow('flow-run-1');
-    await flushMicrotasks();
+    await settle();
+    container.querySelector('.fp-job .fp-row').click();
+    await settle();
+    assert.deepEqual(detailCalls.at(-1), ['codex-step-1', '/flow']);
     const stopBtn = container.querySelector('.fp-stop');
     stopBtn.click(); // arm confirm
     container.querySelector('.fp-stop').click(); // confirm stop
-    await flushMicrotasks();
+    await settle();
     const pageErr = container.querySelector('.fp-error');
+    assert.deepEqual(canceled, [['flow-run-1', '/flow']]);
+    assert.deepEqual(detailCalls[0], ['flow-run-1', '/flow']);
     assert.equal(pageErr.hidden, false);
-    assert.match(collectText(pageErr), /Descendant refused SIGTERM/);
+    assert.match(pageErr.textContent, /Descendant refused SIGTERM/);
 
     // 2. Finish flow -> delete flow via 2-step confirm closes page and removes flow + child
     jobs = jobs.map((j) =>
       j.id === 'flow-run-1' || j.flow_id === 'flow-run-1' ? { ...j, status: 'done' } : j
     );
     await board.refresh();
-    await flushMicrotasks();
+    await settle();
     container.querySelector('.fp-stop').click(); // arm delete confirm
     container.querySelector('.fp-stop').click(); // confirm delete
-    await flushMicrotasks();
-    assert.deepEqual(deleted, ['flow-run-1']);
+    await settle();
+    assert.deepEqual(deleted, [['flow-run-1', '/flow']]);
     assert.equal(container.querySelector('.cospan-board').dataset.view, 'list');
 
     // 3. Standalone finished job deletes via 2-step confirm button in expanded detail footer
     const jobCard = container.querySelector('.cospan-task-card[data-kind="job"]');
     jobCard.querySelector('.cospan-task-summary').click();
-    await flushMicrotasks();
+    await settle();
     const delBtn = container.querySelector('.cospan-delete-btn');
     assert.equal(delBtn.hidden, false);
     delBtn.click(); // arm confirm
     delBtn.click(); // confirm delete
-    await flushMicrotasks();
-    assert.deepEqual(deleted, ['flow-run-1', 'solo-done-1']);
+    await settle();
+    assert.deepEqual(deleted, [
+      ['flow-run-1', '/flow'],
+      ['solo-done-1', '/solo'],
+    ]);
 
     // 4. Placeholder flow page skips /api/job fetches on refresh polls
-    board.setScope('workspace');
+    board.setScope('all');
+    await settle();
     board.openFlow('flow-missing-9');
-    await flushMicrotasks();
-    const callsBefore = detailCalls.filter((id) => id === 'flow-missing-9').length;
+    await settle();
+    const callsBefore = detailCalls.filter(([id]) => id === 'flow-missing-9').length;
     await board.refresh();
-    await flushMicrotasks();
-    const callsAfter = detailCalls.filter((id) => id === 'flow-missing-9').length;
+    await settle();
+    const callsAfter = detailCalls.filter(([id]) => id === 'flow-missing-9').length;
+    assert.equal(callsBefore, 0);
     assert.equal(callsAfter, callsBefore);
+    const oldCount = deleted.length;
+    container.querySelector('.fp-stop').click();
+    assert.equal(deleted.length, oldCount);
+    container.querySelector('.fp-stop').click();
+    await settle();
+    assert.deepEqual(deleted.at(-1), ['flow-missing-9', '/flow']);
+    assert.equal(container.querySelector('.cospan-board').dataset.view, 'list');
 
     board.destroy();
   });
+});
+
+test('All pins roots and hydrates only expanded repo pages', async () => {
+  await withBoardDom(async ({ CospanBoard, container, timeouts }) => {
+    const { pinned, fresh, live, idle, reads, board, section, toggle, cards, delays, payload } =
+      await mountPagedRepos(CospanBoard, container);
+    assert.deepEqual(
+      [...container.querySelectorAll('.cospan-repo')].map((n) => n.dataset.repo),
+      [pinned, fresh, live, '/tmp/archive', idle]
+    );
+    assert.equal(container.querySelector('.cospan-repo-divider').nextElementSibling, section(live));
+    assert.equal(toggle(fresh).getAttribute('aria-expanded'), 'true');
+    assert.equal(
+      section(fresh).querySelector('.cospan-repo-hint').textContent,
+      'No tasks in this repo yet'
+    );
+    assert.equal(toggle(idle).getAttribute('aria-expanded'), 'false');
+    assert.equal(cards(idle).length, 0);
+    assert.deepEqual(reads, [
+      ['all', pinned, 5],
+      ['all', live, 8],
+    ]);
+    assert.equal(cards(pinned).length, 5);
+    assert.equal(cards(live).length, 10);
+    const tabs = container.querySelectorAll('.cospan-segmented [role="tab"]');
+    assert.equal(tabs.length, 2);
+    assert.equal(tabs[1].textContent, 'All');
+    assert.equal(tabs[1].querySelector('.cospan-running-dot').hidden, false);
+    const header = toggle(live),
+      spinner = header.querySelector('.cospan-spinner');
+    const card = cards(live)[0],
+      taskSpinner = card.querySelector('.cospan-spinner');
+    assert.ok(spinner && taskSpinner);
+    const scroller = container.querySelector('.cospan-scroll');
+    scroller.scrollTop = 214;
+    header.focus();
+    await board.refresh();
+    assert.equal(scroller.scrollTop, 214);
+    assert.equal(container.ownerDocument.activeElement, header);
+    assert.equal(toggle(live).querySelector('.cospan-spinner'), spinner);
+    assert.equal(cards(live)[0].querySelector('.cospan-spinner'), taskSpinner);
+    assert.equal(cards(live)[0], card);
+    assert.equal(reads.filter(([, root]) => root === idle).length, 0);
+
+    const delay = deferred();
+    delays.set(idle, delay);
+    toggle(idle).click();
+    assert.equal(toggle(idle).getAttribute('aria-expanded'), 'false');
+    const slow = [...timeouts.values()].find((t) => t.ms === 300);
+    slow.cb();
+    assert.equal(toggle(idle).getAttribute('aria-busy'), 'true');
+    assert.equal(cards(idle).length, 0);
+    delay.resolve(payload(idle, 8));
+    delays.delete(idle);
+    await settle();
+    assert.equal(toggle(idle).getAttribute('aria-expanded'), 'true');
+    assert.equal(cards(idle).length, 8);
+    const first = cards(idle)[0];
+    const pager = () => [...section(idle).querySelectorAll('.cospan-repo-page')];
+    assert.equal(pager()[0].textContent, 'Show 10 more (13 remaining)');
+    pager()[0].click();
+    await settle();
+    assert.equal(cards(idle).length, 18);
+    assert.equal(cards(idle)[0], first);
+    assert.deepEqual(
+      pager().map((b) => b.textContent),
+      ['Show 10 more (3 remaining)', 'Show less']
+    );
+    pager()[1].click();
+    await settle();
+    assert.equal(cards(idle).length, 8);
+    pager()[0].click();
+    await settle();
+    toggle(idle).click();
+    assert.equal(cards(idle).length, 0);
+    const n = reads.length;
+    await board.refresh();
+    assert.equal(
+      reads.slice(n).some(([, repo]) => repo === idle),
+      false
+    );
+    toggle(idle).click();
+    await settle();
+    assert.equal(cards(idle).length, 8);
+    assert.deepEqual(reads.at(-1), ['all', idle, 8]);
+    board.destroy();
+  });
+});
+
+test('Session spans roots and preserves kind and scope selection', async () => {
+  await withBoardDom(async ({ CospanBoard, container, window }) => {
+    const jobs = [
+      { id: 'flow', target: 'flow', workspace_root: '/a', caller_match: true },
+      { id: 'child', target: 'codex', flow_id: 'flow', workspace_root: '/a' },
+      { id: 'solo', target: 'agy', workspace_root: 'C:\\b', caller_match: true },
+    ];
+    let count = 2;
+    const calls = [];
+    const repos = [
+      repoInfo('/a', 1, { pinned: true }),
+      repoInfo('C:\\b', 1, { running: 1, pinned: true }),
+      repoInfo('/elsewhere', 1),
+    ];
+    const board = CospanBoard.mount(container, {
+      getInitialState: () => ({ sessionId: 's' }),
+      fetchRepos: async () => ({ repos, session_count: count }),
+      fetchBoard: async ({ scope, repo }) => {
+        calls.push(scope);
+        return { jobs: scope === 'session' ? jobs : jobs.filter((j) => j.workspace_root === repo) };
+      },
+    });
+    await settle();
+    assert.deepEqual(calls, ['session']);
+    const scopes = container.querySelectorAll('.cospan-seg-btn');
+    const kinds = container.querySelectorAll('.cospan-kind-btn');
+    assert.equal(scopes[0].getAttribute('aria-selected'), 'true');
+    assert.equal(scopes[0].textContent, 'Session2');
+    const roots = container.querySelector('.cospan-session-roots');
+    assert.equal(roots.textContent, 'a (+1)');
+    assert.equal(roots.title, '/a\nC:\\b');
+    assert.equal(roots.hidden, false);
+    assert.equal(container.querySelector('.cospan-repo'), null);
+    assert.deepEqual(
+      [...container.querySelectorAll('.cospan-repo-pill')].map((n) => n.textContent).sort(),
+      ['a', 'b']
+    );
+    kinds[1].click();
+    assert.equal(container.querySelectorAll('.cospan-task-card').length, 1);
+    scopes[0].dispatchEvent(
+      new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })
+    );
+    await settle();
+    assert.equal(roots.hidden, true);
+    assert.equal(scopes[1].getAttribute('aria-selected'), 'true');
+    assert.equal(container.querySelectorAll('.cospan-task-card').length, 1);
+    assert.equal(container.querySelector('.cospan-repo-pill').hidden, true);
+    kinds[2].click();
+    assert.equal(container.querySelector('.cospan-task-card').dataset.kind, 'job');
+    assert.equal(container.querySelectorAll('.cospan-task-card').length, 1);
+    container.querySelector('.cospan-lang-btn').click();
+    assert.equal(scopes[1].textContent, '全部');
+    assert.equal(kinds[1].textContent, '流程');
+    assert.equal(container.querySelector('.cospan-repo-divider').textContent, '其他仓库');
+    await board.refresh();
+    assert.equal(scopes[1].getAttribute('aria-selected'), 'true');
+    repos.splice(1);
+    jobs.pop();
+    count = 1;
+    scopes[0].click();
+    kinds[0].click();
+    await settle();
+    assert.equal(roots.hidden, true);
+    assert.equal(container.querySelector('.cospan-repo-pill').hidden, true);
+    board.destroy();
+  });
+});
+
+test('Context changes discard pending index, repo, session and detail responses', async () => {
+  await withBoardDom(async ({ CospanBoard, container }) => {
+    const { board, pending, old, switchContext } = mountSwitchingBoard(CospanBoard, container);
+    for (const stage of ['repo', 'session', 'detail', 'new']) {
+      await switchContext(stage);
+      if (stage === 'detail') container.querySelector('.cospan-task-summary').click();
+    }
+    pending.detail.resolve({ ok: true, prompt: 'Old private prompt' });
+    pending.session.resolve({ jobs: [old] });
+    pending.repo.resolve({ jobs: [old] });
+    pending.index.resolve({ repos: [repoInfo('/stale', 2, { pinned: true })], session_count: 0 });
+    await settle();
+    assert.equal(container.querySelector('.cospan-task-title').textContent, 'New job');
+    assert.equal(container.querySelector('.cospan-task-detail'), null);
+    assert.doesNotMatch(container.textContent, /Old private prompt|stale/);
+    assert.equal(container.querySelector('.cospan-repo'), null);
+    board.destroy();
+  });
+});
+
+test('Collapsing a repo discards open drawers, queued details and late opens', async () => {
+  await withBoardDom(async ({ CospanBoard, container }) => {
+    const jobs = [{ ...history('/apps', 1)[0], status: 'running' }];
+    const reads = [],
+      details = [];
+    const board = CospanBoard.mount(container, {
+      fetchRepos: async () => ({ repos: [repoInfo('/apps', 1, { running: 1 })], session_count: 0 }),
+      fetchBoard: async (options) => {
+        reads.push(options);
+        return { jobs };
+      },
+      fetchDetail: () => {
+        const request = deferred();
+        details.push(request);
+        return request.promise;
+      },
+    });
+    await settle();
+    const toggle = container.querySelector('.cospan-repo-toggle');
+    const clickCard = () => container.querySelector('.cospan-task-summary').click();
+    const drawer = () => container.querySelector('.cospan-task-detail');
+    clickCard();
+    details[0].resolve({ ok: true, prompt: 'Initial prompt' });
+    await settle();
+    assert.match(drawer().textContent, /Initial prompt/);
+    await board.refresh(); // A running detail is in flight.
+    await board.refresh(); // Another detail refresh is queued.
+    toggle.click();
+    assert.equal(drawer(), null);
+    const count = reads.length;
+    await board.refresh();
+    assert.equal(reads.length, count);
+    toggle.click();
+    await settle();
+    assert.equal(drawer(), null);
+    clickCard();
+    assert.equal(details.length, 3);
+    toggle.click(); // An initial detail open is now in flight too.
+    toggle.click();
+    await settle();
+    details[1].resolve({ ok: true, prompt: 'Stale poll' });
+    details[2].resolve({ ok: true, prompt: 'Stale open' });
+    await settle();
+    assert.equal(details.length, 3);
+    assert.equal(drawer(), null);
+    clickCard();
+    assert.equal(drawer(), null);
+    details[3].resolve({ ok: true, prompt: 'Fresh prompt' });
+    await settle();
+    assert.match(drawer().textContent, /Fresh prompt/);
+    board.destroy();
+  });
+});
+
+test('Only the viewed repo retains the focused flow family beyond the page cut', async () => {
+  await withBoardDom(async ({ CospanBoard, container }) => {
+    const { board, calls, flow, startLastPoll, finishLastPoll } = await mountCutoffBoard(
+      CospanBoard,
+      container
+    );
+    const poll = startLastPoll();
+    await settle();
+    board.openFlow(flow.id);
+    finishLastPoll();
+    await poll;
+    await settle();
+    assert.equal(container.querySelector('.cospan-board').dataset.view, 'page');
+    assert.equal(container.querySelectorAll('.fp-job').length, 1);
+    await board.refresh();
+    assert.equal(container.querySelector('.cospan-board').dataset.view, 'page');
+    assert.ok(calls.some((c) => c.repo === '/flow' && c.focusId === flow.id));
+    assert.ok(calls.filter((c) => c.repo !== '/flow').every((c) => !('focusId' in c)));
+    container.querySelector('.fp-back').click();
+    await board.refresh();
+    assert.ok(!('focusId' in calls.at(-1)));
+    board.destroy();
+  });
+});
+
+test('Empty kind hints describe the current page in both languages', async () => {
+  for (const [kind, target, en, zh] of [
+    [1, 'codex', 'No flows on this page', '本页没有流程'],
+    [2, 'flow', 'No jobs on this page', '本页没有任务'],
+  ]) {
+    await withBoardDom(async ({ CospanBoard, container }) => {
+      const board = CospanBoard.mount(container, {
+        fetchRepos: async () => ({
+          repos: [repoInfo('/p', 9, { pinned: true })],
+          session_count: 0,
+        }),
+        fetchBoard: async () => ({
+          jobs: history('/p', 8).map((j) => ({ ...j, target })),
+          remaining: 1,
+        }),
+      });
+      await settle();
+      container.querySelectorAll('.cospan-kind-btn')[kind].click();
+      const hint = container.querySelector('.cospan-repo-hint');
+      assert.equal(hint.textContent, en);
+      container.querySelector('.cospan-lang-btn').click();
+      assert.equal(hint.textContent, zh);
+      board.destroy();
+    });
+  }
+});
+
+test('Continue and trace carry the owning root in copies and drafts', async () => {
+  const posix = "/tmp/O'Brien $west";
+  const win = "C:\\Work\\O'Brien & [east]";
+  const commands = [
+    'cospan continue --id solo-done-1 --prompt "..."',
+    'cospan flow trace flow-run-1 --markdown',
+  ];
+  assert.deepEqual((await collectActionTexts('/home/repo')).copied, commands);
+  assert.deepEqual(
+    (await collectActionTexts(posix)).copied,
+    commands.map((command) => `cd '/tmp/O'\\''Brien $west' && ${command}`)
+  );
+  assert.deepEqual(
+    (await collectActionTexts(win)).copied,
+    commands.map(
+      (command) => `Set-Location -LiteralPath 'C:\\Work\\O''Brien & [east]'; if ($?) { ${command} }`
+    )
+  );
+  for (const root of [posix, win]) {
+    const { drafts, copied } = await collectActionTexts(root, true);
+    assert.deepEqual(drafts, [
+      `/cospan-claude Continue task solo-done-1 in workspace ${JSON.stringify(root)}: `,
+      `/cospan-flow Inspect trace for flow-run-1 in workspace ${JSON.stringify(root)} `,
+    ]);
+    assert.deepEqual(copied, drafts);
+  }
 });

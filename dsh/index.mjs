@@ -1,7 +1,13 @@
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { callTool, TOOLS } from '../src/mcp/tools.mjs';
+import {
+  listGlobalRepos,
+  resolveSidebarJobRoot,
+  resolveSidebarRepo,
+} from '../src/hosts/sidebar/global-index.mjs';
 import {
   cancelBoardJob,
   deleteBoardJob,
@@ -159,80 +165,103 @@ function ctlJsonResponse(kind, body) {
   return { kind, text: JSON.stringify(body) };
 }
 
-async function runCtlAction(cwd, sessionId, payload) {
+function ctlError(status, error) {
+  return { ok: false, status, body: { ok: false, error } };
+}
+
+function listCtlBoard(roots, callerSessionId, payload) {
+  const repo = payload.repo === undefined ? undefined : resolveSidebarRepo(roots, payload.repo);
+  if (repo === null) return ctlError(404, 'Unknown repository.');
+  const { scope, limit, offset, focusId } = payload;
+  const board = listWorkspaceBoard(roots, {
+    callerSessionId,
+    scope,
+    repo,
+    limit,
+    offset,
+    focusId,
+  });
+  return { ok: true, status: 200, body: { ok: true, ...board } };
+}
+
+async function runCtlAction(roots, sessionId, payload, canMutate) {
   const action = String(payload?.action || 'list').trim();
-  if (action === 'list') {
+  if (action === 'repos') {
+    const index = listGlobalRepos(roots, { callerSessionId: sessionId });
+    return { ok: true, status: 200, body: { ok: true, ...index } };
+  }
+  if (action === 'list') return listCtlBoard(roots, sessionId, payload);
+  if (!['detail', 'cancel', 'delete'].includes(action)) {
+    return ctlError(400, `Unknown /cospan-ctl action "${action}"`);
+  }
+  if (action !== 'detail' && !canMutate) return ctlError(401, 'Unauthorized mutation.');
+  const id = extractCtlJobId(payload);
+  if (!id) return ctlError(400, `${action} requires a job id.`);
+  const root = resolveSidebarJobRoot(roots, payload.repo, id);
+  if (!root) {
+    const error = `No job "${id}" recorded in this repository.`;
     return {
-      ok: true,
-      status: 200,
-      body: { ok: true, ...listWorkspaceBoard(cwd, { callerSessionId: sessionId }) },
+      ok: false,
+      status: 404,
+      body: { ok: false, job_id: id, status: null, error, message: error },
     };
   }
   if (action === 'detail') {
-    const id = extractCtlJobId(payload);
-    if (!id) {
-      return { ok: false, status: 400, body: { ok: false, error: 'Detail requires a job id.' } };
-    }
-    const detail = readBoardJobDetail(cwd, id);
+    const detail = readBoardJobDetail(root, id);
     return { ok: detail.ok, status: detail.ok ? 200 : 404, body: detail };
   }
-  if (action === 'cancel') {
-    const id = extractCtlJobId(payload);
-    if (!id) {
-      return { ok: false, status: 400, body: { ok: false, error: 'Cancel requires a job id.' } };
-    }
-    const res = await cancelBoardJob(cwd, id);
-    const status = res.ok ? 200 : res.status === null ? 404 : 400;
-    return { ok: res.ok, status, body: res };
-  }
-  if (action === 'delete') {
-    const id = extractCtlJobId(payload);
-    if (!id) {
-      return { ok: false, status: 400, body: { ok: false, error: 'Delete requires a job id.' } };
-    }
-    const res = deleteBoardJob(cwd, id);
-    const status = res.ok ? 200 : res.status === 'running' ? 409 : res.status === null ? 404 : 400;
-    return { ok: res.ok, status, body: res };
-  }
-  return {
-    ok: false,
-    status: 400,
-    body: { ok: false, error: `Unknown /cospan-ctl action "${action}"` },
-  };
+  const options = { includeFlowRepos: Boolean(payload.repo) };
+  const res =
+    action === 'delete'
+      ? deleteBoardJob(root, id, options)
+      : await cancelBoardJob(root, id, options);
+  const conflict = action === 'delete' && res.status === 'running';
+  const status = res.ok ? 200 : conflict ? 409 : res.status === null ? 404 : 400;
+  return { ok: res.ok, status, body: res };
 }
 
-async function dispatchCtlAction(cwd, sessionId, payload) {
-  const res = await runCtlAction(cwd, sessionId, payload);
+async function dispatchCtlAction(roots, sessionId, payload) {
+  const res = await runCtlAction(roots, sessionId, payload, true);
   return ctlJsonResponse(res.ok ? 'success' : 'error', res.body);
 }
 
 function normalizeAbsoluteCwd(raw) {
   if (typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  return trimmed && path.isAbsolute(trimmed) ? trimmed : null;
-}
-
-async function resolveRecordedSessionCwd(ctx, sessionId) {
-  const id = typeof sessionId === 'string' ? sessionId.trim() : '';
-  if (!id) return null;
-  const live = ctx.get?.('sessions')?.get?.(id);
-  const liveCwd = normalizeAbsoluteCwd(live?.header?.cwd);
-  if (liveCwd) return liveCwd;
-  const persistence = ctx.get?.('sessionPersistence');
-  if (typeof persistence?.stat !== 'function') return null;
   try {
-    const stored = await persistence.stat(id);
-    return normalizeAbsoluteCwd(stored?.header?.cwd);
+    const dir = raw.startsWith('file://') ? fileURLToPath(raw) : raw.trim();
+    return path.isAbsolute(dir) ? dir : null;
   } catch {
     return null;
   }
 }
 
-function ctlHttpJson(body, status = 200) {
-  return Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
+function recordedRoots(header) {
+  const uris = Array.isArray(header?.workspaceUris) ? header.workspaceUris : [];
+  const roots = [header?.cwd, ...uris].map(normalizeAbsoluteCwd).filter(Boolean);
+  return roots.length ? [...new Set(roots)] : null;
 }
 
-async function handleCospanCtlFetch(connCtx, req) {
+async function resolveRecordedSessionRoots(ctx, sessionId) {
+  const live = ctx.get?.('sessions')?.get?.(sessionId);
+  const liveRoots = recordedRoots(live?.header);
+  if (liveRoots) return liveRoots;
+  const persistence = ctx.get?.('sessionPersistence');
+  if (typeof persistence?.stat !== 'function') return null;
+  try {
+    const stored = await persistence.stat(sessionId);
+    return recordedRoots(stored?.header);
+  } catch {
+    return null;
+  }
+}
+
+function ctlHttpJson(body, status, token) {
+  const headers = { 'cache-control': 'no-store' };
+  if (token) headers['X-Sidecar-Token'] = token;
+  return Response.json(body, { status, headers });
+}
+
+async function handleCospanCtlFetch(connCtx, req, mutationToken) {
   let payload;
   try {
     payload = await req.json();
@@ -246,23 +275,26 @@ async function handleCospanCtlFetch(connCtx, req) {
   if (!sessionId) {
     return ctlHttpJson({ ok: false, error: 'Missing sessionId.' }, 400);
   }
-  const cwd = await resolveRecordedSessionCwd(connCtx, sessionId);
-  if (!cwd) {
+  const roots = await resolveRecordedSessionRoots(connCtx, sessionId);
+  if (!roots) {
     return ctlHttpJson({ ok: false, error: 'Unknown or unresolvable DSH session.' }, 404);
   }
-  const res = await runCtlAction(cwd, sessionId, payload);
-  return ctlHttpJson(res.body, res.status);
+  const canMutate = req.headers.get('X-Sidecar-Token') === mutationToken;
+  const res = await runCtlAction(roots, sessionId, payload, canMutate);
+  return ctlHttpJson(res.body, res.status, res.ok ? mutationToken : undefined);
 }
 
 function registerCospanCtlApi(connCtx) {
   if (typeof connCtx.connection?.fetch?.register !== 'function') return;
+  // The native connection route applies DSH's authentication, origin and CSRF checks.
+  const mutationToken = randomBytes(32).toString('base64url');
   connCtx.effect(
     () =>
       connCtx.connection.fetch.register({
         path: '/api/cospan/ctl',
         methods: ['POST'],
         requestBody: 'buffered',
-        fetch: (req) => handleCospanCtlFetch(connCtx, req),
+        fetch: (req) => handleCospanCtlFetch(connCtx, req, mutationToken),
       }),
     'cospan: sidebar control API'
   );
@@ -277,8 +309,8 @@ function registerCospanCtlCommand(cmdCtx) {
     },
     recordInput: false,
     async handler({ agent, rawInput }) {
-      const cwd = resolveSessionCwd(cmdCtx, agent);
-      if (!cwd) {
+      const roots = recordedRoots(agent?.session?.header) || resolveSessionCwd(cmdCtx, agent);
+      if (!roots) {
         return {
           kind: 'error',
           text: JSON.stringify({
@@ -295,7 +327,7 @@ function registerCospanCtlCommand(cmdCtx) {
         };
       }
       const sessionId = resolveSessionId(agent);
-      return dispatchCtlAction(cwd, sessionId, parsed.payload);
+      return dispatchCtlAction(roots, sessionId, parsed.payload);
     },
   });
 }

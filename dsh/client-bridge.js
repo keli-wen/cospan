@@ -12,6 +12,7 @@ window.__ModuleLoader__.load({
     const TAB_ID = 'cospan-dsh';
     const TAB_KIND = 'cospan';
     const STYLE_TAG_ID = 'cospan-dsh/board.css';
+    const NO_SESSION_NOTICE = 'Open a conversation session to view workspace tasks.';
 
     const COSPAN_BOARD_CSS = '__COSPAN_BOARD_CSS_PLACEHOLDER__';
 
@@ -207,33 +208,41 @@ window.__ModuleLoader__.load({
       }
     }
 
-    async function postCospanCtl(sessionId, payload) {
-      if (!sessionId) {
-        return { ok: false, error: 'No active DSH session' };
-      }
-      const res = await fetch('api/cospan/ctl', {
-        method: 'POST',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.assign({ sessionId }, payload)),
-      });
-      let parsed = null;
-      try {
-        parsed = await res.json();
-      } catch {
-        /* ignore non-JSON response */
-      }
-      if (!res.ok) {
-        const msg =
-          (parsed && typeof parsed === 'object' && (parsed.error || parsed.message)) ||
-          `Cospan API request failed (HTTP ${res.status})`;
-        throw new Error(msg);
-      }
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        throw new Error('Unexpected non-JSON response from Cospan API');
-      }
-      return parsed;
+    function createCtlClient() {
+      let token = null;
+      return async function postCospanCtl(sessionId, payload) {
+        if (!sessionId) {
+          return { ok: false, error: 'No active DSH session' };
+        }
+        const mutation = payload.action === 'cancel' || payload.action === 'delete';
+        if (mutation && !token) await postCospanCtl(sessionId, { action: 'repos' });
+        const headers = { 'Content-Type': 'application/json' };
+        if (mutation) headers['X-Sidecar-Token'] = token;
+        const res = await fetch('api/cospan/ctl', {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers,
+          body: JSON.stringify(Object.assign({ sessionId }, payload)),
+        });
+        let parsed = null;
+        try {
+          parsed = await res.json();
+        } catch {
+          /* ignore non-JSON response */
+        }
+        if (!res.ok) {
+          const msg =
+            (parsed && typeof parsed === 'object' && (parsed.error || parsed.message)) ||
+            `Cospan API request failed (HTTP ${res.status})`;
+          throw new Error(msg);
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('Unexpected non-JSON response from Cospan API');
+        }
+        token = res.headers.get('X-Sidecar-Token') || token;
+        return parsed;
+      };
     }
 
     function createSidebarBody() {
@@ -251,6 +260,7 @@ window.__ModuleLoader__.load({
           const node = containerRef.current;
           if (!node || !CospanBoard || typeof CospanBoard.mount !== 'function') return undefined;
 
+          const postCospanCtl = createCtlClient();
           const adapter = {
             host: 'dsh',
             getInitialState() {
@@ -272,32 +282,44 @@ window.__ModuleLoader__.load({
                 actions.insertText(draftText, actions.captureInsertion());
               }
             },
-            async fetchBoard({ scope }) {
+            async fetchRepos() {
+              if (!sessionRef.current)
+                return { repos: [], session_count: 0, notice: NO_SESSION_NOTICE };
+              return postCospanCtl(sessionRef.current, { action: 'repos' });
+            },
+            async fetchBoard({ scope, repo, limit, offset, focusId } = {}) {
               if (!sessionRef.current) {
                 return {
                   workspace: '',
                   caller_session_id: null,
                   jobs: [],
-                  notice: 'Open a conversation session to view workspace tasks.',
+                  notice: NO_SESSION_NOTICE,
                 };
               }
-              return postCospanCtl(sessionRef.current, { action: 'list', scope });
+              return postCospanCtl(sessionRef.current, {
+                action: 'list',
+                scope,
+                repo,
+                limit,
+                offset,
+                focusId,
+              });
             },
-            async fetchDetail(jobId) {
+            async fetchDetail(jobId, repo) {
               if (!sessionRef.current) return { ok: false };
-              return postCospanCtl(sessionRef.current, { action: 'detail', id: jobId });
+              return postCospanCtl(sessionRef.current, { action: 'detail', id: jobId, repo });
             },
-            async cancelJob(jobId) {
+            async cancelJob(jobId, repo) {
               if (!sessionRef.current) {
                 return { ok: false, message: 'No active DSH session.' };
               }
-              return postCospanCtl(sessionRef.current, { action: 'cancel', id: jobId });
+              return postCospanCtl(sessionRef.current, { action: 'cancel', id: jobId, repo });
             },
-            async deleteJob(jobId) {
+            async deleteJob(jobId, repo) {
               if (!sessionRef.current) {
                 return { ok: false, message: 'No active DSH session.' };
               }
-              return postCospanCtl(sessionRef.current, { action: 'delete', id: jobId });
+              return postCospanCtl(sessionRef.current, { action: 'delete', id: jobId, repo });
             },
           };
 

@@ -5,21 +5,28 @@ import {
   cancelFlowDescendants,
   cancelJobTree,
   hasRunningDescendants,
+  settleFlowDescendants,
 } from '../../runtime/jobs/tree.mjs';
 import { readFlowGraph } from '../../runtime/flow/board-graph.mjs';
 import { diagnosticPacket, readTail } from '../../runtime/jobs/diagnostics.mjs';
 import {
   liveJobStatus,
   loadState,
-  loadTrajectoryJobs,
   pidAlive,
   repoRoot,
   unlinkJobArtifacts,
   updateTrajectoryState,
 } from '../../runtime/jobs/store.mjs';
+import {
+  flowMemberEntries,
+  globalBoardPage,
+  groupJobHeaders,
+  matchesSession,
+  trajectoryHeaders,
+} from './global-index.mjs';
 import { excerpt } from '../../runtime/observation.mjs';
 import { resolveFamilyTrajectories } from '../../runtime/jobs/repo-family.mjs';
-import { fileExistsRetry, readTextRetry } from '../../runtime/jobs/state-lock.mjs';
+import { readTextRetry } from '../../runtime/jobs/state-lock.mjs';
 import { DEFAULT_CANCEL_GRACE_MS } from '../../runtime/jobs/worker-shared.mjs';
 
 const PROMPT_PREVIEW_BYTES = 260;
@@ -168,22 +175,12 @@ function readCachedSpecMeta(specFile) {
   return meta;
 }
 
-function findJobInFamily(workspace, jobId) {
-  for (const entry of resolveFamilyTrajectories(workspace)) {
-    const job = loadTrajectoryJobs(entry.trajectory_dir).find((j) => j.id === jobId);
+function findJobInFamily(roots, jobId) {
+  for (const entry of workspaceEntries(roots)) {
+    const job = entry.jobs.find((j) => j.id === jobId);
     if (job) return { job, entry };
   }
   return null;
-}
-
-function extractCallerSummary(job, specMeta, normalizedCallerSessionId) {
-  const callerHost = job.caller_host || specMeta?.caller_host || null;
-  const callerSession = job.caller_session_id || specMeta?.caller_session_id || null;
-  return {
-    caller_host: callerHost,
-    caller_session_id: callerSession,
-    caller_match: Boolean(normalizedCallerSessionId && callerSession === normalizedCallerSessionId),
-  };
 }
 
 const FLOW_SUMMARY_KEYS = ['flow_id', 'parent_job_id', 'flow_stage', 'flow_role'];
@@ -197,8 +194,40 @@ function extractFlowSummary(job, familyEntry) {
   return out;
 }
 
-function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry = null) {
+const terminalCards = new Map();
+const terminalStatuses = new Set(['done', 'error', 'canceled', 'attention']);
+
+function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry) {
   const status = liveJobStatus(job);
+  const cacheKey = familyEntry.trajectory_dir + '/' + job.id;
+  const resultStat = job.result_file && fs.statSync(job.result_file, { throwIfNoEntry: false });
+  const resultMtime = resultStat?.mtimeMs ?? null;
+  let card = terminalCards.get(cacheKey);
+  if (
+    !card ||
+    card.status !== status ||
+    card.finished !== job.finished_at ||
+    card.resultMtime !== resultMtime ||
+    !terminalStatuses.has(status)
+  ) {
+    const item = hydrateCard(job, status, resultMtime !== null);
+    card = { item, status, finished: job.finished_at, resultMtime };
+    if (terminalStatuses.has(status)) {
+      // FIFO bounds long-lived sidecars without evicting every visible card at once.
+      if (terminalCards.size >= 1000) terminalCards.delete(terminalCards.keys().next().value);
+      terminalCards.set(cacheKey, card);
+    }
+  }
+  return {
+    ...card.item,
+    ...extractFlowSummary(job, familyEntry),
+    caller_match: Boolean(
+      normalizedCallerSessionId && card.item.caller_session_id === normalizedCallerSessionId
+    ),
+  };
+}
+
+function hydrateCard(job, status, hasResult) {
   const specMeta = readCachedSpecMeta(job.spec_file);
   const progress = readJsonSafe(job.progress_file);
   const { finishedAt, reason } = enrichTerminalFields(job, status);
@@ -213,15 +242,15 @@ function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry = null) {
     started_at: job.started_at || null,
     finished_at: finishedAt,
     elapsed_ms: computeElapsedMs(job.started_at, finishedAt, status),
-    ...extractCallerSummary(job, specMeta, normalizedCallerSessionId),
-    ...extractFlowSummary(job, familyEntry),
+    caller_host: job.caller_host || specMeta?.caller_host || null,
+    caller_session_id: job.caller_session_id || specMeta?.caller_session_id || null,
     prompt_preview: specMeta?.prompt_preview || '',
     ...extractBoardProgressSummary(progress),
     conversation_id: job.conversation_id || null,
     continued_from: job.continued_from || null,
     restarted_from: job.restarted_from || null,
     reason,
-    has_result: fileExistsRetry(job.result_file),
+    has_result: hasResult,
   };
 }
 
@@ -235,25 +264,77 @@ function compareBoardJobs(a, b) {
   return String(b.id || '').localeCompare(String(a.id || ''));
 }
 
-export function listWorkspaceBoard(workspaceInput, { callerSessionId = null } = {}) {
-  const workspace = resolveBoardWorkspace(workspaceInput);
-  const normalizedCaller =
-    typeof callerSessionId === 'string' && callerSessionId.trim() ? callerSessionId.trim() : null;
-  const seen = new Set();
-  const jobs = [];
-  for (const entry of resolveFamilyTrajectories(workspace)) {
-    for (const job of loadTrajectoryJobs(entry.trajectory_dir)) {
-      if (!job?.id || seen.has(job.id)) continue;
-      seen.add(job.id);
-      jobs.push(buildBoardJobItem(job, normalizedCaller, entry));
+function boardRoots(input) {
+  return [...new Set((Array.isArray(input) ? input : [input]).map(resolveBoardWorkspace))];
+}
+
+function workspaceEntries(roots) {
+  const entries = new Map();
+  for (const root of roots) {
+    for (const entry of resolveFamilyTrajectories(root)) {
+      if (!entries.has(entry.trajectory_dir)) {
+        entries.set(entry.trajectory_dir, {
+          ...entry,
+          jobs: trajectoryHeaders(entry.trajectory_dir),
+        });
+      }
     }
   }
-  jobs.sort(compareBoardJobs);
+  return [...entries.values()];
+}
+
+function nonnegativeInt(value, fallback) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+}
+
+function localBoardPage(workspaceInput) {
+  const roots = boardRoots(workspaceInput);
+  return { workspace: roots[0] || '', groups: groupJobHeaders(workspaceEntries(roots)) };
+}
+
+export function listWorkspaceBoard(workspaceInput, options = {}) {
+  const caller =
+    typeof options.callerSessionId === 'string' ? options.callerSessionId.trim() || null : null;
+  const sessionOnly = options.scope === 'session';
+  const global = sessionOnly || options.includeGlobalSession || options.repo;
+  const board = global
+    ? globalBoardPage(workspaceInput, sessionOnly ? null : options.repo)
+    : localBoardPage(workspaceInput);
+  let groups = board.groups;
+  if (sessionOnly) groups = groups.filter((g) => matchesSession(g, caller));
+  else if (options.includeGlobalSession) {
+    groups = groups.filter((g) => g.pinned || matchesSession(g, caller));
+  }
+
+  const running = groups.filter((g) => g.running);
+  const recent = groups
+    .filter((g) => !g.running)
+    .sort((a, b) => b.started - a.started || b.id.localeCompare(a.id));
+  const offset = nonnegativeInt(options.offset, 0);
+  const limit = nonnegativeInt(options.limit, recent.length);
+  const page = recent.slice(offset, offset + limit);
+  const end = offset + page.length;
+  // A long-running flow can finish below the cutoff while its page is open.
+  const focusIndex = options.focusId ? recent.findIndex((g) => g.id === options.focusId) : -1;
+  if (focusIndex >= 0 && (focusIndex < offset || focusIndex >= end)) page.push(recent[focusIndex]);
+  const remaining = Math.max(0, recent.length - end - Number(focusIndex >= end));
+  const jobs = [...running, ...page].flatMap((g) =>
+    g.members.map(({ job, entry }) => {
+      const item = buildBoardJobItem(job, caller, entry);
+      if (
+        job.id === g.id &&
+        (sessionOnly || (options.includeGlobalSession && matchesSession(g, caller)))
+      )
+        item.caller_match = true;
+      return item;
+    })
+  );
   return {
-    workspace,
-    caller_session_id: normalizedCaller,
+    workspace: board.workspace,
+    caller_session_id: caller,
     updated_at: new Date().toISOString(),
-    jobs,
+    jobs: jobs.sort(compareBoardJobs),
+    remaining,
   };
 }
 
@@ -275,12 +356,13 @@ function sanitizeProgressDetail(progress) {
 }
 
 export function readBoardJobDetail(workspaceInput, jobId) {
-  const workspace = resolveBoardWorkspace(workspaceInput);
+  const roots = boardRoots(workspaceInput);
+  const workspace = roots[0] || '';
   const targetId = typeof jobId === 'string' ? jobId.trim() : '';
   if (!targetId) {
     return { ok: false, workspace, job_id: null, error: 'Job ID is required.' };
   }
-  const found = findJobInFamily(workspace, targetId);
+  const found = findJobInFamily(roots, targetId);
   if (!found) {
     return {
       ok: false,
@@ -364,17 +446,62 @@ function tryCancelJobTree(targetId, targetWorkspace) {
   }
 }
 
+async function stopRemoteFlowChildren(roots, flowId, waitMs) {
+  const members = flowMemberEntries(roots, flowId);
+  const owner = members.find((e) => e.jobs.some((j) => j.id === flowId))?.repo_root;
+  const remote = members.filter((e) => e.repo_root !== owner);
+  if (!remote.length) return true;
+  const activeIds = new Set(
+    remote.flatMap((e) =>
+      e.jobs
+        .filter((j) => j.flow_id === flowId && j.status === 'running' && pidAlive(j.pid))
+        .map((j) => j.id)
+    )
+  );
+  const deadline = Date.now() + waitMs;
+  const remoteRoots = new Set(remote.map((e) => e.repo_root));
+  const result = await Promise.all(
+    [...remoteRoots].map((root) => settleFlowDescendants(flowId, root, waitMs))
+  );
+  if (result.some((r) => !r.ok)) return false;
+  // A worker publishes its status artifact before its terminal state record and process exit.
+  // The next delete must see the same settled workers as the cancel response.
+  while (
+    remote.some((e) =>
+      trajectoryHeaders(e.trajectory_dir).some(
+        (j) => activeIds.has(j.id) && (j.status === 'running' || pidAlive(j.pid))
+      )
+    )
+  ) {
+    if (Date.now() >= deadline) return false;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return true;
+}
+
 export async function cancelBoardJob(
   workspaceInput,
   jobId,
-  { waitMs = DEFAULT_CANCEL_GRACE_MS } = {}
+  { waitMs = DEFAULT_CANCEL_GRACE_MS, includeFlowRepos = false } = {}
 ) {
-  const workspace = resolveBoardWorkspace(workspaceInput);
+  const roots = boardRoots(workspaceInput);
   const targetId = typeof jobId === 'string' ? jobId.trim() : '';
   if (!targetId) return cancelFail(null, null, 'Job ID is required.');
-  const targetWorkspace = findJobInFamily(workspace, targetId)?.entry?.workspace_root || workspace;
+  const found = findJobInFamily(roots, targetId);
+  const targetWorkspace = found?.entry.workspace_root;
+  if (!targetWorkspace)
+    return cancelFail(targetId, null, `no job "${targetId}" in this repository`);
   const req = tryCancelJobTree(targetId, targetWorkspace);
   if (!req.ok) return cancelFail(targetId, req.status || null, req.error || 'Unable to cancel.');
+  if (includeFlowRepos && found.job.target === 'flow') {
+    if (!(await stopRemoteFlowChildren(roots, targetId, waitMs))) {
+      return cancelFail(
+        targetId,
+        'running',
+        'Cancellation requested. Some flow children could not be stopped.'
+      );
+    }
+  }
   const hasDesc =
     Boolean(req.descendants?.length) || hasRunningDescendants(targetId, targetWorkspace);
   if (!req.changed && !hasDesc) {
@@ -392,25 +519,26 @@ function isJobActive(job) {
   return liveJobStatus(job) === 'running' || pidAlive(job?.pid);
 }
 
-function collectDeletionBuckets(workspace, targetId) {
+function collectDeletionBuckets(roots, targetId, includeFlowRepos) {
   const buckets = [];
   let hasRunning = false;
-  for (const entry of resolveFamilyTrajectories(workspace)) {
-    const matched = loadTrajectoryJobs(entry.trajectory_dir).filter((j) =>
-      matchesDeletionTarget(j, targetId)
-    );
+  const entries = includeFlowRepos ? flowMemberEntries(roots, targetId) : workspaceEntries(roots);
+  for (const entry of entries) {
+    const matched = entry.jobs.filter((j) => matchesDeletionTarget(j, targetId));
     if (!matched.length) continue;
     if (matched.some(isJobActive)) hasRunning = true;
-    buckets.push(entry);
+    // Remove the parent last so an interrupted deletion can be retried from the same flow.
+    if (matched.some((j) => j.id === targetId)) buckets.push(entry);
+    else buckets.unshift(entry);
   }
   return { buckets, hasRunning };
 }
 
-export function deleteBoardJob(workspaceInput, jobId) {
-  const workspace = resolveBoardWorkspace(workspaceInput);
+export function deleteBoardJob(workspaceInput, jobId, { includeFlowRepos = false } = {}) {
+  const roots = boardRoots(workspaceInput);
   const targetId = typeof jobId === 'string' ? jobId.trim() : '';
   if (!targetId) return cancelFail(null, null, 'Job ID is required.');
-  const { buckets, hasRunning } = collectDeletionBuckets(workspace, targetId);
+  const { buckets, hasRunning } = collectDeletionBuckets(roots, targetId, includeFlowRepos);
   if (!buckets.length) {
     return cancelFail(targetId, null, `No job "${targetId}" recorded in this workspace.`);
   }
@@ -444,6 +572,7 @@ export function deleteBoardJob(workspaceInput, jobId) {
     for (const v of res.removed) {
       unlinkJobArtifacts(v);
       if (v.spec_file) specMetaCache.delete(v.spec_file);
+      terminalCards.delete(entry.trajectory_dir + '/' + v.id);
       deletedIds.push(v.id);
     }
   }

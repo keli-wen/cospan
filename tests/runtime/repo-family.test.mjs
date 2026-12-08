@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { listGlobalRepos } from '../../src/hosts/sidebar/global-index.mjs';
 import { apply as applyDshPlugin } from '../../dsh/index.mjs';
 import { terminateVerifiedWorker } from '../../src/runtime/jobs/tree.mjs';
 import { pidAlive } from '../../src/runtime/jobs/store.mjs';
@@ -39,6 +40,8 @@ function runCospanInHome(args, { cwd, home, env = {} }) {
       COSPAN_CONFIG_DIR: home,
       AGY_BIN: FAKE_AGY,
       CODEX_BIN: FAKE_CODEX,
+      COSPAN_FLOW_ID: '',
+      COSPAN_PARENT_JOB_ID: '',
       COSPAN_CALLER_HOST: '',
       COSPAN_CALLER_SESSION_ID: '',
       ANTIGRAVITY_CONVERSATION_ID: '',
@@ -155,6 +158,14 @@ test('repo-family keeps CLI isolated, handles subdirs, and falls back cleanly', 
     clearRepoFamilyCaches();
     const nestedWtSubdir = path.join(wtDir, 'packages', 'sub');
     fs.mkdirSync(nestedWtSubdir, { recursive: true });
+    // The unregistered active worktree must pin its source checkout and history only once.
+    const { repos } = listGlobalRepos(nestedWtSubdir);
+    assert.deepEqual(
+      repos.map((r) => [r.workspace_root, r.pinned, r.total]),
+      [[fs.realpathSync(mainRepo), true, 2]]
+    );
+    const page = listWorkspaceBoard(nestedWtSubdir, { repo: repos[0].workspace_root, limit: 8 });
+    assert.deepEqual(new Set(page.jobs.map((j) => j.id)), new Set([mainJobId, wtJobId]));
     const boardFromSubdir = listWorkspaceBoard(nestedWtSubdir, { callerSessionId: 'sess-a' });
     assert.equal(boardFromSubdir.jobs.length, 2);
     assert.equal(boardFromSubdir.jobs.find((j) => j.id === wtJobId).worktree_name, null);

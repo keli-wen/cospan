@@ -10,6 +10,7 @@ const CospanBoard = (function () {
   const KINDS = ['all', 'flow', 'job'];
   const CAP_STORAGE_KEY = 'cospan-board-cap-open';
   const FV = CospanFlowView;
+  let mountId = 0;
 
   const I18N = {
     zh: {
@@ -18,19 +19,27 @@ const CospanBoard = (function () {
       capHintInsert: '点击任意工具填入下方输入框',
       tasksTitle: '委派任务',
       scopeSession: '本会话',
-      scopeWorkspace: '工作区',
+      scopeAll: '全部',
+      scopeLabel: '任务范围',
+      otherRepos: '其他仓库',
+      emptyRepo: '这个仓库还没有委派任务',
+      runningCount: (n) => `${n} 个运行中`,
+      totalCount: (n) => `共 ${n} 条`,
+      showMore: (n) => `再加载 10 条（剩余 ${n} 条）`,
+      showLess: '收起多余',
       emptySessionTitle: '当前会话暂无委派任务',
-      emptySessionSub: '同工作区其他会话仍有委派记录。',
-      emptyWorkspaceTitle: '当前工作区暂无委派任务',
+
+      emptyWorkspaceTitle: '暂无委派任务',
       emptyWorkspaceSub:
         '通过 cospan 向 agy / codex / claude / dsh / grok 派发任务或运行 flow 工作流时，会实时显示在这里。',
       waitingSessionTitle: '等待打开会话',
-      showWorkspaceBtn: (n) => `查看工作区全部 (${n})`,
-      kindLabels: { all: '全部', flow: 'Flow', job: '任务' },
+      showAllRepos: '查看全部仓库',
+      kindLabels: { all: '全部', flow: '流程', job: '任务' },
       filesTouched: (n) => `改动了 ${n} 个文件`,
       kindFilterTip: '按类型筛选',
-      emptyKindTitle: (k) => (k === 'flow' ? '这里还没有 flow' : '这里只有 flow'),
-      emptyKindSub: '换个类型，或者切到工作区看看。',
+      emptyKindTitle: (k) => (k === 'flow' ? '这里还没有流程' : '这里还没有任务'),
+      emptyPageKind: (k) => (k === 'flow' ? '本页没有流程' : '本页没有任务'),
+      emptyKindSub: '可以切换类型查看其他记录。',
       showAllKinds: (n) => `显示全部 (${n})`,
       queryLabel: '提问',
       replyLabel: '回复',
@@ -66,7 +75,7 @@ const CospanBoard = (function () {
       minsAgo: (m) => `${m} 分钟前`,
       yesterday: '昨天',
       monthDay: (m, d) => `${m}月${d}日`,
-      refreshTip: '刷新当前工作区委派记录',
+      refreshTip: '刷新委派记录',
       langTip: '切换中英文',
       took: (d) => `用时 ${d}`,
       failedSnippet: '执行失败',
@@ -92,19 +101,27 @@ const CospanBoard = (function () {
       capHintInsert: 'Click any target to insert into input',
       tasksTitle: 'Tasks',
       scopeSession: 'Session',
-      scopeWorkspace: 'Workspace',
+      scopeAll: 'All',
+      scopeLabel: 'Task scope',
+      otherRepos: 'Other repos',
+      emptyRepo: 'No tasks in this repo yet',
+      runningCount: (n) => `${n} running`,
+      totalCount: (n) => `${n} total`,
+      showMore: (n) => `Show 10 more (${n} remaining)`,
+      showLess: 'Show less',
       emptySessionTitle: 'No tasks in this session',
-      emptySessionSub: 'Tasks delegated from other sessions exist in this workspace.',
+
       emptyWorkspaceTitle: 'No delegated tasks yet',
       emptyWorkspaceSub:
         'Tasks dispatched via cospan to agy, codex, claude, dsh, grok, or flow workflows appear here.',
       waitingSessionTitle: 'Waiting for active session',
-      showWorkspaceBtn: (n) => `Show workspace (${n})`,
+      showAllRepos: 'Show all repos',
       kindLabels: { all: 'All', flow: 'Flows', job: 'Jobs' },
       filesTouched: (n) => `Touched ${n} file${n === 1 ? '' : 's'}`,
       kindFilterTip: 'Filter by type',
-      emptyKindTitle: (k) => (k === 'flow' ? 'No flows here yet' : 'Only flows here'),
-      emptyKindSub: 'Pick another type, or switch to the workspace.',
+      emptyKindTitle: (k) => (k === 'flow' ? 'No flows here yet' : 'No jobs here yet'),
+      emptyPageKind: (k) => (k === 'flow' ? 'No flows on this page' : 'No jobs on this page'),
+      emptyKindSub: 'Choose another type to see more tasks.',
       showAllKinds: (n) => `Show all (${n})`,
       queryLabel: 'Query',
       replyLabel: 'Reply',
@@ -141,7 +158,7 @@ const CospanBoard = (function () {
       yesterday: 'Yesterday',
       monthDay: (m, d) =>
         `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]} ${d}`,
-      refreshTip: 'Refresh workspace delegations',
+      refreshTip: 'Refresh tasks',
       langTip: 'Switch language',
       took: (d) => `took ${d}`,
       failedSnippet: 'Failed',
@@ -565,14 +582,6 @@ const CospanBoard = (function () {
     return compact;
   }
 
-  function formatWorkspaceLabel(raw) {
-    const s = String(raw || '').trim();
-    if (!s) return 'Active workspace';
-    const parts = s.replace(/\/+$/, '').split('/').filter(Boolean);
-    if (parts.length <= 2) return s;
-    return `…/${parts.slice(-2).join('/')}`;
-  }
-
   function formatActivityItem(act) {
     if (!act) return '';
     if (typeof act === 'string') return act.trim();
@@ -782,16 +791,27 @@ const CospanBoard = (function () {
     const host = adapter && adapter.host === 'dsh' ? 'dsh' : 'agy';
     const initial = (adapter && adapter.getInitialState && adapter.getInitialState()) || {};
 
+    const boardId = `cospan-board-${++mountId}`;
+    let repoSerial = 0;
+    let generation = 0;
+    const isCurrent = (version) => !state.destroyed && version === generation;
     const detailInflight = new Map();
-    const opening = new Set();
+    const opening = new Map();
     const state = {
       destroyed: false,
       lang: readSavedLang(),
       kind: readSavedKind(),
       capExpanded: readSavedCapOpen(),
-      scope: 'workspace',
+      scope: 'all',
       userPinnedScope: false,
-      lastAutoSessionId: initial.sessionId || null,
+      pages: new Map(),
+      pinned: [],
+      indexReady: false,
+      sessionCount: 0,
+      sessionBoard: null,
+      running: 0,
+      showRepoPills: false,
+      intersecting: true,
       workspace: initial.workspaceLabel || '',
       callerSessionId: initial.sessionId || null,
       jobs: [],
@@ -804,7 +824,6 @@ const CospanBoard = (function () {
       expanded: new Set(),
       expandedBlocks: new Set(),
       details: new Map(),
-      detailLoading: new Set(),
       detailQueued: new Set(),
       canceling: new Set(),
       deleting: new Set(),
@@ -901,13 +920,15 @@ const CospanBoard = (function () {
     const sessionCountEl = el('span', 'cospan-seg-count', '0');
     sessionBtn.append(sessionBtnText, sessionCountEl);
 
-    const workspaceBtn = el('button', 'cospan-seg-btn');
-    workspaceBtn.type = 'button';
-    workspaceBtn.setAttribute('role', 'tab');
-    const workspaceBtnText = el('span');
-    const workspaceCountEl = el('span', 'cospan-seg-count', '0');
-    workspaceBtn.append(workspaceBtnText, workspaceCountEl);
-    segmented.append(sessionBtn, workspaceBtn);
+    const allBtn = el('button', 'cospan-seg-btn');
+    allBtn.type = 'button';
+    allBtn.setAttribute('role', 'tab');
+    const allBtnText = el('span');
+    const runningDot = el('span', 'cospan-running-dot');
+    runningDot.hidden = true;
+    runningDot.setAttribute('role', 'img');
+    allBtn.append(allBtnText, runningDot);
+    segmented.append(sessionBtn, allBtn);
 
     const refreshBtn = el('button', 'cospan-icon-btn');
     refreshBtn.type = 'button';
@@ -919,10 +940,6 @@ const CospanBoard = (function () {
     sectionBar.append(sectionTitle, sectionControls);
 
     const stripRow = el('div', 'cospan-strip-row');
-    // The path sits under the scope switch it qualifies and loses its head first, never the repo.
-    const workspaceStrip = el('div', 'cospan-workspace-strip cospan-mono');
-    const workspacePath = el('span', 'cospan-workspace-path');
-    workspaceStrip.appendChild(workspacePath);
     const kindTabs = el('div', 'cospan-kind-tabs');
     kindTabs.setAttribute('role', 'tablist');
     const kindBtns = KINDS.map((kind) => {
@@ -936,10 +953,35 @@ const CospanBoard = (function () {
       kindTabs.appendChild(btn);
       return { kind, btn, label, count };
     });
-    stripRow.append(kindTabs, workspaceStrip);
+    const sessionRoots = el('span', 'cospan-session-roots');
+    stripRow.append(kindTabs, sessionRoots);
     const errorBanner = el('div', 'cospan-error-banner');
     errorBanner.hidden = true;
     const listEl = el('div', 'cospan-task-list');
+    listEl.id = boardId + '-list';
+    listEl.setAttribute('role', 'tabpanel');
+    for (const [scope, btn] of [
+      ['session', sessionBtn],
+      ['all', allBtn],
+    ]) {
+      btn.id = boardId + '-' + scope;
+      btn.setAttribute('aria-controls', listEl.id);
+    }
+    for (const group of [segmented, kindTabs]) {
+      group.addEventListener('keydown', (event) => {
+        const tabs = Array.from(group.children);
+        const pos = tabs.indexOf(event.target);
+        const next = { ArrowRight: pos + 1, ArrowLeft: pos - 1, Home: 0, End: tabs.length - 1 }[
+          event.key
+        ];
+        if (pos < 0 || next === undefined) return;
+        event.preventDefault();
+        const tab = tabs[(next + tabs.length) % tabs.length];
+        tab.focus();
+        tab.click();
+      });
+    }
+    errorBanner.setAttribute('role', 'alert');
     section.append(sectionBar, stripRow, errorBanner, listEl);
     scrollEl.append(capCard, section);
 
@@ -979,13 +1021,14 @@ const CospanBoard = (function () {
       renderAll();
     }
 
-    const scopedTop = () =>
-      state.scope === 'session' ? state.groups.top.filter((j) => j.caller_match) : state.groups.top;
-
-    function applyScopeSelection(nextScope, pinned) {
-      state.scope = nextScope === 'session' ? 'session' : 'workspace';
-      if (pinned) state.userPinnedScope = true;
+    function applyScopeSelection(nextScope) {
+      const scope = nextScope === 'session' ? 'session' : 'all';
+      state.userPinnedScope = true;
+      if (state.scope === scope) return;
+      invalidateRequests();
+      state.scope = scope;
       renderAll();
+      void refresh();
     }
 
     capToggle.addEventListener('click', () => {
@@ -1008,8 +1051,8 @@ const CospanBoard = (function () {
       renderAll();
     });
 
-    sessionBtn.addEventListener('click', () => applyScopeSelection('session', true));
-    workspaceBtn.addEventListener('click', () => applyScopeSelection('workspace', true));
+    sessionBtn.addEventListener('click', () => applyScopeSelection('session'));
+    allBtn.addEventListener('click', () => applyScopeSelection('all'));
     refreshBtn.addEventListener('click', () => {
       void handleManualRefresh();
     });
@@ -1030,29 +1073,30 @@ const CospanBoard = (function () {
     // Resolves when this job's record settles, including a fetch that is already in flight.
     function loadDetail(jobId, force) {
       if (state.destroyed || !adapter || !adapter.fetchDetail) return Promise.resolve();
-      if (state.detailLoading.has(jobId)) {
+      const pending = detailInflight.get(jobId);
+      if (pending) {
         if (force) state.detailQueued.add(jobId);
-        return detailInflight.get(jobId) || Promise.resolve();
+        return pending.promise;
       }
-      const pending = fetchDetailOnce(jobId);
-      detailInflight.set(jobId, pending);
-      return pending;
+      const job = findJob(jobId);
+      if (!job || job.placeholder) return Promise.resolve();
+      const request = {};
+      detailInflight.set(jobId, request);
+      request.promise = fetchDetailOnce(job, request);
+      return request.promise;
     }
 
-    async function fetchDetailOnce(jobId) {
-      state.detailLoading.add(jobId);
+    async function fetchDetailOnce(job, request) {
+      const jobId = job.id;
+      let detail;
       try {
-        const detail = await adapter.fetchDetail(jobId);
-        if (!state.destroyed && detail && detail.ok !== false) {
-          state.details.set(jobId, detail);
-        }
+        detail = await adapter.fetchDetail(jobId, job.workspace_root);
       } catch {
-        /* ignore */
-      } finally {
-        state.detailLoading.delete(jobId);
-        detailInflight.delete(jobId);
+        /* A subsequent visible poll retries a missing detail. */
       }
-      if (state.destroyed) return;
+      if (state.destroyed || detailInflight.get(jobId) !== request) return;
+      detailInflight.delete(jobId);
+      if (detail && detail.ok !== false) state.details.set(jobId, detail);
       renderCardById(jobId);
       if (state.detailQueued.has(jobId)) {
         const stillRelevant = isDetailWanted(jobId) && Boolean(findJob(jobId));
@@ -1074,11 +1118,13 @@ const CospanBoard = (function () {
         return;
       }
       if (opening.has(key)) return;
-      opening.add(key);
+      const intent = { jobId };
+      opening.set(key, intent);
       const wait = new Promise((resolve) => setTimeout(resolve, OPEN_WAIT_MS));
       void Promise.race([loadDetail(jobId, false), wait]).then(() => {
+        if (state.destroyed || opening.get(key) !== intent) return;
         opening.delete(key);
-        if (!state.destroyed) open();
+        if (findJob(jobId)) open();
       });
     }
 
@@ -1125,18 +1171,22 @@ const CospanBoard = (function () {
 
     async function handleCancel(jobId) {
       if (state.destroyed || !adapter || !adapter.cancelJob || state.canceling.has(jobId)) return;
+      const job = findJob(jobId);
+      if (!job || job.placeholder) return;
+      const version = generation;
       state.canceling.add(jobId);
       renderCardById(jobId);
       let cancelError = '';
       try {
-        const res = await adapter.cancelJob(jobId);
+        const res = await adapter.cancelJob(jobId, job.workspace_root);
         if (res && res.ok === false && res.message) cancelError = res.message;
       } catch (err) {
         cancelError = (err && err.message) || 'Failed to cancel task.';
-      } finally {
+      }
+      if (isCurrent(version)) {
         state.canceling.delete(jobId);
         await refresh();
-        if (!state.destroyed && cancelError) setError(cancelError);
+        if (isCurrent(version) && cancelError) setError(cancelError);
       }
     }
 
@@ -1151,19 +1201,23 @@ const CospanBoard = (function () {
 
     async function handleDelete(jobId) {
       if (state.destroyed || !canDelete() || state.deleting.has(jobId)) return;
+      const job = findJob(jobId);
+      if (!job || job.status === 'running') return;
+      const version = generation;
       state.deleting.add(jobId);
       renderCardById(jobId);
       let deleteError = '';
       try {
-        const res = await adapter.deleteJob(jobId);
+        const res = await adapter.deleteJob(jobId, job.workspace_root);
         if (res && res.ok === false) {
           deleteError = res.message || res.error || 'Failed to delete task.';
         }
       } catch (err) {
         deleteError = (err && err.message) || 'Failed to delete task.';
-      } finally {
+      }
+      if (isCurrent(version)) {
         state.deleting.delete(jobId);
-        if (!state.destroyed && !deleteError) {
+        if (!deleteError) {
           state.expanded.delete(jobId);
           state.detailQueued.delete(jobId);
           state.details.delete(jobId);
@@ -1171,7 +1225,7 @@ const CospanBoard = (function () {
           if (state.view === jobId) closePage();
         }
         await refresh();
-        if (!state.destroyed && deleteError) setError(deleteError);
+        if (isCurrent(version) && deleteError) setError(deleteError);
       }
     }
 
@@ -1449,6 +1503,35 @@ const CospanBoard = (function () {
       detailRec.chips.hidden = detailRec.chips.children.length === 0;
     }
 
+    function jobActionText(job, action) {
+      const trace = action === 'trace';
+      // Only a single known primary workspace makes an unqualified command unambiguous.
+      const cwd = job.workspace_root;
+      const qualify =
+        cwd &&
+        (cwd !== (state.workspace || state.pinned[0]?.workspace_root) || state.pinned.length !== 1);
+      if (canInsert()) {
+        const where = qualify ? ` in workspace ${JSON.stringify(cwd)}` : '';
+        return trace
+          ? `/cospan-flow Inspect trace for ${job.id}${where} `
+          : `/cospan-${job.target || 'agy'} Continue task ${job.id}${where}: `;
+      }
+      const windows = /^(?:[a-z]:[\\/]|\\\\|\/\/)/iu.test(cwd || state.workspace);
+      // PowerShell recognizes typographic apostrophes as string delimiters too.
+      const literal = (text) =>
+        windows
+          ? "'" + text.replace(/['‘’‚‛]/gu, '$&$&') + "'"
+          : "'" + text.replace(/'/gu, "'\\''") + "'";
+      const id = /^[\w.-]+$/u.test(job.id) ? job.id : literal(job.id);
+      const cmd = trace
+        ? `cospan flow trace ${id} --markdown`
+        : `cospan continue --id ${id} --prompt "..."`;
+      if (!qualify) return cmd;
+      return windows
+        ? `Set-Location -LiteralPath ${literal(cwd)}; if ($?) { ${cmd} }`
+        : `cd ${literal(cwd)} && ${cmd}`;
+    }
+
     function updateDetailFooter(detailRec, job, opts) {
       const tr = t();
       const isRunning = job.status === 'running';
@@ -1513,9 +1596,7 @@ const CospanBoard = (function () {
       const insert = canInsert();
       const contKey = `cont:${job.id}`;
       const contCopied = state.copiedKeys.has(contKey);
-      const contDraft = insert
-        ? `/cospan-${job.target || 'agy'} Continue task ${job.id}: `
-        : `cospan continue --id ${job.id} --prompt "..."`;
+      const contDraft = jobActionText(job, 'continue');
       const contLabel = insert ? tr.continueInsert : tr.continueCopy;
       const doneLabel = insert ? tr.insertedInline : tr.copiedInline;
       detailRec.contKey = contKey;
@@ -1582,7 +1663,7 @@ const CospanBoard = (function () {
         (detail && detail.progress && detail.progress.latest_text) ||
         job.latest_text ||
         (detail && detail.log_tail) ||
-        (state.detailLoading.has(job.id) ? tr.loadingDetail : tr.noReplyYet);
+        (detailInflight.has(job.id) ? tr.loadingDetail : tr.noReplyYet);
       const rText = isRunning
         ? (detail && detail.progress && detail.progress.latest_text) ||
           job.latest_text ||
@@ -1620,7 +1701,8 @@ const CospanBoard = (function () {
       durEl.appendChild(svgNode(VEC.clock));
       const durText = el('span');
       durEl.appendChild(durText);
-      metaEl.append(modelEl, dotEl, snippetEl, durEl);
+      const repoPill = el('span', 'cospan-repo-pill');
+      metaEl.append(repoPill, modelEl, dotEl, snippetEl, durEl);
       main.append(titleEl, metaEl);
 
       const right = el('span', 'cospan-task-right');
@@ -1653,6 +1735,7 @@ const CospanBoard = (function () {
         summary,
         iconBox,
         titleEl,
+        repoPill,
         modelEl,
         dotEl,
         snippetEl,
@@ -1752,6 +1835,14 @@ const CospanBoard = (function () {
 
       const title = job.prompt_preview || (job.placeholder ? L().unknownFlow : job.id);
       setText(rec.titleEl, title);
+      rec.repoPill.hidden = !state.showRepoPills || !job.workspace_root;
+      if (!rec.repoPill.hidden) {
+        rec.repoPill.title = job.workspace_root;
+        setText(
+          rec.repoPill,
+          job.workspace_root.split(/[\\/]/u).filter(Boolean).pop() || job.workspace_root
+        );
+      }
       updateRowMeta(rec, job);
       const tip = buildMetaTooltip(job, tr);
       if (rec.tipSig !== tip) {
@@ -1760,14 +1851,14 @@ const CospanBoard = (function () {
       }
       updateRowTime(rec.timeEl, job);
 
-      const statusSig = `${job.status}:${state.lang}`;
+      const statusSig = job.status;
       if (rec.statusSig !== statusSig) {
-        const stKey = statusKey(job.status);
         rec.statusEl.innerHTML = statusMarkup(job.status);
-        rec.statusEl.title =
-          L().state[stKey === 'attention' ? (isFlow ? 'blocked' : 'attention') : stKey] || '';
+
         rec.statusSig = statusSig;
       }
+      const stKey = statusKey(job.status);
+      rec.statusEl.title = L().state[stKey === 'attention' && isFlow ? 'blocked' : stKey] || '';
 
       if (!isExpanded) {
         if (rec.detail) {
@@ -1836,6 +1927,13 @@ const CospanBoard = (function () {
     function openPage(flowId) {
       state.listScroll = scrollEl.scrollTop || 0;
       state.view = flowId;
+      // A poll started before this click may omit a newly terminal flow.
+      if (state.scope === 'all') {
+        for (const page of state.pages.values()) {
+          if (page.request && page.groups?.top.some((job) => job.id === flowId))
+            void loadRepo(page, true);
+        }
+      }
       state.entered = new Set(
         state.groups.top.filter((j) => j.id !== flowId && j.status === 'running').map((j) => j.id)
       );
@@ -1857,6 +1955,9 @@ const CospanBoard = (function () {
       clearConfirm(state.stopConfirm);
       clearConfirm(state.deleteConfirm, flowId);
       pageWrap.hidden = true;
+      pageScrollEl.replaceChildren();
+      barEl.replaceChildren();
+      flowDetailRecs.clear();
       scrollEl.hidden = false;
       root.dataset.view = 'list';
       renderAll();
@@ -2000,6 +2101,7 @@ const CospanBoard = (function () {
       if (!rec) {
         rec = createDetailRecord(shown.id);
         flowDetailRecs.set(shown.id, rec);
+        if (!state.details.has(shown.id)) void loadDetail(shown.id, false);
       }
       updateDetailRecord(rec, shown, { inFlow: true });
       const extras = [attemptsV(model.flow.id, row, shown, label), chainV(model, shown)].filter(
@@ -2011,9 +2113,6 @@ const CospanBoard = (function () {
       FV.patch(rec.spawned, spawned ? [spawned] : []);
       rec.spawned.hidden = !spawned;
       state.pageDetailIds.add(shown.id);
-      if (!state.details.has(shown.id) && !state.detailLoading.has(shown.id)) {
-        void loadDetail(shown.id, false);
-      }
       return rec.wrap;
     }
 
@@ -2547,7 +2646,7 @@ const CospanBoard = (function () {
       }
       if (flow.placeholder) return null;
       const text = stripFlowFooter(detail && detail.result_text);
-      if (!text && !state.detailLoading.has(flow.id)) return null;
+      if (!text && !detailInflight.has(flow.id)) return null;
       return qaCardV({
         key: 'result',
         kind: 'reply',
@@ -2564,9 +2663,7 @@ const CospanBoard = (function () {
       const insert = canInsert();
       const copyKey = `trace:${flow.id}`;
       const copied = state.copiedKeys.has(copyKey);
-      const draft = insert
-        ? `/cospan-flow Inspect trace for ${flow.id} `
-        : `cospan flow trace ${flow.id} --markdown`;
+      const draft = jobActionText(flow, 'trace');
       return hv(
         'footer',
         { key: 'foot', class: 'fp-foot' },
@@ -2746,31 +2843,40 @@ const CospanBoard = (function () {
       }
 
       setText(sectionTitleText, tr.tasksTitle);
-      const top = state.groups.top;
       setText(sessionBtnText, tr.scopeSession);
-      setText(workspaceBtnText, tr.scopeWorkspace);
-      setText(sessionCountEl, String(top.filter((j) => j.caller_match).length));
-      setText(workspaceCountEl, String(top.length));
-      sessionBtn.dataset.active = String(state.scope === 'session');
-      workspaceBtn.dataset.active = String(state.scope === 'workspace');
-      sessionBtn.setAttribute('aria-selected', String(state.scope === 'session'));
-      workspaceBtn.setAttribute('aria-selected', String(state.scope === 'workspace'));
+      setText(allBtnText, tr.scopeAll);
+      setText(sessionCountEl, state.sessionCount);
+      runningDot.hidden = !state.running;
+      runningDot.setAttribute('aria-label', tr.runningCount(state.running));
+      segmented.setAttribute('aria-label', tr.scopeLabel);
+      const inSession = state.scope === 'session';
+      sessionRoots.hidden = !inSession || state.pinned.length < 2;
+      if (!sessionRoots.hidden) {
+        setText(sessionRoots, `${state.pinned[0].label} (+${state.pinned.length - 1})`);
+        sessionRoots.title = state.pinned.map((repo) => repo.workspace_root).join('\n');
+      }
+      for (const [btn, active] of [
+        [sessionBtn, inSession],
+        [allBtn, !inSession],
+      ]) {
+        btn.dataset.active = String(active);
+        btn.setAttribute('aria-selected', String(active));
+        btn.tabIndex = active ? 0 : -1;
+      }
+      listEl.setAttribute('aria-labelledby', inSession ? sessionBtn.id : allBtn.id);
 
       refreshBtn.dataset.refreshing = String(state.manualRefreshing);
       refreshBtn.title = tr.refreshTip;
       refreshBtn.setAttribute('aria-label', tr.refreshTip);
 
-      setText(workspacePath, formatWorkspaceLabel(state.workspace));
-      workspaceStrip.title = state.workspace || '';
-      const scoped = scopedTop();
+      const scoped = state.groups.top;
       kindTabs.setAttribute('aria-label', tr.kindFilterTip);
       for (const k of kindBtns) {
-        const n =
-          k.kind === 'all' ? scoped.length : scoped.filter((j) => kindOf(j) === k.kind).length;
         setText(k.label, tr.kindLabels[k.kind]);
         // "All" would only repeat the scope count above it.
-        k.count.hidden = k.kind === 'all';
-        setText(k.count, String(n));
+        k.count.hidden = k.kind === 'all' || !inSession;
+        setText(k.count, k.count.hidden ? '' : scoped.filter((j) => kindOf(j) === k.kind).length);
+        k.btn.tabIndex = state.kind === k.kind ? 0 : -1;
         k.btn.dataset.active = String(state.kind === k.kind);
         k.btn.setAttribute('aria-selected', String(state.kind === k.kind));
       }
@@ -2778,89 +2884,203 @@ const CospanBoard = (function () {
       setText(errorBanner, state.error || '');
     }
 
-    function renderEmptyState(visibleJobs, scoped) {
-      if (visibleJobs.length > 0) return false;
+    function emptyStateV() {
       const tr = t();
-      cardRecords.clear();
-      listEl.textContent = '';
-      const box = el('div', 'cospan-empty-state');
+      const inSession = state.scope === 'session';
+      if (!state.indexReady || (inSession && !state.sessionBoard)) return [];
+      let title = inSession ? tr.emptySessionTitle : tr.emptyWorkspaceTitle;
+      let sub = inSession ? '' : tr.emptyWorkspaceSub;
+      let button = null;
       if (state.notice) {
-        box.append(
-          el('div', 'cospan-empty-title', tr.waitingSessionTitle),
-          el('div', 'cospan-empty-sub', state.notice)
+        title = tr.waitingSessionTitle;
+        sub = state.notice;
+      } else if (state.groups.top.length) {
+        title = tr.emptyKindTitle(state.kind);
+        sub = tr.emptyKindSub;
+        button = hv(
+          'button',
+          {
+            class: 'cospan-action-btn',
+            attrs: { type: 'button' },
+            onclick: () => applyKindSelection('all'),
+          },
+          tr.showAllKinds(state.groups.top.length)
         );
-      } else if (state.kind !== 'all' && scoped.length > 0) {
-        box.append(
-          el('div', 'cospan-empty-title', tr.emptyKindTitle(state.kind)),
-          el('div', 'cospan-empty-sub', tr.emptyKindSub)
-        );
-        const btn = el('button', 'cospan-action-btn', tr.showAllKinds(scoped.length));
-        btn.type = 'button';
-        btn.addEventListener('click', () => applyKindSelection('all'));
-        box.appendChild(btn);
-      } else if (state.scope === 'session' && state.groups.top.length > 0) {
-        box.append(
-          el('div', 'cospan-empty-title', tr.emptySessionTitle),
-          el('div', 'cospan-empty-sub', tr.emptySessionSub)
-        );
-        const btn = el('button', 'cospan-action-btn', tr.showWorkspaceBtn(state.groups.top.length));
-        btn.type = 'button';
-        btn.addEventListener('click', () => applyScopeSelection('workspace', true));
-        box.appendChild(btn);
-      } else {
-        box.append(
-          el('div', 'cospan-empty-title', tr.emptyWorkspaceTitle),
-          el('div', 'cospan-empty-sub', tr.emptyWorkspaceSub)
+      } else if (inSession && state.pages.size) {
+        button = hv(
+          'button',
+          {
+            class: 'cospan-action-btn',
+            attrs: { type: 'button' },
+            onclick: () => applyScopeSelection('all'),
+          },
+          tr.showAllRepos
         );
       }
-      listEl.appendChild(box);
-      return true;
+      return [
+        hv(
+          'div',
+          { key: 'empty', class: 'cospan-empty-state' },
+          hv('div', { class: 'cospan-empty-title' }, title),
+          sub && hv('div', { class: 'cospan-empty-sub' }, sub),
+          button
+        ),
+      ];
+    }
+
+    function cardNodes(jobs, visible) {
+      const nodes = [];
+      for (const job of jobs) {
+        if (state.kind !== 'all' && kindOf(job) !== state.kind) continue;
+        visible.add(job.id);
+        let rec = cardRecords.get(job.id);
+        if (!rec) {
+          rec = createCardRecord(job.id);
+          cardRecords.set(job.id, rec);
+        }
+        updateCardRecord(rec, job);
+        nodes.push(hv('article', { node: rec.card }));
+      }
+      return nodes;
+    }
+
+    function repoV(page, visible) {
+      const tr = t();
+      const { workspace_root: repo, label, running, total } = page.info;
+      const open = page.wanted && Boolean(page.board);
+      const header = hv(
+        'button',
+        {
+          key: 'toggle',
+          class: 'cospan-repo-toggle',
+          attrs: {
+            type: 'button',
+            title: repo,
+            'aria-label': [label, running && tr.runningCount(running), tr.totalCount(total)]
+              .filter(Boolean)
+              .join(', '),
+            'aria-expanded': String(open),
+            'aria-controls': page.id,
+            'aria-busy': page.waiting ? 'true' : null,
+          },
+          onclick: () => toggleRepo(page),
+        },
+        chevV(open, 'right'),
+        hv('span', { key: 'name', class: 'cospan-repo-name' }, label),
+        running
+          ? hv(
+              'span',
+              {
+                key: 'running',
+                class: 'cospan-repo-running',
+              },
+              statusV('running', 12),
+              hv('span', null, running)
+            )
+          : null,
+        hv(
+          'span',
+          {
+            key: 'total',
+            class: 'cospan-repo-total',
+          },
+          total
+        )
+      );
+      const body = [];
+      if (open) {
+        body.push(...cardNodes(page.groups.top, visible));
+        if (!body.length) {
+          body.push(
+            hv(
+              'div',
+              { key: 'hint', class: 'cospan-repo-hint' },
+              state.kind === 'all' || !total
+                ? tr.emptyRepo
+                : page.board.remaining
+                  ? tr.emptyPageKind(state.kind)
+                  : tr.emptyKindTitle(state.kind)
+            )
+          );
+        }
+        const pager = (key, label, extra) =>
+          hv(
+            'button',
+            {
+              key,
+              class: 'cospan-repo-page',
+              attrs: { type: 'button' },
+              onclick: () => void loadRepo(page, true, extra),
+            },
+            label
+          );
+        if (page.board.remaining || page.extra) {
+          body.push(
+            hv(
+              'div',
+              { key: 'pager', class: 'cospan-repo-pager' },
+              page.board.remaining > 0
+                ? pager('more', tr.showMore(page.board.remaining), page.extra + 10)
+                : null,
+              page.extra > 0 ? pager('less', tr.showLess, 0) : null
+            )
+          );
+        }
+      }
+      return hv(
+        'section',
+        { key: 'repo:' + repo, class: 'cospan-repo', data: { repo } },
+        header,
+        hv(
+          'div',
+          { key: 'body', class: 'cospan-repo-body', attrs: { id: page.id, hidden: !open } },
+          body
+        )
+      );
     }
 
     function renderAll() {
+      const pages = [...state.pages.values()];
+      const inSession = state.scope === 'session';
+      const open = inSession ? [] : pages.filter((p) => p.wanted && p.board);
+      state.jobs = inSession ? state.sessionBoard?.jobs || [] : open.flatMap((p) => p.board.jobs);
       state.groups = FV.groupBoardJobs(state.jobs);
+      state.showRepoPills =
+        inSession && new Set(state.jobs.map((j) => j.workspace_root).filter(Boolean)).size > 1;
       renderHeaderAndCaps();
-      const scoped = scopedTop();
-      const visibleJobs =
-        state.kind === 'all' ? scoped : scoped.filter((j) => kindOf(j) === state.kind);
-      if (!renderEmptyState(visibleJobs, scoped)) {
-        const emptyNode = listEl.querySelector('.cospan-empty-state');
-        if (emptyNode) emptyNode.remove();
-
-        const visibleIds = new Set(visibleJobs.map((j) => j.id));
-        for (const [id, rec] of cardRecords.entries()) {
-          if (!visibleIds.has(id)) {
-            rec.card.remove();
-            cardRecords.delete(id);
+      const visible = new Set();
+      const nodes = inSession ? cardNodes(state.groups.top, visible) : [];
+      if (!inSession) {
+        let sawOther = false;
+        for (const page of pages) {
+          if (!page.info.pinned && !sawOther) {
+            sawOther = true;
+            nodes.push(hv('div', { key: 'divider', class: 'cospan-repo-divider' }, t().otherRepos));
           }
+          nodes.push(repoV(page, visible));
         }
-
-        let cursor = listEl.firstElementChild;
-        for (const job of visibleJobs) {
-          let rec = cardRecords.get(job.id);
-          if (!rec) {
-            rec = createCardRecord(job.id);
-            cardRecords.set(job.id, rec);
-          }
-          updateCardRecord(rec, job);
-          if (rec.card !== cursor) {
-            const qTop = rec.detail ? rec.detail.queryCard.viewport.scrollTop || 0 : 0;
-            const rTop = rec.detail ? rec.detail.replyCard.viewport.scrollTop || 0 : 0;
-            listEl.insertBefore(rec.card, cursor);
-            if (rec.detail) {
-              if (qTop > 0) rec.detail.queryCard.viewport.scrollTop = qTop;
-              if (rTop > 0) rec.detail.replyCard.viewport.scrollTop = rTop;
-            }
-          } else {
-            cursor = cursor.nextElementSibling;
+      }
+      // When a live repo moves up, preserve the nested readers even on browsers
+      // that reset scroll offsets when insertBefore reparents their section.
+      const offsets = [];
+      for (const [id, rec] of cardRecords) {
+        if (!visible.has(id)) cardRecords.delete(id);
+        else if (rec.detail) {
+          for (const { viewport } of [rec.detail.queryCard, rec.detail.replyCard]) {
+            if (viewport.scrollTop) offsets.push([viewport, viewport.scrollTop]);
           }
         }
       }
+      const focus = document.activeElement;
+      FV.patch(listEl, nodes.length ? nodes : emptyStateV());
+      for (const [node, top] of offsets) if (node.scrollTop !== top) node.scrollTop = top;
+      if (focus && listEl.contains(focus) && focus !== document.activeElement)
+        focus.focus({ preventScroll: true });
       if (state.view) renderPage();
     }
 
     function isVisible() {
-      if (state.destroyed) return false;
+      if (state.destroyed || !state.intersecting) return false;
       if (typeof document !== 'undefined' && document.hidden) return false;
       if ('isConnected' in container && !container.isConnected) return false;
       if (
@@ -2892,7 +3112,7 @@ const CospanBoard = (function () {
         stopTimers();
         return;
       }
-      const hasRunning = state.jobs.some((j) => j.status === 'running');
+      const hasRunning = state.running > 0;
       state.pollTimer = setTimeout(
         () => {
           state.pollTimer = null;
@@ -2918,7 +3138,7 @@ const CospanBoard = (function () {
     }
 
     function refreshDetails(prevStatuses) {
-      const wanted = new Set(state.expanded);
+      const wanted = new Set([...state.expanded].filter((id) => cardRecords.has(id)));
       if (state.view) {
         wanted.add(state.view);
         for (const id of state.pageDetailIds) wanted.add(id);
@@ -2942,9 +3162,156 @@ const CospanBoard = (function () {
       }
     }
 
+    function invalidateRequests() {
+      generation++;
+      state.inFlight = false;
+      state.queuedRefresh = false;
+      stopTimers();
+      for (const page of state.pages.values()) {
+        page.request = null;
+        page.waiting = false;
+      }
+      opening.clear();
+      detailInflight.clear();
+      state.detailQueued.clear();
+      state.canceling.clear();
+      state.deleting.clear();
+      clearConfirm(state.stopConfirm);
+      clearConfirm(state.deleteConfirm);
+    }
+
+    function setRepoBoard(page, board) {
+      // A retired page owns no drawers or outstanding reads. In particular, an
+      // old response must not open a drawer again after a quick collapse/reopen.
+      if (page.board && state.scope === 'all') {
+        const keep = new Set(board?.jobs.map((j) => j.id));
+        const removed = page.board.jobs.filter((job) => !keep.has(job.id));
+        for (const { id } of removed) {
+          state.expanded.delete(id);
+          state.details.delete(id);
+          detailInflight.delete(id);
+          state.detailQueued.delete(id);
+          state.pageExp.delete(id);
+          flowDetailRecs.delete(id);
+          state.expandedBlocks.delete(id + ':q');
+          state.expandedBlocks.delete(id + ':r');
+          state.expandedBlocks.delete('files:' + id);
+          clearConfirm(state.deleteConfirm, id);
+          clearConfirm(state.stopConfirm, id);
+          for (const [key, intent] of opening) if (intent.jobId === id) opening.delete(key);
+        }
+      }
+      page.board = board;
+      page.groups = board ? FV.groupBoardJobs(board.jobs) : null;
+    }
+
+    function collapseRepo(page) {
+      page.wanted = false;
+      page.request = null;
+      page.waiting = false;
+      setRepoBoard(page, null);
+      page.extra = 0;
+    }
+
+    function toggleRepo(page) {
+      page.manual = !(page.wanted && (page.board || page.request));
+      if (!page.manual) {
+        collapseRepo(page);
+        renderAll();
+      } else {
+        page.wanted = true;
+        void loadRepo(page, true);
+      }
+    }
+
+    function updateRepoIndex(index) {
+      state.sessionCount = index.session_count || 0;
+      state.notice = index.notice || '';
+      state.indexReady = true;
+      const repos = index.repos;
+      state.pinned = repos.filter((repo) => repo.pinned);
+      state.running = repos.reduce((n, repo) => n + repo.running, 0);
+      const next = new Map();
+      for (const info of repos) {
+        const page = state.pages.get(info.workspace_root) || {
+          id: boardId + '-repo-' + ++repoSerial,
+          extra: 0,
+          manual: null,
+        };
+        page.info = info;
+        page.initialLimit = info.pinned && !info.running && state.running ? 5 : 8;
+        // Finish reading a flow or an open Q&A even if its last job just stopped.
+        const reading = page.groups?.top.some(
+          (j) => j.id === state.view || state.expanded.has(j.id)
+        );
+        page.wanted = page.manual ?? Boolean(info.pinned || info.running || reading);
+        if (!page.wanted) collapseRepo(page);
+        next.set(info.workspace_root, page);
+      }
+      for (const [repo, page] of state.pages) if (!next.has(repo)) collapseRepo(page);
+      state.pages = next;
+    }
+
+    function loadRepo(page, interactive = false, extra = page.request?.extra ?? page.extra) {
+      if (!page.wanted) return;
+      if (!page.info.total && !page.info.running) {
+        page.request = null;
+        page.waiting = false;
+        page.extra = 0;
+        setRepoBoard(page, { jobs: [], remaining: 0 });
+        if (interactive) renderAll();
+        return;
+      }
+      const limit = page.initialLimit + extra;
+      const focusId =
+        state.view && page.groups?.top.some((job) => job.id === state.view) ? state.view : null;
+      if (page.request?.limit === limit && page.request.focusId === focusId)
+        return page.request.promise;
+      const version = generation;
+      const repo = page.info.workspace_root;
+      const request = { limit, extra, focusId };
+      page.request = request;
+      const current = () =>
+        isCurrent(version) &&
+        state.scope === 'all' &&
+        state.pages.get(repo) === page &&
+        page.request === request;
+      // Keep the disclosure closed until its real rows arrive. Slow local reads
+      // signal busy on the existing header, without adding a loading row.
+      const timer =
+        !page.board &&
+        setTimeout(() => {
+          if (current() && isVisible()) {
+            page.waiting = true;
+            renderAll();
+          }
+        }, OPEN_WAIT_MS);
+      request.promise = (async () => {
+        try {
+          const options = { scope: 'all', repo, limit };
+          if (focusId) options.focusId = focusId;
+          const board = await adapter.fetchBoard(options);
+          if (current()) {
+            page.extra = extra;
+            setRepoBoard(page, board);
+          }
+        } catch (err) {
+          if (current()) setError(err.message);
+        } finally {
+          clearTimeout(timer);
+          if (current()) {
+            page.waiting = false;
+            page.request = null;
+            if (interactive) renderAll();
+          }
+        }
+      })();
+      return request.promise;
+    }
+
     async function refresh(refreshOpts) {
-      if (state.destroyed || !adapter || !adapter.fetchBoard) return;
-      if (!(refreshOpts && refreshOpts.force) && !isVisible()) {
+      if (state.destroyed || !adapter) return;
+      if (!refreshOpts?.force && !isVisible()) {
         stopTimers();
         return;
       }
@@ -2952,45 +3319,46 @@ const CospanBoard = (function () {
         state.queuedRefresh = true;
         return;
       }
-      if (state.pollTimer) {
-        clearTimeout(state.pollTimer);
-        state.pollTimer = null;
-      }
+      clearTimeout(state.pollTimer);
+      state.pollTimer = null;
       state.inFlight = true;
+      let version = generation;
+      const prevStatuses = new Map(state.jobs.map((j) => [j.id, j.status]));
       try {
-        const board = await adapter.fetchBoard({ scope: state.scope });
-        if (state.destroyed) return;
-        const prevStatuses = new Map(state.jobs.map((j) => [j.id, j.status]));
-        state.jobs = Array.isArray(board && board.jobs) ? board.jobs : [];
-        state.workspace = (board && board.workspace) || state.workspace;
-        state.callerSessionId = (board && board.caller_session_id) || state.callerSessionId || null;
-        state.notice = (board && board.notice) || '';
+        const index = await adapter.fetchRepos();
+        if (!isCurrent(version) || !isVisible()) return;
         state.error = '';
-
-        if (state.lastAutoSessionId !== null && state.callerSessionId !== state.lastAutoSessionId) {
-          state.userPinnedScope = false;
+        updateRepoIndex(index);
+        const defaultScope = state.sessionCount ? 'session' : 'all';
+        if (!state.userPinnedScope && !state.view && state.scope !== defaultScope) {
+          invalidateRequests();
+          state.scope = defaultScope;
+          state.inFlight = true;
+          version = generation;
         }
-        if (state.callerSessionId) state.lastAutoSessionId = state.callerSessionId;
-        if (!state.userPinnedScope) {
-          const hasMatch = Boolean(state.callerSessionId) && state.jobs.some((j) => j.caller_match);
-          state.scope = hasMatch ? 'session' : 'workspace';
-        }
-
         renderAll();
-        refreshDetails(prevStatuses);
-      } catch (err) {
-        if (!state.destroyed) {
-          setError((err && err.message) || 'Unable to load workspace tasks.');
+        if (state.scope === 'session') {
+          const board = await adapter.fetchBoard({ scope: 'session' });
+          if (!isCurrent(version)) return;
+          state.sessionBoard = board;
+          state.workspace = board.workspace || state.workspace;
+          state.notice = board.notice || state.notice;
+        } else {
+          await Promise.all([...state.pages.values()].map((page) => loadRepo(page)));
         }
+        if (!isCurrent(version)) return;
+        renderAll();
+        if (isVisible()) refreshDetails(prevStatuses);
+      } catch (err) {
+        if (isCurrent(version)) setError(err.message);
       } finally {
-        state.inFlight = false;
-        if (!state.destroyed) {
+        if (isCurrent(version)) {
+          state.inFlight = false;
           if (state.queuedRefresh && isVisible()) {
             state.queuedRefresh = false;
             void refresh();
           } else {
             state.queuedRefresh = false;
-            renderHeaderAndCaps();
             scheduleNextPoll();
           }
         }
@@ -3029,6 +3397,7 @@ const CospanBoard = (function () {
       observer = new IntersectionObserver((entries) => {
         const last = entries && entries[entries.length - 1];
         if (!last) return;
+        state.intersecting = last.isIntersecting;
         if (last.isIntersecting) onVisibilityChange();
         else stopTimers();
       });
@@ -3039,17 +3408,26 @@ const CospanBoard = (function () {
       adapter && adapter.subscribe
         ? adapter.subscribe((update) => {
             if (state.destroyed) return;
-            if (update && update.workspaceLabel !== undefined) {
-              state.workspace = update.workspaceLabel || '';
-            }
-            if (
-              update &&
-              update.sessionId !== undefined &&
-              update.sessionId !== state.callerSessionId
-            ) {
+            invalidateRequests();
+            if (update?.workspaceLabel !== undefined) state.workspace = update.workspaceLabel || '';
+            if (update?.sessionId !== undefined && update.sessionId !== state.callerSessionId) {
               state.callerSessionId = update.sessionId || null;
               state.userPinnedScope = false;
             }
+            state.pages.clear();
+            state.pinned = [];
+            state.sessionBoard = null;
+            state.sessionCount = 0;
+            state.running = 0;
+            state.indexReady = false;
+            state.notice = state.error = '';
+            state.expanded.clear();
+            state.expandedBlocks.clear();
+            state.details.clear();
+            state.attemptSel.clear();
+            state.pageExp.clear();
+            if (state.view) closePage();
+            renderAll();
             if (isVisible()) void refresh();
           })
         : null;
@@ -3060,7 +3438,7 @@ const CospanBoard = (function () {
     return {
       refresh,
       setScope(nextScope) {
-        applyScopeSelection(nextScope, true);
+        applyScopeSelection(nextScope);
       },
       openFlow(flowId) {
         if (topItem(flowId)) openPage(flowId);

@@ -167,6 +167,7 @@ body[data-ds-dark-theme] .cospan-board,
     .cospan-board[data-cospan-host='agy']:not([data-cospan-theme='light']) {
     color-scheme: dark;
     --cospan-canvas: var(--background, #18181b);
+    --cospan-bg: var(--cospan-canvas);
     --cospan-surface: rgba(255, 255, 255, 0.04);
     --cospan-surface-subtle: rgba(255, 255, 255, 0.06);
     --cospan-surface-hover: rgba(255, 255, 255, 0.055);
@@ -650,22 +651,14 @@ body[data-ds-dark-theme] .cospan-board,
   min-height: 24px;
 }
 
-/* right-aligned under the scope switch; rtl only moves the ellipsis to the head of the path */
-.cospan-workspace-strip {
-  flex: 1;
+.cospan-session-roots {
   min-width: 0;
-  font-size: 11px;
-  color: var(--cospan-muted);
-  white-space: nowrap;
+  margin-inline-start: auto;
   overflow: hidden;
   text-overflow: ellipsis;
-  direction: rtl;
-  text-align: right;
-}
-
-.cospan-workspace-path {
-  direction: ltr;
-  unicode-bidi: isolate;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--cospan-muted);
 }
 
 /* type filter: quiet text tabs, the active one sits on a hairline pill */
@@ -775,6 +768,139 @@ body[data-ds-dark-theme] .cospan-board,
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.cospan-running-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cospan-amber);
+}
+
+.cospan-repo-toggle {
+  width: 100%;
+  min-width: 0;
+  padding: 5px 4px;
+  min-height: 27px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.cospan-repo-toggle:hover,
+.cospan-repo-toggle:focus-visible,
+.cospan-repo-page:hover {
+  background: var(--cospan-surface-hover);
+}
+
+.cospan-repo-toggle[aria-busy='true'] {
+  cursor: progress;
+}
+
+.cospan-repo-toggle .cospan-chevron {
+  width: 13px;
+  height: 13px;
+  opacity: 1;
+  transition: transform 120ms ease;
+}
+
+.cospan-repo-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--cospan-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cospan-repo-running,
+.cospan-repo-total {
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cospan-repo-running {
+  color: var(--cospan-amber-ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.cospan-repo-running .cospan-status {
+  width: 12px;
+  height: 12px;
+}
+
+.cospan-repo-total {
+  color: var(--cospan-muted);
+  min-width: 1.5ch;
+  text-align: right;
+}
+
+.cospan-repo-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 4px 2px;
+  color: var(--cospan-muted);
+  font-size: 11px;
+}
+
+.cospan-repo-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--cospan-border);
+}
+
+.cospan-repo-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 5px 10px;
+  padding-left: 5px;
+  border-left: 1px solid var(--cospan-border);
+}
+
+.cospan-repo-hint,
+.cospan-repo-page {
+  padding: 4px 8px;
+  color: var(--cospan-muted);
+  font-size: 11px;
+}
+
+.cospan-repo-pager {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.cospan-repo-page {
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cospan-repo-pill {
+  flex: 0 1 auto;
+  max-width: 36%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--cospan-surface-subtle);
+  color: var(--cospan-secondary);
+  font-size: 10px;
 }
 
 .cospan-task-card {

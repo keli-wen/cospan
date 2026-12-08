@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { workspaceTrajectoryDir } from '../../src/runtime/targets/config.mjs';
 import { COSPAN_BIN, FAKE_FILES } from './paths.mjs';
 import { rmTree } from './windows.mjs';
 
@@ -55,6 +56,8 @@ export function runCospanInHome(args, { cwd, home, env = {} }) {
       COSPAN_CONFIG_DIR: home,
       AGY_BIN: FAKE_AGY,
       CODEX_BIN: FAKE_CODEX,
+      COSPAN_FLOW_ID: '',
+      COSPAN_PARENT_JOB_ID: '',
       COSPAN_CALLER_HOST: '',
       COSPAN_CALLER_SESSION_ID: '',
       ANTIGRAVITY_CONVERSATION_ID: '',
@@ -99,4 +102,13 @@ export function loadDshClientModule(clientCode, { runEffects = false, firstRefCu
     else globalThis.window = prevWin;
   }
   return loadedModule;
+}
+
+// Write the same out-of-tree state layout used by workers without launching a process.
+export function seedTrajectory(root, jobs) {
+  const dir = workspaceTrajectoryDir(root);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'state.json');
+  fs.writeFileSync(file, JSON.stringify({ jobs, sessions: {} }));
+  return file;
 }

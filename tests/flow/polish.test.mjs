@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import vm from 'node:vm';
+import { settle, withBoardDom } from '../helpers/board-dom.mjs';
 import { parseValidSendTimeout } from '../../src/runtime/jobs/contract.mjs';
 import {
   captureGitBaseline,
@@ -19,14 +19,7 @@ import { createFlowTrace, saveFlowTrace, summarizeTrace } from '../../src/runtim
 import { diagnosticPacket, readTerminalObservation } from '../../src/runtime/jobs/diagnostics.mjs';
 import { runCliAsync } from '../../src/mcp/exec.mjs';
 import { callTool } from '../../src/mcp/tools.mjs';
-import {
-  BIN,
-  FAKE_FLOW_CLI,
-  makeTempGitRepo,
-  rmFlowDir,
-  ROOT_DIR,
-  runFlowCospan,
-} from '../helpers/flow.mjs';
+import { BIN, FAKE_FLOW_CLI, makeTempGitRepo, rmFlowDir, runFlowCospan } from '../helpers/flow.mjs';
 
 test('git-delta handles subdir cwd, spaces/Unicode paths, and ignores pre-existing dirty', () => {
   const repo = makeTempGitRepo('cospan-gitdelta-');
@@ -263,106 +256,29 @@ test('timeout validation, effective wait hint, UTF-8 decoding, and SIMPLIFY.md',
 });
 
 test('CospanBoard pauses background polling while document.hidden is true', async () => {
-  const listeners = new Map();
-  const makeNode = (tag) => {
-    const node = {
-      tagName: tag,
-      className: '',
-      textContent: '',
-      hidden: false,
-      dataset: {},
-      style: {},
-      children: [],
-      firstChild: null,
-      firstElementChild: null,
-      nextElementSibling: null,
-      appendChild(c) {
-        this.children.push(c);
-        this.firstChild = this.children[0] || null;
-        return c;
+  await withBoardDom(async ({ CospanBoard, container, timeouts, setHidden }) => {
+    setHidden(true);
+    let fetchCount = 0;
+    const board = CospanBoard.mount(container, {
+      host: 'agy',
+      async fetchRepos() {
+        fetchCount++;
+        return { repos: [], session_count: 0 };
       },
-      append(...items) {
-        for (const it of items) this.appendChild(it);
-      },
-      insertBefore(c) {
-        return this.appendChild(c);
-      },
-      replaceWith() {},
-      remove() {},
-      setAttribute() {},
-      addEventListener() {},
-      querySelector() {
-        return null;
-      },
-      querySelectorAll() {
-        return [];
-      },
-      set innerHTML(_v) {
-        this.firstChild = makeNode('svg');
-      },
-    };
-    return node;
-  };
-  const fakeDoc = {
-    hidden: true,
-    createElement: (tag) => makeNode(tag),
-    createTextNode: (text) => ({ textContent: text }),
-    addEventListener: (ev, fn) => listeners.set(ev, fn),
-    removeEventListener: (ev) => listeners.delete(ev),
-  };
-  const timers = [];
-  const sandbox = {
-    document: fakeDoc,
-    navigator: { language: 'en-US' },
-    localStorage: { getItem: () => null, setItem: () => {} },
-    setTimeout: (fn, ms) => {
-      const id = timers.length + 1;
-      timers.push({ id, ms, cleared: false });
-      return id;
-    },
-    clearTimeout: (id) => {
-      const t = timers.find((x) => x.id === id);
-      if (t) t.cleared = true;
-    },
-    setInterval: () => 1,
-    clearInterval: () => {},
-    globalThis: {},
-  };
-  const uiDir = path.join(ROOT_DIR, 'web');
-  const code = ['cospan-flow-view.js', 'cospan-board.js']
-    .map((file) => fs.readFileSync(path.join(uiDir, file), 'utf8'))
-    .join('\n');
-  vm.runInNewContext(code, sandbox);
+    });
+    await settle();
+    assert.equal(fetchCount, 0, 'hidden sidebar must issue 0 polling requests on mount');
+    assert.equal(timeouts.size, 0, 'hidden sidebar must schedule 0 poll timers');
 
-  let fetchCount = 0;
-  const board = sandbox.globalThis.CospanBoard.mount(makeNode('div'), {
-    host: 'agy',
-    async fetchBoard() {
-      fetchCount += 1;
-      return { workspace: '/tmp/ws', jobs: [] };
-    },
+    setHidden(false);
+    await settle();
+    assert.equal(fetchCount, 1, 'becoming visible triggers refresh');
+    assert.ok(timeouts.size, 'visible tab schedules poll timer');
+
+    setHidden(true);
+    assert.equal(timeouts.size, 0, 'hiding tab clears poll timer');
+    board.destroy();
+    setHidden(false);
+    assert.equal(fetchCount, 1, 'destroy disconnects the visibility listener');
   });
-  await new Promise((r) => setTimeout(r, 20));
-  assert.equal(fetchCount, 0, 'hidden sidebar must issue 0 polling requests on mount');
-  assert.equal(timers.length, 0, 'hidden sidebar must schedule 0 poll timers');
-
-  fakeDoc.hidden = false;
-  listeners.get('visibilitychange')();
-  await new Promise((r) => setTimeout(r, 20));
-  assert.equal(fetchCount, 1, 'becoming visible triggers refresh');
-  assert.equal(
-    timers.some((t) => !t.cleared),
-    true,
-    'visible tab schedules poll timer'
-  );
-
-  fakeDoc.hidden = true;
-  listeners.get('visibilitychange')();
-  assert.equal(
-    timers.every((t) => t.cleared),
-    true,
-    'hiding tab clears poll timer'
-  );
-  board.destroy();
-  assert.equal(listeners.has('visibilitychange'), false, 'destroy removes listener');
 });

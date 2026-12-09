@@ -88,6 +88,7 @@ test(
     const bashScript = path.join(root, 'wrapper');
     const flaggedNode = path.join(root, 'flagged');
     const truncatedNode = path.join(root, 'truncated');
+    const pinnedNode = path.join(root, 'tool-pinned-node');
     const fakeElf = path.join(root, 'native-bin');
     const fakeNodeDir = path.join(root, 'fake-bin');
     const fakeNode = path.join(fakeNodeDir, 'node');
@@ -101,6 +102,7 @@ test(
       [bashScript, '#!/bin/bash\necho ok\n'],
       [flaggedNode, '#!/usr/bin/env -S node --no-warnings\n'],
       [truncatedNode, `${shebang.padEnd(256)}--no-warnings\n`],
+      [pinnedNode, '#!/opt/node20/bin/node\n'],
       [fakeElf, Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x02, 0x01])],
     ]) {
       fs.writeFileSync(file, content, { mode: 0o755 });
@@ -140,7 +142,7 @@ test(
       windowsVerbatimArguments: false,
     });
 
-    for (const binary of [bashScript, flaggedNode, truncatedNode, fakeElf, 'codex']) {
+    for (const binary of [bashScript, flaggedNode, truncatedNode, pinnedNode, fakeElf, 'codex']) {
       assert.equal(build(binary).cmd, binary);
     }
     assert.equal(buildSpawnCommand(envNodeFile, args, 'win32', emptyEnv).cmd, envNodeFile);

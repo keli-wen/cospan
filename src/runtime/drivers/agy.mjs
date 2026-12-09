@@ -59,6 +59,11 @@ export const agyDriver = {
   displayName: 'Google Antigravity CLI',
   installHint:
     'AGY CLI was not found. Install it from https://antigravity.google/docs/cli/install and verify with `agy --version`.',
+  // Serialize macOS launches until `init` so concurrent expired-token refreshes
+  // do not collide in Keychain and evict Antigravity Desktop's shared session.
+  startupGate: {
+    isReady: (event) => event?.event === 'init',
+  },
 
   humanResumeCommand(conversationId) {
     return conversationId ? `agy --conversation ${conversationId}` : null;

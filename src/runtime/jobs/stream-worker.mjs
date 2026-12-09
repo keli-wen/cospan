@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createParser, excerpt, boundSnapshot } from '../observation.mjs';
+import { acquireStartupGate } from './startup-gate.mjs';
 import { atomicJSON } from './state-lock.mjs';
 import {
   isInspectionUnavailable,
@@ -199,8 +200,18 @@ function createStreamLifecycle({ job, driver, session, procTracker, state }) {
   return { publish, cleanup, stop, abort: () => stop('canceled'), safely };
 }
 
-function wireChildOutputPipes({ child, rawFd, session, procTracker, state, publish, safely }) {
+function wireChildOutputPipes({
+  child,
+  rawFd,
+  session,
+  procTracker,
+  state,
+  publish,
+  safely,
+  onEvent = null,
+}) {
   const parser = createParser((event) => {
+    onEvent?.(event);
     if (session.acceptEvent(event) && state.child?.exitCode === null) procTracker.track();
     if (Date.now() - state.lastPublish >= 100) publish();
     else if (!state.publishTimer) {
@@ -319,17 +330,42 @@ async function finishChildExecution(opts, ctx, { exited, closed, parser }) {
  * events through `driver.createStreamSession` while tracking descendant PIDs.
  */
 export async function runStreaming(opts) {
-  const { driver, job, budget, signal, conversation } = opts;
+  const { driver, job, budget, signal, conversation, env = process.env } = opts;
   const rawFd = fs.openSync(job.events_file, 'a');
   const session = driver.createStreamSession({ onConversation: conversation });
   const state = createStreamState();
   const procTracker = createDescendantTracker(() => state.child?.pid);
   const life = createStreamLifecycle({ job, driver, session, procTracker, state });
-  const ctx = { state, session, procTracker, ...life };
+  const ctx = { state, session, procTracker, ...life, onEvent: null };
+  let gate = null;
 
   try {
     life.publish();
+    if (driver.startupGate) {
+      gate = await acquireStartupGate({
+        target: driver.id,
+        signal,
+        env,
+        onWarn: (msg) => {
+          session.warn(msg);
+          process.stderr.write(`cospan warning: ${msg}\n`);
+          life.publish();
+        },
+      });
+      if (signal.aborted) {
+        throw Object.assign(new Error('Execution canceled.'), {
+          reason: 'canceled',
+          native: session.finalize({ exitCode: null, stopReason: 'canceled' }).native,
+        });
+      }
+      if (gate.acquired) {
+        ctx.onEvent = (event) => {
+          if (driver.startupGate.isReady(event)) gate.release();
+        };
+      }
+    }
     const { exited, closed, parser } = startChildTracking(opts, ctx, rawFd, budget);
+    if (gate?.acquired) exited.finally(() => gate.release());
     return await finishChildExecution(opts, ctx, { exited, closed, parser });
   } catch (error) {
     if (!state.stopping && state.child?.pid) await life.cleanup();
@@ -340,6 +376,7 @@ export async function runStreaming(opts) {
     }
     throw error;
   } finally {
+    gate?.release();
     clearInterval(state.trackingTimer);
     clearTimeout(state.deadline);
     clearTimeout(state.publishTimer);

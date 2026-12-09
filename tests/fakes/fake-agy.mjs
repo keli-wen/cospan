@@ -43,6 +43,28 @@ const delayMs = Number(process.env.FAKE_AGY_DELAY_MS || 0);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+function appendEventLog(phase) {
+  const logFile = process.env.FAKE_AGY_EVENT_LOG;
+  if (!logFile) return;
+  const entry = {
+    phase,
+    tag: process.env.FAKE_AGY_TAG || '',
+    pid: process.pid,
+    ts: Date.now(),
+  };
+  fs.appendFileSync(logFile, JSON.stringify(entry) + '\n');
+}
+
+async function waitForFile(filePath, maxWaitMs = 30_000) {
+  if (!filePath) return;
+  const deadline = Date.now() + maxWaitMs;
+  while (!fs.existsSync(filePath) && Date.now() < deadline) {
+    await sleep(15);
+  }
+}
+
+appendEventLog('spawned');
+
 if (process.env.FAKE_AGY_TOUCH_FILE) {
   fs.writeFileSync(path.join(workspace, process.env.FAKE_AGY_TOUCH_FILE), 'touched by fake-agy\n');
 }
@@ -70,6 +92,8 @@ if (format === 'json') {
 }
 
 // stream-json
+await waitForFile(process.env.FAKE_AGY_PRE_INIT_WAIT_FILE);
+appendEventLog('init');
 process.stdout.write(
   JSON.stringify({ event: 'init', init: { conversation_id: convId, model } }) + '\n'
 );
@@ -78,6 +102,8 @@ if (process.env.FAKE_AGY_HANG === '1') {
   await sleep(60000);
   process.exit(0);
 }
+
+await waitForFile(process.env.FAKE_AGY_POST_INIT_WAIT_FILE);
 
 process.stdout.write(
   JSON.stringify({
@@ -134,3 +160,4 @@ process.stdout.write(
     },
   }) + '\n'
 );
+appendEventLog('done');

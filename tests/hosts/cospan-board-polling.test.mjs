@@ -15,6 +15,10 @@ import {
   flowJobs,
   jobListing,
 } from '../helpers/board-dom.mjs';
+import {
+  assertLegacyKindFallback,
+  runBoardStateMachineSuite,
+} from '../helpers/board-state-machine.mjs';
 
 test('CospanBoard pauses when hidden/collapsed and resumes via visibility & observer', async () => {
   await withBoardDom(async ({ CospanBoard, container, timeouts, observers, setHidden }) => {
@@ -596,31 +600,20 @@ test('Only the viewed repo retains the focused flow family beyond the page cut',
   });
 });
 
-test('Empty kind hints describe the current page in both languages', async () => {
-  for (const [kind, target, en, zh] of [
-    [1, 'codex', 'No flows on this page', '本页没有流程'],
-    [2, 'flow', 'No jobs on this page', '本页没有任务'],
-  ]) {
-    await withBoardDom(async ({ CospanBoard, container }) => {
-      const board = CospanBoard.mount(container, {
-        fetchRepos: async () => ({
-          repos: [repoInfo('/p', 9, { pinned: true })],
-          session_count: 0,
-        }),
-        fetchBoard: async () => ({
-          jobs: history('/p', 8).map((j) => ({ ...j, target })),
-          remaining: 1,
-        }),
-      });
-      await settle();
-      container.querySelectorAll('.cospan-kind-btn')[kind].click();
-      const hint = container.querySelector('.cospan-repo-hint');
-      assert.equal(hint.textContent, en);
-      container.querySelector('.cospan-lang-btn').click();
-      assert.equal(hint.textContent, zh);
-      board.destroy();
-    });
-  }
+test('State-machine transitions and DOM patcher preserve UI invariants', async () => {
+  await withBoardDom(async ({ CospanBoard, container, window }) => {
+    const box = container.ownerDocument.createElement('div');
+    const FV = window.CospanFlowView;
+    FV.patch(box, [FV.h('span', { key: 'x' }, 'plain')]);
+    assert.equal(box.firstElementChild.textContent, 'plain');
+    FV.patch(box, [FV.h('span', { key: 'x', html: '<b>rich</b>' })]);
+    assert.equal(box.firstElementChild.innerHTML, '<b>rich</b>');
+    FV.patch(box, [FV.h('span', { key: 'x' }, 'plain')]);
+    assert.equal(box.firstElementChild.textContent, 'plain');
+    await runBoardStateMachineSuite(assert, CospanBoard, container);
+    window.localStorage.clear();
+    await assertLegacyKindFallback(assert, CospanBoard, container);
+  });
 });
 
 test('Continue and trace carry the owning root in copies and drafts', async () => {

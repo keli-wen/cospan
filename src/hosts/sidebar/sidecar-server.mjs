@@ -16,24 +16,34 @@ const WEB_DIR = path.join(PACKAGE_ROOT, 'web');
 const BIND_HOST = '127.0.0.1';
 const MAX_JSON_BODY_BYTES = 64 * 1024;
 
-const STATIC_FILES = {
-  '/board.css': {
-    file: path.join(WEB_DIR, 'cospan-board.css'),
-    type: 'text/css; charset=utf-8',
-  },
-  '/flow-view.js': {
-    file: path.join(WEB_DIR, 'cospan-flow-view.js'),
-    type: 'application/javascript; charset=utf-8',
-  },
-  '/board.js': {
-    file: path.join(WEB_DIR, 'cospan-board.js'),
-    type: 'application/javascript; charset=utf-8',
-  },
-  '/sidecar-bridge.js': {
-    file: path.join(WEB_DIR, 'sidecar-bridge.js'),
-    type: 'application/javascript; charset=utf-8',
-  },
-};
+function buildStaticFiles(webDir) {
+  return {
+    '/board.css': {
+      file: path.join(webDir, 'cospan-board.css'),
+      type: 'text/css; charset=utf-8',
+    },
+    '/flow-view.js': {
+      file: path.join(webDir, 'cospan-flow-view.js'),
+      type: 'application/javascript; charset=utf-8',
+    },
+    '/board.js': {
+      file: path.join(webDir, 'cospan-board.js'),
+      type: 'application/javascript; charset=utf-8',
+    },
+    '/sidecar-bridge.js': {
+      file: path.join(webDir, 'sidecar-bridge.js'),
+      type: 'application/javascript; charset=utf-8',
+    },
+  };
+}
+
+function loadStaticAssets(staticFiles) {
+  const assets = new Map();
+  for (const [route, meta] of Object.entries(staticFiles)) {
+    assets.set(route, { type: meta.type, content: fs.readFileSync(meta.file, 'utf8') });
+  }
+  return assets;
+}
 
 const INDEX_HTML =
   '<!DOCTYPE html>\n' +
@@ -129,6 +139,7 @@ function serveBoard(res, url, roots) {
     callerSessionId,
     scope,
     repo,
+    kind: q.get('kind') || undefined,
     limit: q.has('limit') ? Number(q.get('limit')) : undefined,
     offset: q.has('offset') ? Number(q.get('offset')) : undefined,
     focusId: q.get('focusId') || undefined,
@@ -136,15 +147,18 @@ function serveBoard(res, url, roots) {
   sendJson(res, 200, { ok: true, ...board });
 }
 
-function serveGetRoute(res, url, workspaceFallback) {
+function serveGetRoute(res, url, workspaceFallback, staticFiles, staticAssets) {
   if (url.pathname === '/') {
     sendResponse(res, 200, 'text/html; charset=utf-8', INDEX_HTML);
     return true;
   }
-  if (Object.prototype.hasOwnProperty.call(STATIC_FILES, url.pathname)) {
-    const asset = STATIC_FILES[url.pathname];
-    const content = fs.readFileSync(asset.file, 'utf8');
-    sendResponse(res, 200, asset.type, content);
+  if (Object.prototype.hasOwnProperty.call(staticFiles, url.pathname)) {
+    const cached = staticAssets?.get(url.pathname);
+    const asset = cached || {
+      type: staticFiles[url.pathname].type,
+      content: fs.readFileSync(staticFiles[url.pathname].file, 'utf8'),
+    };
+    sendResponse(res, 200, asset.type, asset.content);
     return true;
   }
   const roots = workspaceRoots(url, workspaceFallback);
@@ -210,13 +224,30 @@ async function handleJobActionRoute(req, res, url, workspaceFallback, action) {
   sendJson(res, status, result);
 }
 
-export function startSidecarServer({ port, token, workspaceFallback, quiet = false } = {}) {
+export function startSidecarServer({
+  port,
+  token,
+  workspaceFallback,
+  quiet = false,
+  webDir,
+  reloadAssets,
+} = {}) {
   const listenPort =
     port !== undefined ? Number(port) : Number(process.env.ANTIGRAVITY_SIDECAR_WEB_PORT || 0);
   const expectedToken =
     token !== undefined
       ? String(token || '')
       : String(process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN || '');
+  const staticFiles = buildStaticFiles(webDir || WEB_DIR);
+  const liveReload = reloadAssets ?? process.env.COSPAN_SIDECAR_LIVE_RELOAD === '1';
+  let staticAssets = null;
+  if (!liveReload) {
+    try {
+      staticAssets = loadStaticAssets(staticFiles);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  }
 
   const server = createServer(async (req, res) => {
     try {
@@ -225,7 +256,10 @@ export function startSidecarServer({ port, token, workspaceFallback, quiet = fal
         sendJson(res, 401, { ok: false, error: 'unauthorized' });
         return;
       }
-      if (req.method === 'GET' && serveGetRoute(res, url, workspaceFallback)) {
+      if (
+        req.method === 'GET' &&
+        serveGetRoute(res, url, workspaceFallback, staticFiles, staticAssets)
+      ) {
         return;
       }
       if (url.pathname === '/api/cancel') {

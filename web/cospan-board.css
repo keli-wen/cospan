@@ -861,6 +861,57 @@ body[data-ds-dark-theme] .cospan-board,
   background: var(--cospan-border);
 }
 
+.cospan-temp-group {
+  margin-top: 6px;
+}
+
+.cospan-temp-toggle {
+  width: 100%;
+  min-width: 0;
+  padding: 4px;
+  min-height: 24px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--cospan-muted);
+  font-size: 11px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.cospan-temp-toggle:hover,
+.cospan-temp-toggle:focus-visible {
+  background: var(--cospan-surface-hover);
+  color: var(--cospan-secondary);
+}
+
+.cospan-temp-toggle::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--cospan-border);
+}
+
+.cospan-temp-toggle .cospan-chevron {
+  width: 12px;
+  height: 12px;
+  opacity: 0.85;
+  transition: transform 120ms ease;
+}
+
+.cospan-temp-label {
+  flex: none;
+}
+
+.cospan-temp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .cospan-repo-body {
   display: flex;
   flex-direction: column;

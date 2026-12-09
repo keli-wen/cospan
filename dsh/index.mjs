@@ -172,11 +172,12 @@ function ctlError(status, error) {
 function listCtlBoard(roots, callerSessionId, payload) {
   const repo = payload.repo === undefined ? undefined : resolveSidebarRepo(roots, payload.repo);
   if (repo === null) return ctlError(404, 'Unknown repository.');
-  const { scope, limit, offset, focusId } = payload;
+  const { scope, kind, limit, offset, focusId } = payload;
   const board = listWorkspaceBoard(roots, {
     callerSessionId,
     scope,
     repo,
+    kind,
     limit,
     offset,
     focusId,

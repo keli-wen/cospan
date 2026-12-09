@@ -22,6 +22,7 @@ import {
   globalBoardPage,
   groupJobHeaders,
   matchesSession,
+  normalizeBoardKind,
   trajectoryHeaders,
 } from './global-index.mjs';
 import { boardSpecMeta, callerSessionFor, extractCleanTaskPrompt } from './board-spec.mjs';
@@ -246,7 +247,9 @@ export function listWorkspaceBoard(workspaceInput, options = {}) {
     sessionOnly || options.repo
       ? globalBoardPage(workspaceInput, sessionOnly ? null : options.repo)
       : localBoardPage(workspaceInput);
-  const groups = sessionOnly ? board.groups.filter((g) => matchesSession(g, caller)) : board.groups;
+  const kind = normalizeBoardKind(options.kind);
+  const scoped = sessionOnly ? board.groups.filter((g) => matchesSession(g, caller)) : board.groups;
+  const groups = kind === 'all' ? scoped : scoped.filter((g) => g.kind === kind);
 
   const running = groups.filter((g) => g.running);
   const recent = groups

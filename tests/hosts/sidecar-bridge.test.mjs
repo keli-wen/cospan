@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { startSidecarServer } from '../../src/hosts/sidebar/sidecar-server.mjs';
 import { cancelBoardJob, listWorkspaceBoard } from '../../src/hosts/sidebar/state.mjs';
 import { ROOT_DIR } from '../helpers/paths.mjs';
+import { settle, withBoardDom } from '../helpers/board-dom.mjs';
 import { runCospanInHome, withTempWorkspaces } from '../helpers/sidebar.mjs';
 
 function mountSidecarBridge(sidecar, query) {
@@ -219,5 +220,104 @@ test('Relative workspace routes inherit the launch session until the host clears
       await sidecar?.close();
       await cancelBoardJob(repo, id);
     }
+  });
+});
+
+test('Sidecar caches assets at startup, supports live reload, and prompts on 404', async () => {
+  await withTempWorkspaces(1, async ({ home }) => {
+    const webDir = path.join(home, 'web');
+    fs.mkdirSync(webDir, { recursive: true });
+    for (const file of [
+      'cospan-board.css',
+      'cospan-flow-view.js',
+      'cospan-board.js',
+      'sidecar-bridge.js',
+    ]) {
+      fs.writeFileSync(path.join(webDir, file), `// v1 ${file}\n`);
+    }
+
+    // 1. Default startup snapshot ignores subsequent on-disk upgrades
+    const cached = await startSidecarServer({ token: 't', quiet: true, webDir });
+    try {
+      assert.equal(await (await fetch(`${cached.url}/board.js`)).text(), '// v1 cospan-board.js\n');
+      fs.writeFileSync(path.join(webDir, 'cospan-board.js'), '// v2 cospan-board.js\n');
+      assert.equal(await (await fetch(`${cached.url}/board.js`)).text(), '// v1 cospan-board.js\n');
+    } finally {
+      await cached.close();
+    }
+
+    // 2. Opt-in live reload reads updated assets on each request
+    const live = await startSidecarServer({ token: 't', quiet: true, webDir, reloadAssets: true });
+    try {
+      assert.equal(await (await fetch(`${live.url}/board.js`)).text(), '// v2 cospan-board.js\n');
+      fs.writeFileSync(path.join(webDir, 'cospan-board.js'), '// v3 cospan-board.js\n');
+      assert.equal(await (await fetch(`${live.url}/board.js`)).text(), '// v3 cospan-board.js\n');
+    } finally {
+      await live.close();
+    }
+
+    // 3. Pre-upgrade 404 on /api/repos prompts restart; /api/board 404 shows raw error; 200 clears
+    await withBoardDom(async ({ CospanBoard, container }) => {
+      const bridge = fs.readFileSync(path.join(ROOT_DIR, 'web', 'sidecar-bridge.js'), 'utf8');
+      let mountedBoard;
+      let mode = 'outdated';
+      const win = {
+        location: { search: '?token=t' },
+        addEventListener() {},
+        CospanBoard: {
+          mount: (node, adapter) => {
+            mountedBoard = CospanBoard.mount(node, adapter);
+            return mountedBoard;
+          },
+        },
+      };
+      const doc = { body: { style: {} }, getElementById: () => container };
+      const fakeFetch = async (url) => {
+        if (mode === 'outdated') {
+          return new Response(JSON.stringify({ ok: false, error: 'Not Found' }), {
+            status: 404,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (String(url).startsWith('/api/repos')) {
+          return Response.json({
+            ok: true,
+            repos: [{ workspace_root: '/w', label: 'w', pinned: true, running: 0, total: 1 }],
+            session_count: 0,
+          });
+        }
+        if (mode === 'board-404') {
+          return new Response(JSON.stringify({ ok: false, error: 'Unknown repository.' }), {
+            status: 404,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return Response.json({ ok: true, jobs: [], remaining: 0 });
+      };
+      new Function('window', 'document', 'fetch', bridge)(win, doc, fakeFetch);
+      try {
+        await settle();
+        const banner = container.querySelector('.cospan-error-banner');
+        assert.equal(banner.hidden, false);
+        assert.match(banner.textContent, /Restart Antigravity/i);
+        container.querySelector('.cospan-lang-btn').click();
+        assert.match(banner.textContent, /重启 Antigravity/);
+
+        // A 404 from /api/board must NOT trigger the Antigravity restart prompt
+        mode = 'board-404';
+        await mountedBoard.refresh();
+        await settle();
+        assert.equal(banner.hidden, false);
+        assert.equal(banner.textContent, 'Unknown repository.');
+
+        // A subsequent 200 clears the banner cleanly
+        mode = 'ok';
+        await mountedBoard.refresh();
+        await settle();
+        assert.equal(banner.hidden, true);
+      } finally {
+        mountedBoard?.destroy();
+      }
+    });
   });
 });

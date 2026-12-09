@@ -9,8 +9,21 @@ const scripts = ['cospan-flow-view.js', 'cospan-board.js'].map((file) =>
 
 export const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-export function repoInfo(root, total, { pinned = false, running = 0, latest_at = '' } = {}) {
-  return { workspace_root: root, label: path.basename(root), total, pinned, running, latest_at };
+export function repoInfo(
+  root,
+  total,
+  { pinned = false, running = 0, latest_at = '', counts, temporary = false } = {}
+) {
+  return {
+    workspace_root: root,
+    label: path.basename(root),
+    total,
+    pinned,
+    running,
+    latest_at,
+    temporary,
+    ...(counts ? { counts } : {}),
+  };
 }
 
 export async function withBoardDom(fn) {

@@ -11,6 +11,7 @@ import {
   readBoardJobDetail,
 } from '../../src/hosts/sidebar/state.mjs';
 import { workspaceTrajectoryDir } from '../../src/runtime/targets/config.mjs';
+import { ROOT_DIR } from '../helpers/paths.mjs';
 import { seedTrajectory, withTempWorkspaces } from '../helpers/sidebar.mjs';
 import { settle, withBoardDom } from '../helpers/board-dom.mjs';
 
@@ -247,5 +248,102 @@ test('Session count and cards share legacy attribution and prefer state headers'
     });
     assert.equal(edited.jobs.find((j) => j.id === 'nested').caller_session_id, 'edited-in-place');
     assert.deepEqual(reads, [replacement]);
+  });
+});
+
+test('board filters kind before slicing and repos report kind counts & temp dirs', async () => {
+  await withTempWorkspaces(2, async ({ repos: [idleTemp, runningTemp] }) => {
+    const idleReal = fs.realpathSync.native(idleTemp);
+    const runReal = fs.realpathSync.native(runningTemp);
+    const records = [
+      ...Array.from({ length: 10 }, (_, i) => ({
+        id: `job-${i}`,
+        target: 'codex',
+        status: 'done',
+        cwd: idleReal,
+        started_at: new Date(Date.UTC(2026, 2, 10) - i * 60_000).toISOString(),
+      })),
+      {
+        id: 'flow-old',
+        target: 'flow',
+        status: 'done',
+        cwd: idleReal,
+        started_at: '2026-01-02T00:00:00.000Z',
+      },
+      {
+        id: 'flow-old-child',
+        target: 'agy',
+        status: 'done',
+        flow_id: 'flow-old',
+        cwd: idleReal,
+        started_at: '2026-01-02T00:00:01.000Z',
+      },
+      {
+        id: 'orphan-child',
+        target: 'claude',
+        status: 'done',
+        flow_id: 'flow-placeholder',
+        cwd: idleReal,
+        started_at: '2026-01-01T00:00:00.000Z',
+      },
+    ];
+    seedTrajectory(idleReal, records);
+    seedTrajectory(runReal, [
+      {
+        id: 'live-temp-job',
+        target: 'agy',
+        status: 'running',
+        pid: process.pid,
+        cwd: runReal,
+        started_at: '2026-03-01T00:00:00.000Z',
+      },
+    ]);
+
+    // When pinned is outside OS temp, idle temp dirs are temporary; running ones are not.
+    const index = listGlobalRepos(ROOT_DIR);
+    const idleEntry = index.repos.find((r) => r.workspace_root === idleReal);
+    const runEntry = index.repos.find((r) => r.workspace_root === runReal);
+    assert.equal(idleEntry.temporary, true);
+    assert.equal(runEntry.temporary, false);
+    assert.deepEqual(idleEntry.counts, {
+      flow: { total: 2, running: 0 },
+      job: { total: 10, running: 0 },
+    });
+    assert.deepEqual(runEntry.counts, {
+      flow: { total: 0, running: 0 },
+      job: { total: 1, running: 1 },
+    });
+
+    // When pinned workspace itself is inside OS temp, temp classification stays disabled.
+    const tempPinned = listGlobalRepos(idleReal);
+    assert.equal(
+      tempPinned.repos.every((r) => !r.temporary),
+      true
+    );
+
+    // Server-side kind pagination slices matching groups before computing remaining.
+    const flowPage = listWorkspaceBoard(ROOT_DIR, { repo: idleReal, kind: 'flow', limit: 1 });
+    assert.deepEqual(flowPage.jobs.map((j) => j.id).sort(), ['flow-old', 'flow-old-child']);
+    assert.equal(flowPage.remaining, 1);
+
+    const allFlows = listWorkspaceBoard(ROOT_DIR, { repo: idleReal, kind: 'flow', limit: 8 });
+    assert.deepEqual(allFlows.jobs.map((j) => j.id).sort(), [
+      'flow-old',
+      'flow-old-child',
+      'orphan-child',
+    ]);
+    assert.equal(allFlows.remaining, 0);
+
+    const jobPage = listWorkspaceBoard(ROOT_DIR, { repo: idleReal, kind: 'job', limit: 3 });
+    assert.equal(jobPage.jobs.length, 3);
+    assert.equal(jobPage.remaining, 7);
+    assert.equal(
+      jobPage.jobs.every((j) => j.target !== 'flow' && !j.flow_id),
+      true
+    );
+
+    const zeroFlows = listWorkspaceBoard(ROOT_DIR, { repo: runReal, kind: 'flow', limit: 8 });
+    assert.deepEqual(zeroFlows.jobs, []);
+    assert.equal(zeroFlows.remaining, 0);
   });
 });

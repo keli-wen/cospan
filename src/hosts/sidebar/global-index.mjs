@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -283,6 +284,38 @@ function inventory(inputs) {
   return [...families.values()].map(finalizeFamily).filter(Boolean);
 }
 
+export function normalizeBoardKind(kind) {
+  return kind === 'flow' || kind === 'job' ? kind : 'all';
+}
+
+function tempRoots() {
+  const raw = [os.tmpdir()];
+  if (process.platform !== 'win32') {
+    raw.push('/tmp', '/private/tmp', '/var/tmp', '/private/var/tmp');
+  }
+  const roots = new Set();
+  for (const dir of raw) {
+    if (!dir) continue;
+    const resolved = path.resolve(dir);
+    roots.add(resolved);
+    roots.add(canonical(resolved));
+  }
+  return [...roots];
+}
+
+function isInsideRoot(target, base) {
+  const a = process.platform === 'win32' ? base.toLowerCase() : base;
+  const b = process.platform === 'win32' ? target.toLowerCase() : target;
+  const rel = path.relative(a, b);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
+function isTempPath(dir, roots) {
+  const resolved = path.resolve(dir);
+  const real = canonical(resolved);
+  return roots.some((base) => isInsideRoot(resolved, base) || isInsideRoot(real, base));
+}
+
 export function groupJobHeaders(entries) {
   const groups = new Map();
   const seen = new Set();
@@ -290,11 +323,21 @@ export function groupJobHeaders(entries) {
     for (const job of entry.jobs) {
       if (!job?.id || seen.has(job.id)) continue;
       seen.add(job.id);
+      const isFlow = job.target === 'flow' || Boolean(job.flow_id && job.flow_id !== job.id);
       const id = job.target === 'flow' ? job.id : job.flow_id || job.id;
       let group = groups.get(id);
       if (!group) {
-        group = { id, members: [], running: false, started: 0, latest: 0 };
+        group = {
+          id,
+          kind: isFlow ? 'flow' : 'job',
+          members: [],
+          running: false,
+          started: 0,
+          latest: 0,
+        };
         groups.set(id, group);
+      } else if (isFlow) {
+        group.kind = 'flow';
       }
       group.members.push({ job, entry });
       if (isRunning(job)) group.running = true;
@@ -333,9 +376,17 @@ export function matchesSession(group, session) {
 function describeRepo(family) {
   let running = 0;
   let latest = 0;
+  const counts = {
+    flow: { total: 0, running: 0 },
+    job: { total: 0, running: 0 },
+  };
   for (const group of family.groups) {
     // Counts use the same top-level cards as pagination. A flow can have many running stages.
-    running += Number(group.running);
+    const run = Number(group.running);
+    running += run;
+    const bucket = counts[group.kind === 'flow' ? 'flow' : 'job'];
+    bucket.total += 1;
+    bucket.running += run;
     latest = Math.max(latest, group.latest);
   }
   return {
@@ -344,6 +395,7 @@ function describeRepo(family) {
     pinned: family.pinned,
     running,
     total: family.groups.length,
+    counts,
     latest_at: latest ? new Date(latest).toISOString() : null,
   };
 }
@@ -406,8 +458,16 @@ export function listGlobalRepos(inputs = process.cwd(), { callerSessionId } = {}
     if (duplicates.has(repo.label))
       repo.label = path.join(path.basename(path.dirname(repo.workspace_root)), repo.label);
   }
+  const tmpRoots = tempRoots();
+  const pinnedInTemp = repos.some((r) => r.pinned && isTempPath(r.workspace_root, tmpRoots));
+  for (const repo of repos) {
+    repo.temporary = Boolean(
+      !pinnedInTemp && !repo.pinned && !repo.running && isTempPath(repo.workspace_root, tmpRoots)
+    );
+  }
   repos.sort((a, b) => {
     if (a.pinned || b.pinned) return Number(b.pinned) - Number(a.pinned);
+    if (a.temporary !== b.temporary) return Number(a.temporary) - Number(b.temporary);
     return (
       Number(Boolean(b.running)) - Number(Boolean(a.running)) ||
       (b.latest_at || '').localeCompare(a.latest_at || '') ||

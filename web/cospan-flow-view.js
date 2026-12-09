@@ -60,6 +60,7 @@ const CospanFlowView = (function () {
         node.innerHTML = v.html;
         node.__vhtml = v.html;
       }
+      node.__vt = undefined;
       return;
     }
     if (v.text !== undefined) {
@@ -67,6 +68,7 @@ const CospanFlowView = (function () {
         node.textContent = v.text;
         node.__vt = v.text;
       }
+      node.__vhtml = undefined;
       return;
     }
     if (node.__vt !== undefined || node.__vhtml !== undefined) {
@@ -105,7 +107,7 @@ const CospanFlowView = (function () {
       if (child.__vk !== undefined) pool.set(child.__vk, child);
     }
     const keep = new Set();
-    let cursor = parent.firstElementChild;
+    const nodes = [];
     vkids.forEach((v, i) => {
       let node;
       if (v.node) node = v.node;
@@ -115,12 +117,18 @@ const CospanFlowView = (function () {
         if (!node || node.__vtag !== v.tag || keep.has(node)) node = createNode(v, key);
         else updateNode(node, v);
       }
-      keep.add(node);
-      if (node !== cursor) parent.insertBefore(node, cursor);
-      else cursor = cursor.nextElementSibling;
+      if (!keep.has(node)) {
+        keep.add(node);
+        nodes.push(node);
+      }
     });
     for (const child of Array.from(parent.children || [])) {
       if (!keep.has(child)) child.remove();
+    }
+    for (let i = 0; i < nodes.length; i += 1) {
+      const node = nodes[i];
+      const ref = (parent.children && parent.children[i]) || null;
+      if (node !== ref) parent.insertBefore(node, ref);
     }
   }
 

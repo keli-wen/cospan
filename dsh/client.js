@@ -879,6 +879,57 @@ body[data-ds-dark-theme] .cospan-board,
   background: var(--cospan-border);
 }
 
+.cospan-temp-group {
+  margin-top: 6px;
+}
+
+.cospan-temp-toggle {
+  width: 100%;
+  min-width: 0;
+  padding: 4px;
+  min-height: 24px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--cospan-muted);
+  font-size: 11px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.cospan-temp-toggle:hover,
+.cospan-temp-toggle:focus-visible {
+  background: var(--cospan-surface-hover);
+  color: var(--cospan-secondary);
+}
+
+.cospan-temp-toggle::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--cospan-border);
+}
+
+.cospan-temp-toggle .cospan-chevron {
+  width: 12px;
+  height: 12px;
+  opacity: 0.85;
+  transition: transform 120ms ease;
+}
+
+.cospan-temp-label {
+  flex: none;
+}
+
+.cospan-temp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .cospan-repo-body {
   display: flex;
   flex-direction: column;
@@ -2478,6 +2529,7 @@ ol.cospan-md-list {
             node.innerHTML = v.html;
             node.__vhtml = v.html;
           }
+          node.__vt = undefined;
           return;
         }
         if (v.text !== undefined) {
@@ -2485,6 +2537,7 @@ ol.cospan-md-list {
             node.textContent = v.text;
             node.__vt = v.text;
           }
+          node.__vhtml = undefined;
           return;
         }
         if (node.__vt !== undefined || node.__vhtml !== undefined) {
@@ -2523,7 +2576,7 @@ ol.cospan-md-list {
           if (child.__vk !== undefined) pool.set(child.__vk, child);
         }
         const keep = new Set();
-        let cursor = parent.firstElementChild;
+        const nodes = [];
         vkids.forEach((v, i) => {
           let node;
           if (v.node) node = v.node;
@@ -2533,12 +2586,18 @@ ol.cospan-md-list {
             if (!node || node.__vtag !== v.tag || keep.has(node)) node = createNode(v, key);
             else updateNode(node, v);
           }
-          keep.add(node);
-          if (node !== cursor) parent.insertBefore(node, cursor);
-          else cursor = cursor.nextElementSibling;
+          if (!keep.has(node)) {
+            keep.add(node);
+            nodes.push(node);
+          }
         });
         for (const child of Array.from(parent.children || [])) {
           if (!keep.has(child)) child.remove();
+        }
+        for (let i = 0; i < nodes.length; i += 1) {
+          const node = nodes[i];
+          const ref = (parent.children && parent.children[i]) || null;
+          if (node !== ref) parent.insertBefore(node, ref);
         }
       }
 
@@ -3073,6 +3132,9 @@ ol.cospan-md-list {
           scopeAll: '全部',
           scopeLabel: '任务范围',
           otherRepos: '其他仓库',
+          tempRepos: (n) => `临时目录 (${n})`,
+          sidecarOutdated:
+            'Cospan 已在本地更新，但侧边栏后台服务仍是旧版本。请重启 Antigravity（或重新加载窗口）以启用新版侧边栏。',
           emptyRepo: '这个仓库还没有委派任务',
           runningCount: (n) => `${n} 个运行中`,
           totalCount: (n) => `共 ${n} 条`,
@@ -3155,6 +3217,9 @@ ol.cospan-md-list {
           scopeAll: 'All',
           scopeLabel: 'Task scope',
           otherRepos: 'Other repos',
+          tempRepos: (n) => `Temporary (${n})`,
+          sidecarOutdated:
+            'Cospan was updated on disk while an older sidebar process is still running. Restart Antigravity (or reload the window) to reconnect.',
           emptyRepo: 'No tasks in this repo yet',
           runningCount: (n) => `${n} running`,
           totalCount: (n) => `${n} total`,
@@ -3861,6 +3926,7 @@ ol.cospan-md-list {
           sessionCount: 0,
           sessionBoard: null,
           running: 0,
+          tempExpanded: false,
           showRepoPills: false,
           intersecting: true,
           workspace: initial.workspaceLabel || '',
@@ -3869,6 +3935,7 @@ ol.cospan-md-list {
           groups: { top: [], kidsByFlow: new Map() },
           notice: '',
           error: '',
+          errorCode: '',
           manualRefreshing: false,
           inFlight: false,
           queuedRefresh: false,
@@ -4062,12 +4129,31 @@ ol.cospan-md-list {
           markCopied(copyKey);
         }
 
+        function repoCounts(info, kind) {
+          if (kind !== 'all' && info.counts && info.counts[kind]) {
+            return info.counts[kind];
+          }
+          return { total: info.total || 0, running: info.running || 0 };
+        }
+
         function applyKindSelection(kind) {
-          state.kind = KINDS.includes(kind) ? kind : 'all';
+          const nextKind = KINDS.includes(kind) ? kind : 'all';
+          if (state.kind === nextKind) return;
+          state.kind = nextKind;
           try {
             localStorage.setItem(KIND_STORAGE_KEY, state.kind);
           } catch {
             /* ignore */
+          }
+          for (const page of state.pages.values()) {
+            page.extra = 0;
+            if (page.request && page.request.kind !== nextKind) {
+              page.request = null;
+              page.waiting = false;
+            }
+            if (state.scope === 'all' && page.wanted && isVisible()) {
+              void loadRepo(page, true);
+            }
           }
           renderAll();
         }
@@ -4187,8 +4273,14 @@ ol.cospan-md-list {
           });
         }
 
-        function setError(message) {
+        function activeErrorText() {
+          if (state.errorCode === 'SIDECAR_OUTDATED') return t().sidecarOutdated;
+          return state.error || '';
+        }
+
+        function setError(message, code = '') {
           state.error = message || '';
+          state.errorCode = code || '';
           renderHeaderAndCaps();
           if (state.view) renderPage();
         }
@@ -5803,8 +5895,9 @@ ol.cospan-md-list {
           const detail = state.details.get(flow.id) || null;
           const model = flowModelFor(flow);
           const tr = t();
-          pageErrorBanner.hidden = !state.error;
-          setText(pageErrorText, state.error || '');
+          const errText = activeErrorText();
+          pageErrorBanner.hidden = !errText;
+          setText(pageErrorText, errText);
           state.pageDetailIds = new Set();
           FV.patch(barEl, [
             hv(
@@ -5930,8 +6023,9 @@ ol.cospan-md-list {
             k.btn.dataset.active = String(state.kind === k.kind);
             k.btn.setAttribute('aria-selected', String(state.kind === k.kind));
           }
-          errorBanner.hidden = !state.error;
-          setText(errorBanner, state.error || '');
+          const errText = activeErrorText();
+          errorBanner.hidden = !errText;
+          setText(errorBanner, errText);
         }
 
         function emptyStateV() {
@@ -5994,10 +6088,16 @@ ol.cospan-md-list {
           return nodes;
         }
 
+        function isReadingPage(page) {
+          return Boolean(page.groups?.top.some((j) => j.id === state.view || state.expanded.has(j.id)));
+        }
+
         function repoV(page, visible) {
           const tr = t();
-          const { workspace_root: repo, label, running, total } = page.info;
+          const { workspace_root: repo, label } = page.info;
+          const { running, total } = repoCounts(page.info, state.kind);
           const open = page.wanted && Boolean(page.board);
+          const kindSynced = page.kind === state.kind;
           const header = hv(
             'button',
             {
@@ -6011,7 +6111,7 @@ ol.cospan-md-list {
                   .join(', '),
                 'aria-expanded': String(open),
                 'aria-controls': page.id,
-                'aria-busy': page.waiting ? 'true' : null,
+                'aria-busy': page.waiting || (page.request && !kindSynced) ? 'true' : null,
               },
               onclick: () => toggleRepo(page),
             },
@@ -6039,15 +6139,16 @@ ol.cospan-md-list {
           );
           const body = [];
           if (open) {
+            const remaining = kindSynced ? page.board.remaining || 0 : 0;
             body.push(...cardNodes(page.groups.top, visible));
-            if (!body.length) {
+            if (!body.length && (kindSynced || !total)) {
               body.push(
                 hv(
                   'div',
                   { key: 'hint', class: 'cospan-repo-hint' },
-                  state.kind === 'all' || !total
+                  state.kind === 'all' || !page.info.total
                     ? tr.emptyRepo
-                    : page.board.remaining
+                    : remaining > 0
                       ? tr.emptyPageKind(state.kind)
                       : tr.emptyKindTitle(state.kind)
                 )
@@ -6064,14 +6165,12 @@ ol.cospan-md-list {
                 },
                 label
               );
-            if (page.board.remaining || page.extra) {
+            if (remaining || page.extra) {
               body.push(
                 hv(
                   'div',
                   { key: 'pager', class: 'cospan-repo-pager' },
-                  page.board.remaining > 0
-                    ? pager('more', tr.showMore(page.board.remaining), page.extra + 10)
-                    : null,
+                  remaining > 0 ? pager('more', tr.showMore(remaining), page.extra + 10) : null,
                   page.extra > 0 ? pager('less', tr.showLess, 0) : null
                 )
               );
@@ -6089,6 +6188,46 @@ ol.cospan-md-list {
           );
         }
 
+        function tempGroupV(tempPages, visible) {
+          const tempOpen = state.tempExpanded;
+          const bodyId = boardId + '-temp-repos';
+          return hv(
+            'div',
+            { key: 'temp-group', class: 'cospan-temp-group' },
+            hv(
+              'button',
+              {
+                key: 'temp-toggle',
+                class: 'cospan-temp-toggle',
+                attrs: {
+                  type: 'button',
+                  'aria-expanded': String(tempOpen),
+                  'aria-controls': bodyId,
+                },
+                onclick: () => {
+                  state.tempExpanded = !state.tempExpanded;
+                  if (!state.tempExpanded) {
+                    for (const p of state.pages.values()) {
+                      if (p.info.temporary) {
+                        p.manual = null;
+                        collapseRepo(p);
+                      }
+                    }
+                  }
+                  renderAll();
+                },
+              },
+              chevV(tempOpen, 'right'),
+              hv('span', { key: 'label', class: 'cospan-temp-label' }, t().tempRepos(tempPages.length))
+            ),
+            hv(
+              'div',
+              { key: 'temp-body', class: 'cospan-temp-body', attrs: { id: bodyId, hidden: !tempOpen } },
+              tempOpen ? tempPages.map((p) => repoV(p, visible)) : []
+            )
+          );
+        }
+
         function renderAll() {
           const pages = [...state.pages.values()];
           const inSession = state.scope === 'session';
@@ -6101,14 +6240,21 @@ ol.cospan-md-list {
           const visible = new Set();
           const nodes = inSession ? cardNodes(state.groups.top, visible) : [];
           if (!inSession) {
-            let sawOther = false;
+            const pinnedPages = [];
+            const otherPages = [];
+            const tempPages = [];
             for (const page of pages) {
-              if (!page.info.pinned && !sawOther) {
-                sawOther = true;
-                nodes.push(hv('div', { key: 'divider', class: 'cospan-repo-divider' }, t().otherRepos));
-              }
-              nodes.push(repoV(page, visible));
+              if (page.info.pinned) pinnedPages.push(page);
+              else if (page.info.temporary && (state.tempExpanded || !isReadingPage(page)))
+                tempPages.push(page);
+              else otherPages.push(page);
             }
+            for (const page of pinnedPages) nodes.push(repoV(page, visible));
+            if (otherPages.length) {
+              nodes.push(hv('div', { key: 'divider', class: 'cospan-repo-divider' }, t().otherRepos));
+              for (const page of otherPages) nodes.push(repoV(page, visible));
+            }
+            if (tempPages.length) nodes.push(tempGroupV(tempPages, visible));
           }
           // When a live repo moves up, preserve the nested readers even on browsers
           // that reset scroll offsets when insertBefore reparents their section.
@@ -6259,6 +6405,7 @@ ol.cospan-md-list {
           page.wanted = false;
           page.request = null;
           page.waiting = false;
+          page.kind = null;
           setRepoBoard(page, null);
           page.extra = 0;
         }
@@ -6292,10 +6439,13 @@ ol.cospan-md-list {
             page.info = info;
             page.initialLimit = info.pinned && !info.running && state.running ? 5 : 8;
             // Finish reading a flow or an open Q&A even if its last job just stopped.
-            const reading = page.groups?.top.some(
-              (j) => j.id === state.view || state.expanded.has(j.id)
-            );
-            page.wanted = page.manual ?? Boolean(info.pinned || info.running || reading);
+            const reading = isReadingPage(page);
+            if (info.temporary && !state.tempExpanded && !reading) {
+              page.manual = null;
+              page.wanted = false;
+            } else {
+              page.wanted = page.manual ?? Boolean(info.pinned || info.running || reading);
+            }
             if (!page.wanted) collapseRepo(page);
             next.set(info.workspace_root, page);
           }
@@ -6305,10 +6455,13 @@ ol.cospan-md-list {
 
         function loadRepo(page, interactive = false, extra = page.request?.extra ?? page.extra) {
           if (!page.wanted) return;
-          if (!page.info.total && !page.info.running) {
+          const kind = state.kind;
+          const counts = repoCounts(page.info, kind);
+          if (!counts.total && !counts.running) {
             page.request = null;
             page.waiting = false;
             page.extra = 0;
+            page.kind = kind;
             setRepoBoard(page, { jobs: [], remaining: 0 });
             if (interactive) renderAll();
             return;
@@ -6316,11 +6469,15 @@ ol.cospan-md-list {
           const limit = page.initialLimit + extra;
           const focusId =
             state.view && page.groups?.top.some((job) => job.id === state.view) ? state.view : null;
-          if (page.request?.limit === limit && page.request.focusId === focusId)
+          if (
+            page.request?.limit === limit &&
+            page.request.focusId === focusId &&
+            page.request.kind === kind
+          )
             return page.request.promise;
           const version = generation;
           const repo = page.info.workspace_root;
-          const request = { limit, extra, focusId };
+          const request = { limit, extra, focusId, kind };
           page.request = request;
           const current = () =>
             isCurrent(version) &&
@@ -6340,10 +6497,12 @@ ol.cospan-md-list {
           request.promise = (async () => {
             try {
               const options = { scope: 'all', repo, limit };
+              if (kind !== 'all') options.kind = kind;
               if (focusId) options.focusId = focusId;
               const board = await adapter.fetchBoard(options);
               if (current()) {
                 page.extra = extra;
+                page.kind = kind;
                 setRepoBoard(page, board);
               }
             } catch (err) {
@@ -6375,10 +6534,13 @@ ol.cospan-md-list {
           state.inFlight = true;
           let version = generation;
           const prevStatuses = new Map(state.jobs.map((j) => [j.id, j.status]));
+          let stage = 'repos';
           try {
             const index = await adapter.fetchRepos();
+            stage = 'board';
             if (!isCurrent(version) || !isVisible()) return;
             state.error = '';
+            state.errorCode = '';
             updateRepoIndex(index);
             const defaultScope = state.sessionCount ? 'session' : 'all';
             if (!state.userPinnedScope && !state.view && state.scope !== defaultScope) {
@@ -6401,7 +6563,10 @@ ol.cospan-md-list {
             renderAll();
             if (isVisible()) refreshDetails(prevStatuses);
           } catch (err) {
-            if (isCurrent(version)) setError(err.message);
+            if (isCurrent(version)) {
+              const outdated = stage === 'repos' && err && err.code === 'SIDECAR_OUTDATED';
+              setError((err && err.message) || String(err || ''), outdated ? 'SIDECAR_OUTDATED' : '');
+            }
           } finally {
             if (isCurrent(version)) {
               state.inFlight = false;
@@ -6470,8 +6635,9 @@ ol.cospan-md-list {
                 state.sessionBoard = null;
                 state.sessionCount = 0;
                 state.running = 0;
+                state.tempExpanded = false;
                 state.indexReady = false;
-                state.notice = state.error = '';
+                state.notice = state.error = state.errorCode = '';
                 state.expanded.clear();
                 state.expandedBlocks.clear();
                 state.details.clear();
@@ -6780,7 +6946,7 @@ ol.cospan-md-list {
                 return { repos: [], session_count: 0, notice: NO_SESSION_NOTICE };
               return postCospanCtl(sessionRef.current, { action: 'repos' });
             },
-            async fetchBoard({ scope, repo, limit, offset, focusId } = {}) {
+            async fetchBoard({ scope, repo, kind, limit, offset, focusId } = {}) {
               if (!sessionRef.current) {
                 return {
                   workspace: '',
@@ -6793,6 +6959,7 @@ ol.cospan-md-list {
                 action: 'list',
                 scope,
                 repo,
+                kind,
                 limit,
                 offset,
                 focusId,

@@ -287,7 +287,7 @@ window.__ModuleLoader__.load({
                 return { repos: [], session_count: 0, notice: NO_SESSION_NOTICE };
               return postCospanCtl(sessionRef.current, { action: 'repos' });
             },
-            async fetchBoard({ scope, repo, limit, offset, focusId } = {}) {
+            async fetchBoard({ scope, repo, kind, limit, offset, focusId } = {}) {
               if (!sessionRef.current) {
                 return {
                   workspace: '',
@@ -300,6 +300,7 @@ window.__ModuleLoader__.load({
                 action: 'list',
                 scope,
                 repo,
+                kind,
                 limit,
                 offset,
                 focusId,

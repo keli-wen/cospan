@@ -113,7 +113,9 @@
     }
     if (!res.ok) {
       const msg = (data && (data.error || data.message)) || `HTTP ${res.status}`;
-      throw new Error(msg);
+      const err = new Error(msg);
+      err.status = res.status;
+      throw err;
     }
     return data || {};
   }
@@ -154,11 +156,16 @@
         listeners.add(onUpdate);
         return () => listeners.delete(onUpdate);
       },
-      fetchRepos() {
-        return fetchFromWorkspace('repos');
+      async fetchRepos() {
+        try {
+          return await fetchFromWorkspace('repos');
+        } catch (err) {
+          if (err && err.status === 404) err.code = 'SIDECAR_OUTDATED';
+          throw err;
+        }
       },
-      fetchBoard({ scope, repo, limit, offset, focusId } = {}) {
-        return fetchFromWorkspace('board', { scope, repo, limit, offset, focusId });
+      fetchBoard({ scope, repo, kind, limit, offset, focusId } = {}) {
+        return fetchFromWorkspace('board', { scope, repo, kind, limit, offset, focusId });
       },
       fetchDetail(jobId, repo) {
         return fetchFromWorkspace('job', { id: jobId, repo });

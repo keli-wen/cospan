@@ -283,8 +283,15 @@ test('DSH client bundle posts to api/cospan/ctl and rejects HTML 200 fallbacks',
         { action: 'list', scope: 'session' },
       ],
       [
-        () => capturedAdapter.fetchBoard({ scope: 'all', repo, limit: 18, focusId: 'flow-123' }),
-        { action: 'list', scope: 'all', repo, limit: 18, focusId: 'flow-123' },
+        () =>
+          capturedAdapter.fetchBoard({
+            scope: 'all',
+            repo,
+            kind: 'flow',
+            limit: 18,
+            focusId: 'flow-123',
+          }),
+        { action: 'list', scope: 'all', repo, kind: 'flow', limit: 18, focusId: 'flow-123' },
       ],
       [() => capturedAdapter.fetchDetail('abc', repo), { action: 'detail', id: 'abc', repo }],
       [() => capturedAdapter.cancelJob('abc', repo), { action: 'cancel', id: 'abc', repo }],
@@ -398,6 +405,16 @@ for (const host of ['DSH', 'Antigravity']) {
         assert.ok(focused.jobs.some((j) => j.id === child));
         assert.equal(unfocused.remaining, 1);
         assert.equal(focused.remaining, 0);
+        const onlyJobs = await (
+          await request('list', { scope: 'all', repo, kind: 'job', limit: 8 })
+        ).json();
+        assert.deepEqual(onlyJobs.jobs, []);
+        assert.equal(onlyJobs.remaining, 0);
+        const onlyFlows = await (
+          await request('list', { scope: 'all', repo, kind: 'flow', limit: 1 })
+        ).json();
+        assert.equal(onlyFlows.remaining, 1);
+        assert.ok(onlyFlows.jobs.some((j) => j.id === legacyId));
         const removed = await (await request('delete', { id, repo })).json();
         assert.deepEqual(new Set(removed.deleted_ids), new Set([id, child]));
         assert.deepEqual(

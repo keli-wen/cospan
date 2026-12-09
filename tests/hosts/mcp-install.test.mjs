@@ -381,6 +381,51 @@ test('host installer mounts all detected targets and adheres to host schemas', a
   }
 });
 
+test('Antigravity reinstall preserves sidecar directories and atomically replaces JSON', () => {
+  const pluginsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-agy-install-'));
+  try {
+    const options = { discovered: {}, pluginsRoot };
+    const { pluginDir, sidecar } = installForAgyHost(options);
+    const sidecarDir = path.dirname(sidecar);
+    const siblingDir = path.join(pluginDir, 'sidecars', 'third_party');
+    fs.mkdirSync(siblingDir);
+    const siblingManifest = path.join(siblingDir, 'sidecar.json');
+    fs.writeFileSync(siblingManifest, '{}\n');
+    const inode = fs.statSync(sidecarDir).ino;
+    const manifest = fs.readFileSync(sidecar, 'utf8');
+    const previousManifest = '{"display_name":"Previous Cospan"}\n';
+    fs.writeFileSync(sidecar, previousManifest);
+
+    installForAgyHost(options);
+    assert.equal(fs.statSync(sidecarDir).ino, inode);
+    assert.equal(fs.readFileSync(siblingManifest, 'utf8'), '{}\n');
+    assert.equal(fs.readFileSync(sidecar, 'utf8'), manifest);
+
+    fs.writeFileSync(sidecar, previousManifest);
+    const renameSync = fs.renameSync;
+    const renameError = Object.assign(new Error('sidecar rename failed'), { code: 'EIO' });
+    fs.renameSync = (source, destination) => {
+      if (destination === sidecar) {
+        assert.equal(path.dirname(source), sidecarDir);
+        assert.equal(path.extname(source), '.tmp');
+        assert.equal(fs.readFileSync(source, 'utf8'), manifest);
+        assert.equal(fs.readFileSync(sidecar, 'utf8'), previousManifest);
+        throw renameError;
+      }
+      return renameSync(source, destination);
+    };
+    try {
+      assert.throws(() => installForAgyHost(options), renameError);
+    } finally {
+      fs.renameSync = renameSync;
+    }
+    assert.equal(fs.readFileSync(sidecar, 'utf8'), previousManifest);
+    assert.deepEqual(fs.readdirSync(sidecarDir), ['sidecar.json']);
+  } finally {
+    rmTree(pluginsRoot);
+  }
+});
+
 test('dsh Cordis bundle registers cospan-* skills and native cospan_* tools', async () => {
   let registeredSkillProvider = null;
   const registeredDshTools = [];

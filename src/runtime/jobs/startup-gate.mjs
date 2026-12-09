@@ -2,21 +2,21 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const TRANSIENT = ['EPERM', 'EBUSY', 'EACCES'];
 const CONTENDED = ['EEXIST', 'ENOTEMPTY', ...TRANSIENT];
 const OWNER_RE = /^owner-(\d+)-[a-f0-9-]+$/;
 const SLEEP_BUF = new Int32Array(new SharedArrayBuffer(4));
 
-export const DEFAULT_HOLD_TIMEOUT_MS = 10_000;
-export const DEFAULT_STALE_LOCK_MS = 15_000;
-export const DEFAULT_WAIT_TIMEOUT_MS = 60_000;
-export const DEFAULT_POLL_MS = 50;
+const DEFAULT_HOLD_TIMEOUT_MS = 10_000;
+const DEFAULT_STALE_LOCK_MS = 15_000;
+const DEFAULT_WAIT_TIMEOUT_MS = 60_000;
+const DEFAULT_POLL_MS = 50;
 
 const pause = () => Atomics.wait(SLEEP_BUF, 0, 0, 10);
 
 function pidAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 1) return false;
   try {
     process.kill(pid, 0);
     return true;
@@ -94,21 +94,6 @@ function releaseLockDir(lockDir, owner) {
   retryTransient(() => fs.rmdirSync(lockDir), ['ENOENT', 'ENOTEMPTY']);
 }
 
-function waitPoll(ms, signal) {
-  if (signal?.aborted) return Promise.resolve();
-  return new Promise((resolve) => {
-    const onAbort = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
 function createGateHandle(lockDir, owner, holdTimeoutMs) {
   let released = false;
   let holdTimer = null;
@@ -163,17 +148,10 @@ function touchMarker(filePath) {
 async function waitForLockAcquire(cfg, lockDir, owner, candidate) {
   const deadline = Date.now() + cfg.waitTimeoutMs;
   const candidateMarker = path.join(candidate, owner);
-  const touchEveryMs = Math.max(25, Math.min(1000, Math.floor(cfg.staleMs / 4)));
-  let lastTouch = Date.now();
+  const delayOpts = cfg.signal ? { signal: cfg.signal } : undefined;
   while (!cfg.signal?.aborted) {
-    const now = Date.now();
-    if (now - lastTouch >= touchEveryMs) {
-      touchMarker(candidateMarker);
-      lastTouch = now;
-    }
     try {
       fs.renameSync(candidate, lockDir);
-      touchMarker(path.join(lockDir, owner));
       return createGateHandle(lockDir, owner, cfg.holdTimeoutMs);
     } catch (error) {
       if (!CONTENDED.includes(error.code)) {
@@ -190,7 +168,8 @@ async function waitForLockAcquire(cfg, lockDir, owner, candidate) {
       );
       return makeNoopGate(false, true);
     }
-    await waitPoll(cfg.pollMs, cfg.signal);
+    await delay(cfg.pollMs, undefined, delayOpts).catch(() => {});
+    if (!cfg.signal?.aborted) touchMarker(candidateMarker);
   }
   return makeNoopGate(true, false);
 }

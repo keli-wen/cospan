@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { checkAllInstalledContracts } from '../runtime/drivers/contract-check.mjs';
+import { probeCodexSessionDeletion } from '../runtime/drivers/codex-session-delete.mjs';
 import { getDriver, listActiveTargetIds } from '../runtime/drivers/index.mjs';
 import { runInstall } from '../hosts/install/installer.mjs';
 import { excerpt } from '../runtime/observation.mjs';
@@ -17,6 +18,7 @@ import {
 } from '../runtime/targets/config.mjs';
 import { die } from '../runtime/jobs/contract.mjs';
 import { repoRoot } from '../runtime/jobs/store.mjs';
+import { readCodexLedger } from '../runtime/jobs/codex-session-ledger.mjs';
 import {
   checkForUpdate,
   detectStaleConfigOverrides,
@@ -129,15 +131,45 @@ function printStaleOverridesWarning(staleOverrides) {
   );
 }
 
+function doctorRetention(retention, binary, check) {
+  const enabled = retention.trusted.enabled;
+  const report = {
+    enabled,
+    capability: enabled ? 'not_checked' : 'disabled',
+    failed: 0,
+    uncertain: 0,
+    diagnostics: [...retention.errors],
+  };
+  try {
+    for (const entry of Object.values(readCodexLedger().entries)) {
+      if (entry.status === 'failed') report.failed++;
+      if (entry.status === 'uncertain') report.uncertain++;
+    }
+  } catch (error) {
+    report.diagnostics.push(error.message);
+  }
+  if (enabled && check) {
+    const probe = probeCodexSessionDeletion(binary);
+    report.capability = probe.ok ? 'supported' : 'unsupported';
+    if (!probe.ok) report.diagnostics.push(probe.error);
+  }
+  return report;
+}
+
 export async function cmdDoctor(opts) {
   const discovered = discoverAllTargets();
-  const { config, overrides } = loadEffectiveConfig({
+  const { config, overrides, retention } = loadEffectiveConfig({
     workspaceRoot: repoRoot(),
     explicitConfigPath: opts.config,
   });
   const staleOverrides = detectStaleConfigOverrides(overrides);
   const contractCheck = opts.check ? checkAllInstalledContracts(discovered) : null;
-  if (contractCheck && !contractCheck.allOk) process.exitCode = 1;
+  const retentionReport = doctorRetention(retention, discovered.codex?.binary, opts.check);
+  const retentionOk = retentionReport.enabled
+    ? !retentionReport.diagnostics.length
+    : !retention.errors.length;
+  const checksOk = contractCheck?.allOk && retentionOk;
+  if (opts.check && !checksOk) process.exitCode = 1;
 
   const updateInfo = await checkForUpdate({ offline: Boolean(opts.offline), config });
   const pings = {};
@@ -154,9 +186,8 @@ export async function cmdDoctor(opts) {
       targets: discovered,
       update: updateInfo,
       stale_overrides: staleOverrides,
-      ...(contractCheck
-        ? { contracts_ok: contractCheck.allOk, contracts: contractCheck.contracts }
-        : {}),
+      session_retention: retentionReport,
+      ...(contractCheck ? { contracts_ok: checksOk, contracts: contractCheck.contracts } : {}),
       ...(opts.ping ? { pings } : {}),
     };
     process.stdout.write(JSON.stringify(out, null, 2) + '\n');
@@ -168,6 +199,12 @@ export async function cmdDoctor(opts) {
     printDoctorTargetBlock(id, info, contractCheck?.contracts?.[id], pings[id]);
   }
   process.stdout.write(`\n  update   ${formatUpdateStatusLine(updateInfo)}\n`);
+  process.stdout.write(
+    `  Codex session retention: ${retentionReport.enabled ? 'enabled' : 'disabled'} ` +
+      `(capability: ${retentionReport.capability}, failed: ${retentionReport.failed}, ` +
+      `uncertain: ${retentionReport.uncertain})\n`
+  );
+  for (const message of retentionReport.diagnostics) process.stdout.write(`  ${message}\n`);
   printStaleOverridesWarning(staleOverrides);
 }
 
@@ -211,7 +248,7 @@ export function cmdConfig(opts) {
     return;
   }
 
-  const { config, loadedFiles, sources, overrides } = loadEffectiveConfig({
+  const { config, loadedFiles, sources, overrides, retention } = loadEffectiveConfig({
     workspaceRoot: root,
     explicitConfigPath: opts.config,
   });
@@ -223,6 +260,8 @@ export function cmdConfig(opts) {
     sources,
     overrides,
     stale_overrides: staleOverrides,
+    ignored_retention_overrides: retention.ignored,
+    session_retention: { trusted: retention.trusted, diagnostics: retention.errors },
     effective_config: config,
   };
   if (opts.json) {
@@ -234,6 +273,10 @@ export function cmdConfig(opts) {
   const loadedLabel = loadedFiles.length ? loadedFiles.join(' -> ') : '(built-in defaults only)';
   process.stdout.write(`loaded configs:    ${loadedLabel}\n`);
   printConfigOverridesSummary(overrides);
+  for (const row of retention.ignored) {
+    process.stdout.write(`  - ignored ${row.key} (${row.scope}: ${row.source})\n`);
+  }
+  for (const message of retention.errors) process.stdout.write(`  - ${message}\n`);
   printStaleOverridesWarning(staleOverrides);
   process.stdout.write(
     'init / reset:      cospan config --init [--global | --workspace | --trajectory] --force\n\n'

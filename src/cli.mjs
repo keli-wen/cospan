@@ -6,6 +6,7 @@ import { cmdCancel, cmdObserve, cmdResult, cmdStatus, cmdWait } from './cli/life
 import { repoRoot, workspaceStateDir } from './runtime/jobs/store.mjs';
 import { cmdWorker } from './runtime/jobs/worker.mjs';
 import { checkForUpdate, PACKAGE_VERSION } from './cli/update-check.mjs';
+import { cmdAutomaticSessionsGc, cmdSessions } from './cli/sessions.mjs';
 
 export { durationToMs, JOB_EXIT_CODES, parseCliArgs, repoRoot, workspaceStateDir };
 
@@ -23,6 +24,8 @@ const SUBCOMMAND_HANDLERS = {
   config: cmdConfig,
   doctor: cmdDoctor,
   install: cmdInstall,
+  sessions: cmdSessions,
+  _sessions_gc: cmdAutomaticSessionsGc,
   _update_check: () => checkForUpdate(),
   _worker: (opts) => cmdWorker(opts._[0]),
   _flow_worker: async (opts) => (await import('./cli/flow.mjs')).cmdFlowWorker(opts._[0]),

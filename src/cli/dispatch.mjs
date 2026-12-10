@@ -10,11 +10,12 @@ import {
   validatePermissionsFlags,
   validateSendTimeout,
 } from './args.mjs';
-import { liveJobStatus, loadState, repoRoot, resolveJob } from '../runtime/jobs/store.mjs';
+import { liveJobStatus, repoRoot, resolveJob } from '../runtime/jobs/store.mjs';
 import { launchDetachedJob } from '../runtime/jobs/worker.mjs';
 import { processTable, stopExecution } from '../runtime/jobs/process-tree.mjs';
 import { consumeCachedUpdateNotice, triggerBackgroundUpdateCheck } from './update-check.mjs';
 import { waitForSingleJob } from './lifecycle.mjs';
+import { resolveContinuationSourceJob } from './continuation.mjs';
 
 const WAIT_TEARDOWN_GRACE_MS = 30_000;
 const ASK_MAX_BUFFER_BYTES = 32 * 1024 * 1024;
@@ -340,32 +341,6 @@ export async function cmdAsk(opts) {
   process.stdout.write((parsed.response || '').trimEnd() + '\n');
 }
 
-function resolveContinuationSourceJob(opts, root) {
-  if (!opts.last) {
-    const prevId = opts.id || opts._[0];
-    if (!prevId) die('`continue` requires `--id <job-id>` or `--last`');
-    return resolveJob(prevId, root);
-  }
-  const targetFilter = opts.to ? String(opts.to).toLowerCase() : null;
-  const jobs = loadState(root).jobs || [];
-  const prev = [...jobs]
-    .reverse()
-    .find(
-      (j) =>
-        liveJobStatus(j) !== 'running' &&
-        j.conversation_id &&
-        (!targetFilter || j.target === targetFilter)
-    );
-  if (!prev) {
-    die(
-      opts.to
-        ? `no previous resumable "${opts.to}" job found in this workspace`
-        : 'no previous resumable cospan job found in this workspace'
-    );
-  }
-  return { job: prev, root };
-}
-
 function resolveExistingJobCwd(job, fallbackRoot, explicitCwd = null) {
   const targetCwd = explicitCwd || job.cwd || fallbackRoot || process.cwd();
   if (!fs.existsSync(targetCwd)) {
@@ -409,6 +384,7 @@ export async function cmdContinue(opts) {
     timeout,
     conversationId: prev.conversation_id,
     continuedFrom: prev.id,
+    continuationRoot: jobRoot,
     cwd: targetCwd,
   });
 

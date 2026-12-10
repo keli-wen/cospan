@@ -222,6 +222,30 @@ Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端�
 
 </details>
 
+### 按需启用 Codex 会话保留策略
+
+在 Cospan 全局 `config.json`（默认 `~/.cospan/config.json`）中设置：
+
+```json
+{
+  "sessionRetention": {
+    "codex": { "enabled": true, "maxIdleDays": 30, "maxSessions": 100, "minIdleMinutes": 60 }
+  }
+}
+```
+
+Cospan 只跟踪启用后由它创建的新持久会话，包括工作流中的 Codex 子任务。手动创建的会话、启用前的会话和
+`ask` 临时会话不在清理范围内。续接不增加会话计数。每个经过验证的 `CODEX_HOME` 独立计算：
+达到空闲天数上限，或属于超出数量上限的最旧会话，即可进入候选范围。任一上限可设为 `null`。
+活动任务及空闲不足 `minIdleMinutes` 的会话受保护，因此数量可能暂时超限。
+
+- `cospan sessions list`：查看受管理的会话和跳过原因。
+- `cospan sessions prune --dry-run`：预览清理；去掉 `--dry-run` 后才调用 Codex 删除。`--retry-failed` 可跳过失败重试等待。
+- `cospan sessions untrack <job-id-or-thread-uuid>`：停止管理该会话，保留会话本身。
+
+只有全局配置可以授权跟踪和清理。显式 `--config` 可调整手动清理策略；工作区与轨迹配置中的保留策略会被忽略。
+Codex 删除根会话时可能级联删除它创建的子会话。v1 不清理 `generated_images/`。
+
 ## 支持的工具与模型
 
 | 客户端                       | 模型家族                 | 调用前缀    | 内置模型简写                                                   |

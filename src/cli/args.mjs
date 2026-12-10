@@ -42,6 +42,8 @@ const BOOL_FLAGS = new Set([
   '--check',
   '--ping',
   '--offline',
+  '--dry-run',
+  '--retry-failed',
   '--help',
   '-h',
   '--version',
@@ -56,6 +58,8 @@ const BOOL_FLAG_ALIASES = {
   '--no-codex-cli': 'noCodexCli',
   '--full-access': 'unrestricted',
   '--unrestricted': 'unrestricted',
+  '--dry-run': 'dryRun',
+  '--retry-failed': 'retryFailed',
 };
 
 const VALUE_FLAG_ALIASES = {
@@ -219,6 +223,9 @@ export function printHelp() {
     '  cospan config [--init [--global | --workspace | --trajectory] [--force]]',
     '    [--config <path>] [--json]',
     '  cospan doctor [--check] [--ping] [--offline] [--json]',
+    '  cospan sessions list [--json]',
+    '  cospan sessions prune [--dry-run] [--retry-failed] [--to codex] [--json]',
+    '  cospan sessions untrack <job-id-or-thread-uuid> [--json]',
     '  cospan install [--host all|agy|codex] [--force] [--no-codex-cli] [--json]',
     '',
     ...formatHelpEffortLines(),

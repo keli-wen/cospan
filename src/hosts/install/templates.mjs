@@ -92,7 +92,14 @@ function renderCodexTargetExtraSection(targetId) {
       `and the user explicitly asks to generate or edit an image via Codex**: read ` +
       `\`<skill-dir>/references/draw.md\` (\`references/draw.md\` in this skill's directory) ` +
       `before dispatching. Inside Codex itself, use \`$imagegen\` directly instead of ` +
-      `delegating.\n`
+      `delegating.\n\n` +
+      `## 4. Native Codex Session Retention\n\n` +
+      `Retention is off by default. Users can set \`sessionRetention.codex.enabled\` in their ` +
+      `global Cospan config to track new Cospan sessions. Use \`cospan sessions list\` and ` +
+      `\`cospan sessions prune --dry-run\` to preview cleanup. Use ` +
+      `\`cospan sessions untrack <job-id-or-thread-uuid>\` to keep a session. Live prune applies ` +
+      `either \`maxIdleDays\` or \`maxSessions\` to eligible roots since opt-in. Native deletion ` +
+      `can cascade to Codex-spawned descendants. V1 excludes \`generated_images/\`.\n`
     );
   }
   if (targetId === 'grok') {

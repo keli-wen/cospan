@@ -31,6 +31,9 @@ import {
   runWorkerLifecycle,
   spawnDetachedWorkerProcess,
 } from './worker-shared.mjs';
+import { workspaceTrajectoryDir } from '../targets/config.mjs';
+import { releaseCodexClaim, reserveCodexSession } from './codex-session-claims.mjs';
+import { finishWorkerCodexSession, prepareWorkerCodexSession } from './codex-session-worker.mjs';
 
 function buildInitialJobRecord(p) {
   return {
@@ -71,6 +74,7 @@ export function launchDetachedJob(opts) {
     prior = null,
     conversationId = null,
     continuedFrom = null,
+    continuationRoot = null,
     restartedFrom = null,
     callerHost = null,
     callerSessionId = null,
@@ -112,9 +116,9 @@ export function launchDetachedJob(opts) {
     root,
     created_at: new Date().toISOString(),
   };
-  fs.writeFileSync(paths.spec_file, JSON.stringify(spec, null, 2) + '\n');
+  applyCodexReservation(spec, baseMeta, prior, continuationRoot);
 
-  const child = spawnDetachedWorkerProcess(id, cwd, paths.log_file);
+  const child = launchWorkerWithSpec(id, cwd, paths, spec);
   const record = buildInitialJobRecord({
     id,
     driverId: driver.id,
@@ -131,6 +135,41 @@ export function launchDetachedJob(opts) {
   }, root);
 
   return record;
+}
+
+function applyCodexReservation(spec, meta, prior, continuationRoot) {
+  if (spec.target !== 'codex' || !spec.continued_from) return;
+  const trajectory = path.resolve(workspaceTrajectoryDir(continuationRoot || spec.root));
+  const managed = reserveCodexSession(prior, trajectory, spec.id);
+  if (!managed) return;
+  spec.codex_home = managed.home;
+  if (managed.key) {
+    spec.codex_session_key = managed.key;
+    meta.codex_session_key = managed.key;
+  }
+}
+
+function rollbackReservation(spec) {
+  try {
+    releaseCodexClaim(spec.codex_session_key, spec.id, { reservationOnly: true });
+  } catch (error) {
+    process.stderr.write(`cospan warning: ${error.message}\n`);
+  }
+}
+
+function launchWorkerWithSpec(id, cwd, paths, spec) {
+  try {
+    fs.writeFileSync(paths.spec_file, JSON.stringify(spec, null, 2) + '\n');
+    const child = spawnDetachedWorkerProcess(id, cwd, paths.log_file);
+    // spawn can fail asynchronously (for example if cwd was removed).
+    if (spec.codex_session_key) {
+      child.once('error', () => rollbackReservation(spec));
+    }
+    return child;
+  } catch (error) {
+    rollbackReservation(spec);
+    throw error;
+  }
 }
 
 function appendWorkspaceDeltaReport(baseDeliverable, spec, delta, initialWarnings) {
@@ -197,10 +236,13 @@ function finalizeCompletedWorkerJob({
   }
 }
 
-function rememberWorkerSession(jobId, driverId, convId, root) {
+function rememberWorkerSession(jobId, driverId, convId, root, key) {
   updateState((state) => {
     const j = state.jobs.find((x) => x.id === jobId);
-    if (j) j.conversation_id = convId;
+    if (j) {
+      j.conversation_id = convId;
+      if (key) j.codex_session_key = key;
+    }
     state.sessions[jobId] = {
       target: driverId,
       conversation_id: convId,
@@ -219,7 +261,13 @@ function buildWorkerTargetEnv(spec) {
 
 export async function cmdWorker(jobId) {
   const started = Date.now();
+  let codexSession;
   await runWorkerLifecycle(jobId, {
+    onFinally({ spec }) {
+      if (spec.target === 'codex') {
+        finishWorkerCodexSession(codexSession?.key || spec.codex_session_key, jobId);
+      }
+    },
     async run({ job, spec, root, signal }) {
       const driver = getDriver(spec.target);
       const beforePorcelain = gitPorcelain(spec.cwd);
@@ -244,7 +292,15 @@ export async function cmdWorker(jobId) {
         conversationId: spec.conversation_id,
       });
       const spawnCmd = buildSpawnCommand(spec.binary, inv.args);
-      const rememberSession = (convId) => rememberWorkerSession(jobId, driver.id, convId, root);
+      const cwd = inv.cwd || spec.cwd;
+      const env = buildWorkerTargetEnv(spec);
+      if (driver.id === 'codex') {
+        codexSession = prepareWorkerCodexSession({ spec, job, root, env, cwd });
+      }
+      const rememberSession = (convId) => {
+        const key = codexSession?.rememberNativeStart(convId);
+        rememberWorkerSession(jobId, driver.id, convId, root, key);
+      };
 
       const runResult = await runStreaming({
         driver,
@@ -252,15 +308,23 @@ export async function cmdWorker(jobId) {
         args: spawnCmd.args,
         windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
         stdinText: inv.stdinText,
-        cwd: inv.cwd || spec.cwd,
-        env: buildWorkerTargetEnv(spec),
+        cwd,
+        env: codexSession?.env || env,
         job,
         budget: durationToMs(spec.timeout),
         signal,
         update: (fields) => updateJob(jobId, fields, root),
         conversation: rememberSession,
       });
-      if (runResult.payload?.conversation_id) rememberSession(runResult.payload.conversation_id);
+      if (runResult.payload?.conversation_id) {
+        rememberWorkerSession(
+          jobId,
+          driver.id,
+          runResult.payload.conversation_id,
+          root,
+          codexSession?.key
+        );
+      }
       if (signal.aborted) {
         throw Object.assign(new Error('Execution canceled.'), {
           reason: 'canceled',

@@ -223,6 +223,33 @@ Claude Code and Codex cache plugins by version and require a restart after upgra
 
 </details>
 
+### Opt-in Codex session retention
+
+Set the following in your global Cospan `config.json` (`~/.cospan/config.json` by default):
+
+```json
+{
+  "sessionRetention": {
+    "codex": { "enabled": true, "maxIdleDays": 30, "maxSessions": 100, "minIdleMinutes": 60 }
+  }
+}
+```
+
+Cospan tracks new persistent Codex sessions it starts after opt-in, including Codex flow children.
+Manual Codex sessions, prior sessions, and ephemeral `ask` runs are outside retention. A continued
+session still counts once. Per verified `CODEX_HOME`, either the idle age or the count limit can
+select a session. Set either limit to `null` to disable it. Active jobs and sessions within
+`minIdleMinutes` are protected, which can temporarily leave the count above `maxSessions`.
+
+- `cospan sessions list` shows owned sessions and any reason they are protected.
+- `cospan sessions prune --dry-run` previews cleanup; omit `--dry-run` to delete through Codex.
+  Use `--retry-failed` to bypass failure backoff.
+- `cospan sessions untrack <job-id-or-thread-uuid>` keeps a session out of future cleanup.
+
+Global config authorizes tracking and cleanup. An explicit `--config` can adjust a manual prune;
+workspace and trajectory retention settings are ignored. Native deletion can cascade to Codex-spawned
+descendants of an owned root. V1 excludes `generated_images/`.
+
 ## Harnesses
 
 | Harness                      | Ecosystem                   | Invocation  | Built-in model shortcuts                                       |

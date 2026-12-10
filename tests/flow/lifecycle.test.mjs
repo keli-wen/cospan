@@ -404,3 +404,77 @@ test('cospan flow --wait, dirty-file turnDiff/touches, and flag rejection', () =
     rmFlowDir(cfgDir);
   }
 });
+
+test(
+  'Linux E2E flow worker survives +1s ps lstart drift without self-canceling (#85)',
+  { skip: process.platform !== 'linux' },
+  () => {
+    const repo = makeTempGitRepo('cospan-flow-drift-');
+    const cfgDir = `${repo}-cospan-cfg`;
+    const shimDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-ps-shim-'));
+    const countFile = path.join(shimDir, 'ps-calls.txt');
+    const prevHome = process.env.COSPAN_HOME;
+    try {
+      const realPs = fs.existsSync('/usr/bin/ps') ? '/usr/bin/ps' : '/bin/ps';
+      fs.writeFileSync(
+        path.join(shimDir, 'ps'),
+        [
+          `#!${process.execPath}`,
+          "const fs = require('node:fs');",
+          "const { spawnSync } = require('node:child_process');",
+          `const c = ${JSON.stringify(countFile)};`,
+          "const n = (fs.existsSync(c) ? Number(fs.readFileSync(c, 'utf8')) : 0) + 1;",
+          'fs.writeFileSync(c, String(n));',
+          `const r = spawnSync(${JSON.stringify(realPs)}, process.argv.slice(2), {`,
+          "  encoding: 'utf8',",
+          '});',
+          'let out = r.stdout || "";',
+          'if (n >= 2) {',
+          '  out = out.replace(/^(\\s*\\d+\\s+\\d+\\s+\\d+\\s+)(.+)$/gm, (m, pfx, stamp) => {',
+          '    const ms = Date.parse(`${stamp.trim()} UTC`);',
+          '    if (!Number.isFinite(ms)) return m;',
+          '    const p = /^(\\w+), (\\d{2}) (\\w+) (\\d{4}) (\\d{2}:\\d{2}:\\d{2}) GMT$/.exec(',
+          '      new Date(ms + 1000).toUTCString()',
+          '    );',
+          '    return p ? `${pfx}${p[1]} ${p[3]} ${p[2]} ${p[5]} ${p[4]}` : m;',
+          '  });',
+          '}',
+          'process.stdout.write(out);',
+          'if (r.stderr) process.stderr.write(r.stderr);',
+          'process.exit(r.status ?? 1);',
+        ].join('\n'),
+        { mode: 0o755 }
+      );
+      const flowPath = path.join(repo, 'drift.mjs');
+      fs.writeFileSync(
+        flowPath,
+        [
+          "import { agent } from 'cospan/flow';",
+          "const worker = agent('agy/gemini-4-neon', { readonly: true });",
+          'export default async ({ prompt }) => {',
+          "  return (await worker.run(prompt, { stage: 'work' })).text;",
+          '};',
+        ].join('\n')
+      );
+      const res = runFlowCospan(['flow', flowPath, '--wait', '--prompt', 'TRIGGER_SLOW_STEP'], {
+        cwd: repo,
+        env: { PATH: `${shimDir}:${process.env.PATH || ''}` },
+      });
+      assert.equal(res.code, 0, `expected flow to complete despite ps drift:\n${res.stderr}`);
+      assert.match(res.stdout, /Slow step completed/);
+      process.env.COSPAN_HOME = cfgDir;
+      const jobs = loadState(repo).jobs || [];
+      const child = jobs.find((j) => j.target === 'agy');
+      assert.ok(child, 'expected agy child worker in state');
+      assert.equal(child.status, 'done');
+      assert.match(child.owner_identity?.born || '', /^ticks:\d+$/);
+      assert.equal(fs.existsSync(countFile), false, 'Linux flow worker must not invoke ps');
+    } finally {
+      if (prevHome === undefined) delete process.env.COSPAN_HOME;
+      else process.env.COSPAN_HOME = prevHome;
+      rmFlowDir(repo);
+      rmFlowDir(cfgDir);
+      rmFlowDir(shimDir);
+    }
+  }
+);

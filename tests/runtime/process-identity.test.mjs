@@ -495,3 +495,52 @@ test('inspection is marked unavailable only when procfs and ps both fail', (t) =
   assert.equal(isInspectionUnavailable(), true);
   assert.equal(warn.mock.callCount(), 1);
 });
+
+test(
+  'Linux live /proc identity and worker cancel guard ignore +1s ps lstart drift',
+  { skip: process.platform !== 'linux' },
+  (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-linux-drift-'));
+    const countFile = path.join(dir, 'ps-calls.txt');
+    const shimPath = path.join(dir, 'ps');
+    const prevPath = process.env.PATH || '';
+    t.after(() => {
+      process.env.PATH = prevPath;
+      rmTree(dir);
+    });
+    fs.writeFileSync(
+      shimPath,
+      [
+        `#!${process.execPath}`,
+        "const fs = require('node:fs');",
+        `const c = ${JSON.stringify(countFile)};`,
+        "const n = (fs.existsSync(c) ? Number(fs.readFileSync(c, 'utf8')) : 0) + 1;",
+        'fs.writeFileSync(c, String(n));',
+        `const stamp = n === 1 ? 'Thu Jan  1 00:00:01 1970' : 'Thu Jan  1 00:00:02 1970';`,
+        `process.stdout.write(\`${process.pid} ${process.ppid} ${process.pid} \${stamp}\\n\`);`,
+      ].join('\n'),
+      { mode: 0o755 }
+    );
+    process.env.PATH = `${dir}:${prevPath}`;
+
+    const expected = parseLinuxProcStat(fs.readFileSync('/proc/self/stat', 'utf8'));
+    const identity = processIdentity(process.pid);
+    assert.ok(expected && identity, 'expected live /proc identity for current process');
+    assert.match(identity.born, /^ticks:\d+$/);
+    assert.equal(identity.born, expected.born);
+    const liveRow = processTable()?.find((row) => row.pid === process.pid);
+    assert.equal(liveRow?.born, expected.born);
+
+    const onAbort = t.mock.fn();
+    const guard = wireWorkerCancelSignal(path.join(dir, 'worker.spec.json'), onAbort, {
+      ownerPid: process.pid,
+      ownerIdentity: identity,
+      pollMs: 60_000,
+    });
+    t.after(() => guard.dispose());
+    for (let i = 0; i < 21; i++) guard.checkCancel();
+    assert.equal(guard.controller.signal.aborted, false);
+    assert.equal(onAbort.mock.callCount(), 0);
+    assert.equal(fs.existsSync(countFile), false, 'Linux /proc path must not invoke ps');
+  }
+);

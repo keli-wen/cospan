@@ -330,6 +330,14 @@ if (prompt.includes('TRIGGER_HANG_STEP')) {
   await sleep(60000);
   process.exit(0);
 }
+if (prompt.includes('TRIGGER_SLOW_STEP')) {
+  const initEvt = isCodex
+    ? { type: 'thread.started', thread_id: parsed.sessionId }
+    : { event: 'init', init: { conversation_id: parsed.sessionId } };
+  process.stdout.write(JSON.stringify(initEvt) + '\n');
+  await sleep(1600);
+  respondAndExit('Status: DONE\nSlow step completed');
+}
 if (prompt.includes('TRIGGER_SCHEMA_REPAIR')) {
   respondAndExit('Status: DONE\nOops I forgot the JSON tags on first turn!');
 }

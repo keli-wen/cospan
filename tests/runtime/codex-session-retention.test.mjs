@@ -4,11 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { workspaceTrajectoryDir } from '../../src/runtime/targets/config.mjs';
 import { codexHomeIdentity } from '../../src/runtime/targets/codex-home.mjs';
 import {
   DAY_MS,
   changeCodexLedger,
+  promotedCodexClaim,
   sessionKey,
 } from '../../src/runtime/jobs/codex-session-ledger.mjs';
 import { pidAlive, updateTrajectoryState } from '../../src/runtime/jobs/store.mjs';
@@ -143,13 +145,15 @@ function age(f, threadId) {
 
 function rollTrajectory(f) {
   updateTrajectoryState(f.trajectory, (state) => {
-    const finished = new Date(Date.now() + 1000).toISOString();
+    const finished = new Date().toISOString();
     for (let i = 0; i < 55; i++) {
+      state.completed_seq = (Number.isInteger(state.completed_seq) ? state.completed_seq : 0) + 1;
       state.jobs.push({
         id: `fixture-${randomUUID()}`,
         target: 'agy',
         status: 'done',
         finished_at: finished,
+        completed_seq: state.completed_seq,
       });
     }
   });
@@ -212,6 +216,137 @@ test('prune preserves manual sessions and shared config', async (t) => {
   rollTrajectory(f);
   const expired = f.command(['continue', '--id', job.id, '--prompt', 'cannot resume']);
   assert.match(expired.stderr, /session expired/);
+});
+
+test('list and dry-run project stale claims and leases without changing the ledger', (t) => {
+  const f = fixture(t);
+  configure(f);
+  seedOldSessions(f, 1);
+  const original = readJson(f.ledger);
+  const [key, entry] = Object.entries(original.entries)[0];
+  const dead = spawnSync(process.execPath, ['-e', ''], { windowsHide: true }).pid;
+  assert.ok(dead > 1);
+  assert.equal(pidAlive(dead), false);
+  const expired = { token: randomUUID(), pid: dead, expires_at: 0 };
+  const live = { ...expired, pid: process.pid };
+  const unexpired = { ...expired, expires_at: Date.now() + DAY_MS };
+  const cases = [
+    { status: 'tracked', eligible: true },
+    { lease: expired, previous: 'tracked', sent: false, status: 'tracked', eligible: true },
+    { lease: expired, previous: 'failed', sent: false, status: 'failed', eligible: true },
+    { lease: expired, previous: 'tracked', sent: true, status: 'uncertain', eligible: true },
+    { lease: live, status: 'tracked', reason: 'home_busy' },
+    { lease: unexpired, status: 'tracked', reason: 'home_busy' },
+    { lease: live, previous: 'tracked', sent: true, status: 'deleting', reason: 'deleting' },
+    { lease: unexpired, previous: 'tracked', sent: true, status: 'deleting', reason: 'deleting' },
+    { claimPid: process.pid, status: 'tracked', reason: 'active_claim' },
+  ];
+  for (const scenario of cases) {
+    const data = structuredClone(original);
+    const current = data.entries[key];
+    current.claims.worker = promotedCodexClaim(scenario.claimPid ?? dead);
+    if (scenario.lease) data.leases[entry.home.key] = scenario.lease;
+    if (scenario.previous) {
+      current.status = 'deleting';
+      current.delete_fence = {
+        token: scenario.lease.token,
+        previous: scenario.previous,
+        may_have_been_sent: scenario.sent,
+      };
+    }
+    writeJson(f.ledger, data);
+    const before = fs.readFileSync(f.ledger);
+    for (const args of [['list'], ['prune', '--dry-run']]) {
+      const {
+        sessions: [row],
+      } = JSON.parse(ok(f, ['sessions', ...args, '--json']));
+      assert.equal(row.status, scenario.status);
+      assert.equal(row.eligible, Boolean(scenario.eligible));
+      assert.equal(row.skip_reason, scenario.reason ?? null);
+      assert.equal(row.last_outcome, scenario.status === 'uncertain' ? 'uncertain' : null);
+      assert.deepEqual(fs.readFileSync(f.ledger), before);
+    }
+    const report = JSON.parse(ok(f, ['sessions', 'prune', '--json']));
+    assert.equal(report.outcomes.length, scenario.eligible ? 1 : 0);
+    assert.deepEqual(
+      report.protected.map((row) => row.skip_reason),
+      ['deleting', 'active_claim'].includes(scenario.reason) ? [scenario.reason] : []
+    );
+    if (scenario.eligible) assert.equal(report.outcomes[0].outcome, 'deleted');
+    if (scenario.reason === 'home_busy') {
+      assert.equal(report.skipped_homes[0].reason, 'home_busy');
+    }
+  }
+});
+
+for (const selector of [['--last'], ['--last', '--to', 'codex']]) {
+  test(`continue ${selector.join(' ')} skips compacted managed sessions`, async (t) => {
+    const f = fixture(t);
+    configure(f);
+    const older = await wait(f, send(f), { managed: true });
+    const pruned = await wait(f, send(f), { managed: true });
+    age(f, pruned.conversation_id);
+    const report = JSON.parse(ok(f, ['sessions', 'prune', '--json']));
+    assert.deepEqual(
+      report.outcomes.map((row) => row.thread_id),
+      [pruned.conversation_id]
+    );
+    assert.equal(readJson(f.ledger).entries[pruned.codex_session_key].status, 'deleted');
+    changeCodexLedger((ledger, now) => {
+      ledger.entries[pruned.codex_session_key].settled_at = now - 8 * DAY_MS;
+      return true;
+    });
+    assert.equal(readJson(f.ledger).entries[pruned.codex_session_key], undefined);
+    assert.ok(f.state().jobs.some(({ id }) => id === pruned.id));
+    const resumed = await wait(f, continueJob(f, selector), { managed: true });
+    assert.equal(resumed.conversation_id, older.conversation_id);
+    assert.equal(resumed.codex_session_key, older.codex_session_key);
+  });
+}
+
+test('prune tears down an app-server descendant that leaves the process group', async (t) => {
+  const f = fixture(t);
+  configure(f);
+  seedOldSessions(f, 1);
+  const wrapper = path.join(f.dir, 'wrapper.mjs');
+  const wrapperPid = path.join(f.native, 'wrapper.pid');
+  fs.writeFileSync(
+    wrapper,
+    `
+import fs from 'node:fs';
+import { spawn } from 'node:child_process';
+const args = [${JSON.stringify(FAKE_FILES.codex)}, ...process.argv.slice(2)];
+if (args.includes('--stdio')) {
+  fs.writeFileSync(${JSON.stringify(wrapperPid)}, String(process.pid));
+}
+const child = spawn(process.execPath, args,
+  { detached: true, stdio: 'inherit', windowsHide: true });
+child.once('exit', (code) => process.exit(code ?? 1));
+`
+  );
+  try {
+    const report = JSON.parse(
+      ok(f, ['sessions', 'prune', '--json'], {
+        CODEX_BIN: wrapper,
+        FAKE_CODEX_SHUTDOWN_HANG: '1',
+      })
+    );
+    assert.equal(report.ok, true);
+    assert.equal(report.outcomes[0].outcome, 'deleted');
+    const pids = ['wrapper.pid', 'app-server.pid'].map((file) =>
+      Number(fs.readFileSync(path.join(f.native, file), 'utf8'))
+    );
+    await until(() => pids.every((pid) => !pidAlive(pid)));
+    assert.deepEqual(readJson(f.ledger).leases, {});
+  } finally {
+    for (const file of ['app-server.pid', 'wrapper.pid']) {
+      if (!fs.existsSync(path.join(f.native, file))) continue;
+      const pid = Number(fs.readFileSync(path.join(f.native, file), 'utf8'));
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {}
+    }
+  }
 });
 
 test('evicted aliases pin the home, refresh activity, and protect active jobs', async (t) => {

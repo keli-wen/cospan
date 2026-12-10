@@ -85,7 +85,7 @@ export function promoteCodexClaim(key, alias) {
   });
 }
 
-export function recoverStaleCodexClaims(snapshot) {
+export function findStaleCodexClaims(snapshot) {
   const stale = [];
   const alive = new Map();
   for (const [key, entry] of Object.entries(snapshot.entries)) {
@@ -95,23 +95,30 @@ export function recoverStaleCodexClaims(snapshot) {
       if (!alive.get(claim.pid)) stale.push({ key, jobId, claim });
     }
   }
-  if (!stale.length) return false;
-  return changeCodexLedger((ledger) => {
-    let changed;
-    for (const { key, jobId, claim } of stale) {
-      const claims = ledger.entries[key]?.claims;
-      const current = claims?.[jobId];
-      if (
-        current?.kind === 'promoted' &&
-        current.pid === claim.pid &&
-        current.token === claim.token
-      ) {
-        delete claims[jobId];
-        changed = true;
-      }
+  return stale;
+}
+
+export function clearStaleCodexClaims(ledger, stale) {
+  let changed;
+  for (const { key, jobId, claim } of stale) {
+    const claims = ledger.entries[key]?.claims;
+    const current = claims?.[jobId];
+    if (
+      current?.kind === 'promoted' &&
+      current.pid === claim.pid &&
+      current.token === claim.token
+    ) {
+      delete claims[jobId];
+      changed = true;
     }
-    return changed;
-  });
+  }
+  return changed;
+}
+
+export function recoverStaleCodexClaims(snapshot) {
+  const stale = findStaleCodexClaims(snapshot);
+  if (!stale.length) return false;
+  return changeCodexLedger((ledger) => clearStaleCodexClaims(ledger, stale));
 }
 
 export function releaseCodexClaim(key, jobId, { reservationOnly = false } = {}) {

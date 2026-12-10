@@ -13,7 +13,7 @@ import {
 } from '../targets/codex-home.mjs';
 
 export const RPC_TIMEOUT_MS = 15_000;
-export const RPC_SHUTDOWN_MS = 6500;
+export const RPC_SHUTDOWN_MS = 8000;
 const MAX_FRAME_BYTES = 1024 * 1024;
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -25,8 +25,9 @@ function boundedWait(promise, ms) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
-function terminateProcessTree(child) {
-  if (process.platform === 'win32' && child.pid) {
+export function terminateProcessTree(child) {
+  const running = child.exitCode == null && child.signalCode == null;
+  if (running && process.platform === 'win32' && child.pid) {
     const system = process.env.SystemRoot;
     const taskkill = system ? path.join(system, 'System32', 'taskkill.exe') : 'taskkill.exe';
     const command = buildSpawnCommand(taskkill, ['/PID', String(child.pid), '/T', '/F']);
@@ -38,7 +39,13 @@ function terminateProcessTree(child) {
     });
     if (result.status === 0) return;
   }
-  child.kill('SIGKILL');
+  if (process.platform !== 'win32' && child.pid > 1) {
+    try {
+      process.kill(-child.pid, 'SIGKILL');
+      return;
+    } catch {}
+  }
+  if (running) child.kill('SIGKILL');
 }
 
 function frameReader(onFrame, fail) {
@@ -89,13 +96,12 @@ function makeRpcClient(child, { timeoutMs, terminate }) {
     if (!validResponse(frame)) return fail('invalid app-server response');
     pending.settle(null, frame);
   };
-  const exited = new Promise((resolve) => {
-    child.once('exit', () => resolve(true));
+  const closed = new Promise((resolve) => {
+    child.once('close', () => resolve(true));
     child.once('error', () => {
       if (!child.pid) resolve(true);
     });
   });
-  const closed = new Promise((resolve) => child.once('close', () => resolve(true)));
   child.on('error', () => fail('could not launch Codex app-server'));
   child.stdout.on('end', () => fail('Codex app-server stdout closed'));
   for (const stream of [child.stdin, child.stdout, child.stderr]) {
@@ -137,9 +143,9 @@ function makeRpcClient(child, { timeoutMs, terminate }) {
   async function close() {
     try {
       child.stdin.end();
-      if (!(await boundedWait(exited, 3000))) {
+      if (!(await boundedWait(closed, 3000))) {
         try {
-          terminate(child);
+          await terminate(child);
         } catch {}
       }
       if (!(await boundedWait(closed, 2000))) {
@@ -168,6 +174,7 @@ export async function openCodexAppServer(
     cwd,
     env: pinCodexHomeEnv(process.env, verified),
     stdio: ['pipe', 'pipe', 'pipe'],
+    detached: process.platform !== 'win32',
     windowsHide: true,
     windowsVerbatimArguments: Boolean(command.windowsVerbatimArguments),
   });
@@ -185,7 +192,9 @@ export async function openCodexAppServer(
     rpc.write({ method: 'initialized' });
     return rpc;
   } catch (error) {
-    await rpc.close();
+    try {
+      await rpc.close();
+    } catch {}
     throw error;
   }
 }

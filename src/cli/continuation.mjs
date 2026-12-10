@@ -48,7 +48,7 @@ function continuationEntries(target, latest) {
   try {
     return readCodexLedger().entries;
   } catch (error) {
-    if (target === 'codex' || latest?.codex_session_key) throw error;
+    if (target === 'codex' || !latest || latest.codex_session_key) throw error;
     return null;
   }
 }
@@ -74,7 +74,7 @@ function lastResumable(root, target) {
   const candidates = jobs.filter((job) => {
     if (!job.codex_session_key) return true;
     const entry = entries[job.codex_session_key];
-    return !entry || resumable(entry);
+    return Boolean(entry && resumable(entry));
   });
   for (const [key, entry] of Object.entries(entries)) {
     if (!resumable(entry)) continue;

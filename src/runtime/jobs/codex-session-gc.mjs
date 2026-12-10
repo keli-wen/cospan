@@ -5,6 +5,7 @@ import {
   openCodexAppServer,
   RPC_SHUTDOWN_MS,
   RPC_TIMEOUT_MS,
+  terminateProcessTree,
 } from '../drivers/codex-app-server.mjs';
 import { deleteCodexSession, probeCodexSessionDeletion } from '../drivers/codex-session-delete.mjs';
 import { buildSpawnCommand, resolveTargetBinary } from '../targets/registry.mjs';
@@ -12,14 +13,21 @@ import { resolveCospanBinPath } from '../targets/package-bin.mjs';
 import { loadEffectiveConfig } from '../targets/config.mjs';
 import { verifyCodexStorage } from '../targets/codex-home.mjs';
 import { changeCodexLedger, isGcManaged, readCodexLedger } from './codex-session-ledger.mjs';
-import { recoverStaleCodexClaims } from './codex-session-claims.mjs';
+import {
+  clearStaleCodexClaims,
+  findStaleCodexClaims,
+  recoverStaleCodexClaims,
+} from './codex-session-claims.mjs';
 import { planCodexHome } from './codex-session-policy.mjs';
+import { processTable, stopExecution } from './process-tree.mjs';
 import {
   acquireCodexLease,
   commitCodexDeletion,
   entriesForHome,
   fenceCodexDeletion,
+  isCodexLeaseActive,
   recordCodexStartupFailure,
+  recoverCodexFences,
   releaseCodexLease,
   renewCodexLease,
 } from './codex-session-leases.mjs';
@@ -42,11 +50,16 @@ function groupHomes(ledger) {
 
 export function previewCodexSessions(policy, options) {
   const ledger = readCodexLedger();
+  const now = options?.now ?? Date.now();
+  clearStaleCodexClaims(ledger, findStaleCodexClaims(ledger));
   const sessions = [];
   for (const [key, rows] of groupHomes(ledger)) {
-    const plan = planCodexHome(rows, policy, options);
+    const lease = ledger.leases[key];
+    const busy = isCodexLeaseActive(lease, now);
+    if (lease && !busy) recoverCodexFences(ledger, key, lease.token);
+    const plan = planCodexHome(rows, policy, { ...options, now });
     const eligible = plan.find(({ reason }) => !reason);
-    const homeSkip = eligible ? previewHomeSkip(ledger.leases[key], eligible.entry.home) : null;
+    const homeSkip = eligible ? previewHomeSkip(busy, eligible.entry.home) : null;
     for (const { entry, reason } of plan) {
       const skip = reason || homeSkip;
       sessions.push({
@@ -66,8 +79,8 @@ export function previewCodexSessions(policy, options) {
   return sessions;
 }
 
-function previewHomeSkip(lease, home) {
-  return lease?.expires_at > Date.now() ? 'home_busy' : homeValidationError(home);
+function previewHomeSkip(busy, home) {
+  return busy ? 'home_busy' : homeValidationError(home);
 }
 
 function homeValidationError(home) {
@@ -118,6 +131,22 @@ async function deleteCandidates({ key, token, policy, options, report, pass, can
   }
 }
 
+async function terminateCodexAppServer(child) {
+  try {
+    if (child.exitCode == null && child.signalCode == null) {
+      let rows = processTable();
+      const root = rows?.find((row) => row.pid === child.pid);
+      await stopExecution(root, [], () => {
+        const first = rows;
+        rows = null;
+        return first || processTable();
+      });
+    }
+  } finally {
+    terminateProcessTree(child);
+  }
+}
+
 async function pruneHome(key, rows, policy, options, report, pass, binary) {
   const planned = planPrune(rows, policy, options);
   const mightRecover = planned.some(({ entry }) => entry.status === 'deleting');
@@ -145,7 +174,10 @@ async function pruneHome(key, rows, policy, options, report, pass, binary) {
     firstCandidate = candidates[0];
     const budget = remainingBudget(pass.deadline);
     if (!firstCandidate || budget <= 0) return;
-    rpc = await openCodexAppServer(binary, home, { timeoutMs: budget });
+    rpc = await openCodexAppServer(binary, home, {
+      timeoutMs: budget,
+      terminate: terminateCodexAppServer,
+    });
     if (heartbeatError) throw heartbeatError;
     await deleteCandidates({ key, token, policy, options, report, pass, candidates, rpc });
   } catch (error) {
@@ -160,6 +192,9 @@ async function pruneHome(key, rows, policy, options, report, pass, binary) {
   } finally {
     try {
       await rpc?.close();
+    } catch (error) {
+      report.ok = false;
+      report.errors.push({ home: home.path, error: error.message });
     } finally {
       clearInterval(heartbeat);
       releaseCodexLease(key, token);

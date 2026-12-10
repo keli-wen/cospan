@@ -411,6 +411,7 @@ test('unfiltered last ignores a bad Codex ledger only for an unmanaged selection
   const append = (row) => updateTrajectoryState(trajectory, (state) => state.jobs.push(row));
   const latest = (to) => resolveContinuationSourceJob({ last: true, to }, dir).job;
   write(ledgerPath(), { schemaVersion: 2 });
+  assert.throws(() => latest(), /corrupt, or unsupported/);
   append(job('claude', 'claude'));
   assert.equal(latest().id, 'claude');
   assert.throws(() => latest('codex'), /corrupt, or unsupported/);

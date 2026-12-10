@@ -9,15 +9,31 @@ import {
   codexHomeIdentity,
   isFullyQualifiedCodexHome,
 } from '../../src/runtime/targets/codex-home.mjs';
-import { openCodexAppServer } from '../../src/runtime/drivers/codex-app-server.mjs';
+import {
+  openCodexAppServer,
+  terminateProcessTree,
+} from '../../src/runtime/drivers/codex-app-server.mjs';
 import {
   deleteCodexSession,
   classifyCodexDeletion,
   probeCodexSessionDeletion,
 } from '../../src/runtime/drivers/codex-session-delete.mjs';
-import { FAKE_FILES, rmTree, WIN_ONLY } from '../helpers/windows.mjs';
+import { FAKE_FILES, rmTree } from '../helpers/windows.mjs';
 
 const THREAD = '17be04dc-8bab-489b-9d14-0376ddfdae21';
+
+test('forced teardown never directly signals an already-reaped child', (t) => {
+  const groupKill = t.mock.method(process, 'kill', () => {
+    throw Object.assign(new Error('no such process group'), { code: 'ESRCH' });
+  });
+  const child = { pid: 2_147_483_647, exitCode: 0, signalCode: null, kill: t.mock.fn() };
+  terminateProcessTree(child);
+  assert.equal(child.kill.mock.callCount(), 0);
+  assert.equal(groupKill.mock.callCount(), process.platform === 'win32' ? 0 : 1);
+  if (process.platform !== 'win32') {
+    assert.deepEqual(groupKill.mock.calls[0].arguments, [-child.pid, 'SIGKILL']);
+  }
+});
 
 test('Windows reported homes must include a drive or a complete UNC share', () => {
   for (const full of ['c:/home', '\\\\host\\share', '\\\\?\\C:\\home', '\\\\?\\UNC\\host\\share']) {
@@ -87,6 +103,7 @@ test('in-memory stdio verifies home, strict IDs, frame cap, and pre-send failure
     assert.equal(options.env.CODEX_HOME, home.path);
     assert.equal(options.env.CODEX_SQLITE_HOME, home.path);
     assert.equal(options.windowsHide, true);
+    assert.equal(options.detached, process.platform !== 'win32');
     return memoryChild(({ id, method, params }, reply) => {
       methods.push(method);
       if (method === 'initialize') {
@@ -180,7 +197,79 @@ test('a mismatched or missing home aborts before initialized and deletion', asyn
   }
 });
 
-test('Windows closes the wrapper and its app-server grandchild', WIN_ONLY, async (t) => {
+test('close escalates and awaits teardown when exit precedes pipe closure', async (t) => {
+  const { home } = fixture(t);
+  let terminated = false;
+  const child = memoryChild(({ id }, reply) => {
+    if (id) reply(JSON.stringify({ id, result: { codexHome: home.path } }));
+  });
+  child.stdin._final = (done) => {
+    child.emit('exit', 0);
+    done();
+  };
+  const client = await openCodexAppServer(FAKE_FILES.codex, home, {
+    spawnChild: () => child,
+    async terminate(received) {
+      assert.equal(received, child);
+      child.emit('close', 0);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      terminated = true;
+    },
+  });
+  await client.close();
+  assert.equal(terminated, true);
+});
+
+test('spawn errors close promptly even without a close event or PID', async (t) => {
+  const { home } = fixture(t);
+  const child = memoryChild(() => {});
+  child.stdin._final = (done) => done();
+  let terminated = false;
+  const start = Date.now();
+  await assert.rejects(
+    openCodexAppServer(FAKE_FILES.codex, home, {
+      spawnChild() {
+        queueMicrotask(() => child.emit('error', new Error('spawn failed')));
+        return child;
+      },
+      terminate() {
+        terminated = true;
+      },
+    }),
+    /could not launch Codex app-server/
+  );
+  assert.equal(terminated, false);
+  assert.ok(Date.now() - start < 1000);
+});
+
+test('handshake errors survive a failure to close app-server pipes', async (t) => {
+  const { home } = fixture(t);
+  const child = memoryChild(({ id }, reply) => reply(JSON.stringify({ id, result: {} })));
+  child.stdin._final = (done) => done();
+  await assert.rejects(
+    openCodexAppServer(FAKE_FILES.codex, home, {
+      spawnChild: () => child,
+      terminate() {},
+    }),
+    /did not confirm the recorded CODEX_HOME/
+  );
+});
+
+async function waitForExit(pid) {
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      if (error.code === 'ESRCH') return;
+      throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  }
+  assert.fail(`process ${pid} survived app-server shutdown`);
+}
+
+test('close terminates the wrapper and its app-server grandchild', async (t) => {
   const { dir, home } = fixture(t, { FAKE_CODEX_SHUTDOWN_HANG: '1' });
   const wrapper = path.join(dir, 'wrapper.mjs');
   const wrapperPid = path.join(dir, 'wrapper.pid');
@@ -204,7 +293,7 @@ child.once('exit', (code) => process.exit(code ?? 1));
     const start = Date.now();
     await client.close();
     assert.ok(Date.now() - start < 8000);
-    for (const pid of pids) assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+    for (const pid of pids) await waitForExit(pid);
   } finally {
     for (const pid of pids.reverse()) {
       try {

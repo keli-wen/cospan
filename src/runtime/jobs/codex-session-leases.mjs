@@ -10,23 +10,29 @@ export function entriesForHome(ledger, homeKey) {
   return Object.entries(ledger.entries).filter(([, entry]) => entry.home.key === homeKey);
 }
 
+export function isCodexLeaseActive(lease, now) {
+  return Boolean(lease && (lease.expires_at > now || pidAlive(lease.pid)));
+}
+
+export function recoverCodexFences(ledger, homeKey, token) {
+  for (const [, entry] of entriesForHome(ledger, homeKey)) {
+    if (entry.status !== 'deleting' || entry.delete_fence.token !== token) continue;
+    entry.status = entry.delete_fence.may_have_been_sent
+      ? 'uncertain'
+      : entry.delete_fence.previous;
+    if (entry.status === 'uncertain') entry.last_outcome = 'uncertain';
+    else delete entry.delete_fence;
+  }
+}
+
 export function acquireCodexLease(homeKey) {
   const observed = readCodexLedger().leases[homeKey];
-  if (observed && (observed.expires_at > Date.now() || pidAlive(observed.pid))) return null;
+  if (isCodexLeaseActive(observed, Date.now())) return null;
   return (
     changeCodexLedger((ledger, now) => {
       const current = ledger.leases[homeKey];
       if (current && (current.token !== observed?.token || current.expires_at > now)) return;
-      if (current) {
-        for (const [, entry] of entriesForHome(ledger, homeKey)) {
-          if (entry.status !== 'deleting' || entry.delete_fence.token !== current.token) continue;
-          entry.status = entry.delete_fence.may_have_been_sent
-            ? 'uncertain'
-            : entry.delete_fence.previous;
-          if (entry.status === 'uncertain') entry.last_outcome = 'uncertain';
-          else delete entry.delete_fence;
-        }
-      }
+      if (current) recoverCodexFences(ledger, homeKey, current.token);
       const token = randomUUID();
       ledger.leases[homeKey] = { token, pid: process.pid, expires_at: now + LEASE_MS };
       return token;

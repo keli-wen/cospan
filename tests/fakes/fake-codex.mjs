@@ -3,10 +3,91 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { createInterface } from 'node:readline';
+
+function fakeDelete(id, threadId, home) {
+  fs.appendFileSync(path.join(home, 'deletes.log'), `${threadId}\n`);
+  const mode = process.env.FAKE_CODEX_DELETE_OUTCOME || 'deleted';
+  const fail = (code, message) => ({ id, error: { code, message } });
+  switch (mode) {
+    case 'already_deleted':
+      return fail(-32600, `no rollout found for thread id ${threadId.toUpperCase()}`);
+    case 'not_found':
+      return fail(-32600, `thread not found: ${threadId}`);
+    case 'wrong_uuid':
+      return fail(-32600, 'no rollout found for thread id 01234567-89ab-cdef-0123-456789abcdef');
+    case 'in_use':
+      return fail(-32600, `thread ${threadId} already has an active writer`);
+    case 'blocked_by_reference':
+      return fail(-32600, `cannot delete thread while attached thread ${threadId}`);
+    case 'unsupported':
+      return fail(-32601, 'method not found');
+    case 'failed':
+      return fail(-32603, 'could not delete');
+    case 'crash':
+      process.exit(7);
+      break;
+    case 'timeout':
+      return null;
+    case 'malformed':
+      process.stdout.write('{not-json}\n');
+      return null;
+    case 'wrong_id':
+      return { id: String(id), result: {} };
+    case 'invalid_result':
+      return { id, result: null };
+    case 'nonempty_result':
+      return { id, result: { deleted: false } };
+    default:
+      if (process.env.FAKE_CODEX_RECORD_SESSIONS === '1') {
+        fs.rmSync(path.join(home, `${threadId}.rollout`), { force: true });
+      }
+      return { id, result: {} };
+  }
+}
+
+async function fakeAppServer() {
+  const home = process.env.CODEX_HOME;
+  if (process.env.FAKE_CODEX_SHUTDOWN_HANG === '1') {
+    fs.writeFileSync(path.join(home, 'app-server.pid'), String(process.pid));
+  }
+  let initialized = false;
+  for await (const line of createInterface({ input: process.stdin })) {
+    const { id, method, params } = JSON.parse(line);
+    let reply;
+    if (method === 'initialize' && params?.capabilities?.experimentalApi === true) {
+      const reported = process.env.FAKE_CODEX_REPORTED_HOME ?? home;
+      reply = { id, result: reported ? { codexHome: reported } : {} };
+    } else if (method === 'initialized') {
+      initialized = true;
+      fs.appendFileSync(path.join(home, 'initialized.log'), 'initialized\n');
+    } else if (method === 'thread/delete' && initialized) {
+      reply = fakeDelete(id, params.threadId, home);
+    } else {
+      reply = { id, error: { code: -32600, message: 'not initialized' } };
+    }
+    if (reply) process.stdout.write(`${JSON.stringify(reply)}\r\n`);
+  }
+  if (process.env.FAKE_CODEX_SHUTDOWN_HANG === '1') {
+    await new Promise((resolve) => setTimeout(resolve, 30_000));
+  }
+}
 
 const argv = process.argv.slice(2);
 if (argv.includes('--version') || argv.includes('-V')) {
   process.stdout.write('codex-cli 0.167.2-fake\n');
+  process.exit(0);
+}
+
+if (['app-server', 'delete'].includes(argv[0]) && argv[1] === '--help') {
+  const flag = argv[0] === 'app-server' ? '--stdio' : '--force';
+  process.stdout.write(process.env.FAKE_CODEX_NO_RETENTION === '1' ? 'Usage\n' : `${flag}\n`);
+  process.exit(0);
+}
+
+if (argv[0] === 'app-server' && argv[1] === '--stdio') {
+  await fakeAppServer();
   process.exit(0);
 }
 
@@ -71,7 +152,9 @@ for (let i = 0; i < rest.length; i++) {
   positionals.push(a);
 }
 
-let threadId = 'codex-thread-999';
+let threadId =
+  process.env.FAKE_CODEX_THREAD_ID ||
+  (process.env.FAKE_CODEX_AUTO_UUID === '1' ? randomUUID() : 'codex-thread-999');
 let promptArg;
 if (isResume) {
   threadId = positionals[0] || threadId;
@@ -128,6 +211,12 @@ if (process.env.FAKE_CODEX_SPAWN_WORKER_PID_FILE) {
     windowsHide: true,
   });
   fs.writeFileSync(process.env.FAKE_CODEX_SPAWN_WORKER_PID_FILE, String(worker.pid));
+}
+
+if (process.env.FAKE_CODEX_RECORD_SESSIONS === '1' && !rest.includes('--ephemeral')) {
+  const home = process.env.CODEX_HOME;
+  fs.appendFileSync(path.join(home, 'exec.log'), `${isResume ? 'resume' : 'start'} ${threadId}\n`);
+  if (!isResume) fs.writeFileSync(path.join(home, `${threadId}.rollout`), 'fake session\n');
 }
 
 process.stdout.write(JSON.stringify({ type: 'thread.started', thread_id: threadId }) + '\n');

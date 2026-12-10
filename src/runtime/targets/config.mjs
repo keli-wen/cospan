@@ -2,6 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import {
+  DEFAULT_CODEX_RETENTION,
+  mergeRetentionLayer,
+  validateRetentionLimits,
+} from './session-retention-config.mjs';
 
 export const TARGET_MODEL_SHORTCUTS = {
   agy: ['neon', 'carbon', 'hydrogen', 'opus', 'sonnet'],
@@ -33,6 +38,7 @@ export const TARGET_EFFORTS = {
 export const BUILTIN_CONFIG = {
   permissions: 'unrestricted',
   updateCheck: true,
+  sessionRetention: { codex: DEFAULT_CODEX_RETENTION },
   defaults: {
     agy: {
       model: 'gemini-4-hydrogen-medium',
@@ -168,6 +174,17 @@ function readJsonIfExists(filePath) {
   }
 }
 
+function readGlobalConfig(filePath, errors) {
+  try {
+    const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    if (data && typeof data === 'object' && !Array.isArray(data)) return data;
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+  }
+  errors.push(`cannot read or parse global config file: ${filePath}`);
+  return null;
+}
+
 function mergeGroupWithProvenance({
   targetGroup,
   incomingGroup,
@@ -189,7 +206,7 @@ function mergeGroupWithProvenance({
   }
 }
 
-function mergeConfigLayer(base, layer, { filePath, scope, overrides }) {
+function mergeConfigLayer(base, layer, { filePath, scope, overrides, retention }) {
   if (!layer || typeof layer !== 'object') return { merged: base, keys: [] };
   const out = structuredClone(base);
   const keys = [];
@@ -221,19 +238,24 @@ function mergeConfigLayer(base, layer, { filePath, scope, overrides }) {
     overrides,
     keys,
   });
+  mergeRetentionLayer(out.sessionRetention.codex, layer, {
+    filePath,
+    scope,
+    overrides,
+    keys,
+    retention,
+  });
   return { merged: out, keys };
 }
 
-function nonWorkspaceConfigCandidates(workspaceRoot) {
+function globalConfigCandidates() {
   const useLegacy = !process.env.COSPAN_HOME && !process.env.COSPAN_CONFIG_DIR;
   const legacyXdgPath = useLegacy
     ? path.join(os.homedir(), '.config', 'cospan', 'config.json')
     : null;
-  const trajPath = workspaceRoot ? trajectoryConfigFilePath(workspaceRoot) : null;
   return [
     legacyXdgPath ? { scope: 'legacy_global', path: legacyXdgPath } : null,
     { scope: 'global', path: globalConfigFilePath() },
-    trajPath ? { scope: 'trajectory', path: trajPath } : null,
   ].filter(Boolean);
 }
 
@@ -244,41 +266,61 @@ function nonWorkspaceConfigCandidates(workspaceRoot) {
 export function loadEffectiveConfig({
   workspaceRoot = process.cwd(),
   explicitConfigPath = null,
+  globalOnly = false,
 } = {}) {
   let merged = structuredClone(BUILTIN_CONFIG);
   const loadedFiles = [];
   const sources = [];
   const overrides = {};
+  const retention = { trustedErrors: [], explicitErrors: [], ignored: [] };
 
   const applyLayer = (scope, filePath, data) => {
-    const res = mergeConfigLayer(merged, data, { filePath, scope, overrides });
+    const res = mergeConfigLayer(merged, data, { filePath, scope, overrides, retention });
     merged = res.merged;
     loadedFiles.push(filePath);
     sources.push({ scope, path: filePath, keys: res.keys });
   };
 
-  for (const candidate of nonWorkspaceConfigCandidates(workspaceRoot)) {
-    const data = readJsonIfExists(candidate.path);
+  for (const candidate of globalConfigCandidates()) {
+    const data = readGlobalConfig(candidate.path, retention.trustedErrors);
     if (data) applyLayer(candidate.scope, candidate.path, data);
   }
+  retention.trusted = { ...merged.sessionRetention.codex };
+  validateRetentionLimits(retention.trusted, retention.trustedErrors);
+  if (retention.trustedErrors.length) retention.trusted.enabled = false;
 
-  for (const wsCandidate of workspaceConfigCandidates(workspaceRoot)) {
-    const data = readJsonIfExists(wsCandidate);
-    if (data) {
-      applyLayer('workspace', wsCandidate, data);
-      break;
+  if (!globalOnly) {
+    const files = localConfigCandidates(workspaceRoot, explicitConfigPath);
+    let usedWorkspace = false;
+    for (const { filePath, scope } of files) {
+      const data = readJsonIfExists(filePath);
+      if (!data && scope === 'explicit') {
+        throw new Error(`cannot read or parse config file: ${filePath}`);
+      }
+      if (!data) continue;
+      if (scope === 'workspace' && usedWorkspace) {
+        mergeRetentionLayer(null, data, { scope, filePath, retention });
+        continue;
+      }
+      applyLayer(scope, filePath, data);
+      if (scope === 'workspace') usedWorkspace = true;
     }
   }
+  validateRetentionLimits(merged.sessionRetention.codex, retention.explicitErrors);
+  retention.errors = [...new Set([...retention.trustedErrors, ...retention.explicitErrors])];
+  if (retention.errors.length) merged.sessionRetention.codex.enabled = false;
 
-  const explicit = explicitConfigPath || process.env.COSPAN_CONFIG || null;
-  if (explicit) {
-    const resolved = path.resolve(explicit);
-    const data = readJsonIfExists(resolved);
-    if (!data) throw new Error(`cannot read or parse config file: ${resolved}`);
-    applyLayer('explicit', resolved, data);
-  }
+  return { config: merged, loadedFiles, sources, overrides, retention };
+}
 
-  return { config: merged, loadedFiles, sources, overrides };
+function localConfigCandidates(root, explicitPath) {
+  const files = root ? [{ filePath: trajectoryConfigFilePath(root), scope: 'trajectory' }] : [];
+  files.push(
+    ...workspaceConfigCandidates(root).map((filePath) => ({ filePath, scope: 'workspace' }))
+  );
+  const explicit = explicitPath || process.env.COSPAN_CONFIG;
+  if (explicit) files.push({ scope: 'explicit', filePath: path.resolve(explicit) });
+  return files;
 }
 
 export function resolveEffectivePermissions(

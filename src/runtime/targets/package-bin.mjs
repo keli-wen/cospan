@@ -9,9 +9,9 @@ export const COSPAN_BIN_PATH = path.join(PACKAGE_ROOT, 'bin', 'cospan.mjs');
 function readPackageVersion() {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'));
-    return typeof pkg?.version === 'string' && pkg.version.trim() ? pkg.version.trim() : '0.2.2';
+    return typeof pkg?.version === 'string' && pkg.version.trim() ? pkg.version.trim() : '0.2.3';
   } catch {
-    return '0.2.2';
+    return '0.2.3';
   }
 }
 

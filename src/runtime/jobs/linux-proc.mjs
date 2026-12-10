@@ -44,7 +44,6 @@ export function linuxProcessTable(procFs = fs) {
   } catch {
     return null;
   }
-  if (entries.length === 0) return null; // /proc may be an unmounted directory.
   const rows = [];
   for (const entry of entries) {
     const pid = parseProcId(entry);
@@ -56,7 +55,7 @@ export function linuxProcessTable(procFs = fs) {
       // A PID can disappear or be inaccessible between listing and reading.
     }
   }
-  return rows;
+  return rows.length > 0 ? rows : null;
 }
 
 export function linuxProcessIdentity(pid, procFs = fs) {
@@ -68,7 +67,7 @@ export function linuxProcessIdentity(pid, procFs = fs) {
       procFs.accessSync('/proc/self/stat', fs.constants.R_OK);
       return null;
     } catch {
-      return undefined; // Let the caller fall back to the normal process table.
+      return undefined; // Let the caller fall back to ps.
     }
   }
 }

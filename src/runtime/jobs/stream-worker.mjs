@@ -4,10 +4,10 @@ import { createParser, excerpt, boundSnapshot } from '../observation.mjs';
 import { acquireStartupGate } from './startup-gate.mjs';
 import { atomicJSON } from './state-lock.mjs';
 import {
+  compareProcessIdentity,
   isInspectionUnavailable,
-  matchesProcessIdentity,
   processTable,
-  sameBorn,
+  sameBornDomain,
   stopExecution,
   tree,
 } from './process-tree.mjs';
@@ -16,17 +16,22 @@ export function createDescendantTracker(getChildPid, table = processTable) {
   let root = null;
   const tracked = new Map();
   const track = () => {
-    const rows = table();
-    if (!rows) return null;
+    const rows = table({ expectedBorn: root?.born });
+    if (!rows?.length) return rows;
+    const byPid = new Map(rows.map((row) => [row.pid, row]));
+    if (!root) root = byPid.get(getChildPid()) || null;
+    // Linux process tables use a single birth-time source per snapshot.
+    if (!root || !sameBornDomain(rows[0].born, root.born)) return rows;
     for (const [pid, old] of tracked) {
-      if (!matchesProcessIdentity(rows, old)) tracked.delete(pid);
+      const current = byPid.get(pid);
+      if (!current || compareProcessIdentity(current, old) === 'mismatch') tracked.delete(pid);
     }
-    const childPid = getChildPid();
-    if (!root && childPid) root = rows.find((row) => row.pid === childPid) || null;
-    if (matchesProcessIdentity(rows, root)) {
+    const leader = byPid.get(root.pid);
+    const rootMatches = compareProcessIdentity(leader, root) === 'match';
+    if (rootMatches) {
       for (const row of tree(root.pid, rows)) tracked.set(row.pid, row);
     }
-    if (root && !rows.some((row) => row.pid === root.pid && !sameBorn(row.born, root.born))) {
+    if (!leader || rootMatches) {
       for (const row of rows) {
         if (row.pid !== root.pid && row.group === root.pid) tracked.set(row.pid, row);
       }
@@ -174,10 +179,10 @@ function createStreamLifecycle({ job, driver, session, procTracker, state }) {
       state.child.kill('SIGTERM');
     }
     let rows = initialRows;
-    const table = () => {
+    const table = (lookup) => {
       const first = rows;
       rows = null;
-      return first || processTable();
+      return first || processTable(lookup);
     };
     await stopExecution(procTracker.getRoot(), procTracker.getKnown(), table);
     if (state.child?.exitCode === null && state.child.signalCode === null)

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { liveJobStatus, loadState, loadTrajectoryJobs, repoRoot, updateState } from './store.mjs';
-import { processIdentity, sameBorn } from './process-tree.mjs';
+import { compareProcessIdentity, processIdentity } from './process-tree.mjs';
 import { resolveFamilyTrajectories } from './repo-family.mjs';
 import { DEFAULT_CANCEL_GRACE_MS } from './worker-shared.mjs';
 
@@ -8,7 +8,7 @@ function checkMatchingWorkerIdentity(targetJob, preChecked) {
   const identity = targetJob.worker_identity;
   if (!identity) return { ok: true };
   const current = preChecked && preChecked.pid === targetJob.pid ? preChecked.identity : null;
-  if (identity.pid !== targetJob.pid || (current && !sameBorn(identity.born, current.born))) {
+  if (identity.pid !== targetJob.pid || compareProcessIdentity(current, identity) === 'mismatch') {
     return {
       ok: false,
       error: 'worker identity no longer matches this job; refusing to signal a reused PID',
@@ -25,7 +25,10 @@ export function requestSafeJobCancellation(
   const preJob = (loadState(root).jobs || []).find((j) => j.id === id) || null;
   const preChecked =
     preJob?.worker_identity && liveJobStatus(preJob) === 'running'
-      ? { pid: preJob.pid, identity: getProcessIdentity(preJob.pid) }
+      ? {
+          pid: preJob.pid,
+          identity: getProcessIdentity(preJob.pid, { expectedBorn: preJob.worker_identity.born }),
+        }
       : null;
   return updateState((state) => {
     const targetJob = state.jobs?.find((j) => j.id === id);
@@ -54,17 +57,13 @@ export function requestSafeJobCancellation(
   }, root);
 }
 
-export function terminateVerifiedWorker(job) {
+export function terminateVerifiedWorker(job, { getProcessIdentity = processIdentity } = {}) {
   // Worker registers SIGTERM handlers right before publishing worker_started_at;
   // gating on it avoids killing a booting worker before it can write a canceled report.
   if (!job.worker_started_at) return;
   if (!job.worker_identity || process.platform === 'win32') return;
-  const current = processIdentity(job.pid);
-  if (
-    current &&
-    current.pid === job.worker_identity.pid &&
-    sameBorn(current.born, job.worker_identity.born)
-  ) {
+  const current = getProcessIdentity(job.pid, { expectedBorn: job.worker_identity.born });
+  if (compareProcessIdentity(current, job.worker_identity) === 'match') {
     try {
       process.kill(current.pid, 'SIGTERM');
     } catch {}

@@ -110,14 +110,22 @@ function markInspectionUnavailable() {
   return null;
 }
 
-export function processTable({ platform = process.platform, procFs, runner = spawnSync } = {}) {
-  if (platform === 'linux') {
-    const rows = linuxProcessTable(procFs);
-    if (rows) return rows;
-  }
+export function processTable({
+  platform = process.platform,
+  procFs,
+  runner = spawnSync,
+  expectedBorn,
+} = {}) {
   if (platform === 'win32') {
     return windowsProcessTable(runner) || markInspectionUnavailable();
   }
+  // A Linux wall-clock identity can only be verified against ps.
+  const useProcfs = platform === 'linux' && parseBorn(expectedBorn) === null;
+  const rows = useProcfs ? linuxProcessTable(procFs) : null;
+  return rows ?? psProcessTable(runner) ?? markInspectionUnavailable();
+}
+
+function psProcessTable(runner) {
   const ps = runner('ps', ['-axo', 'pid=,ppid=,pgid=,lstart='], {
     encoding: 'utf8',
     timeout: 1000,
@@ -125,7 +133,7 @@ export function processTable({ platform = process.platform, procFs, runner = spa
     env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' },
   });
   if (ps.error || ps.status !== 0) {
-    return markInspectionUnavailable();
+    return null;
   }
   return (ps.stdout || '')
     .trim()
@@ -147,6 +155,10 @@ export function processTable({ platform = process.platform, procFs, runner = spa
 
 function isTickBorn(born) {
   return typeof born === 'string' && born.startsWith('ticks:');
+}
+
+export function sameBornDomain(a, b) {
+  return isTickBorn(a) === isTickBorn(b);
 }
 
 function parseBornTicks(born) {
@@ -207,22 +219,43 @@ export function tree(pid, rows = processTable()) {
   return rows.filter((row) => row.pid !== pid && found.has(row.pid));
 }
 
-export function processIdentity(pid, { platform = process.platform, procFs, runner } = {}) {
+export function processIdentity(
+  pid,
+  { platform = process.platform, procFs, runner = spawnSync, expectedBorn } = {}
+) {
   if (!Number.isSafeInteger(pid) || pid <= 1) return null;
-  if (platform === 'linux') {
+  let rows;
+  if (platform === 'linux' && parseBorn(expectedBorn) === null) {
     const identity = linuxProcessIdentity(pid, procFs);
     if (identity !== undefined) return identity;
+    rows = psProcessTable(runner) ?? markInspectionUnavailable();
+  } else {
+    rows = processTable({ platform, runner, expectedBorn });
   }
-  return processTable({ platform, procFs, runner })?.find((row) => row.pid === pid) || null;
+  return rows?.find((row) => row.pid === pid) || null;
+}
+
+function compareBorn(a, b) {
+  if (isTickBorn(a) || isTickBorn(b)) {
+    const pa = parseBornTicks(a);
+    const pb = parseBornTicks(b);
+    if (pa === null || pb === null) return 'unverified';
+    return pa === pb ? 'match' : 'mismatch';
+  }
+  if (!a || !b || a === 'unknown' || b === 'unknown') return 'unverified';
+  if (a === b) return 'match';
+  const pa = parseBorn(a);
+  return pa !== null && pa === parseBorn(b) ? 'match' : 'mismatch';
 }
 
 export function sameBorn(a, b) {
-  const hasTicks = isTickBorn(a) || isTickBorn(b);
-  if (!hasTicks && a === b) return true;
-  const parse = hasTicks ? parseBornTicks : parseBorn;
-  const pa = parse(a);
-  const pb = parse(b);
-  return pa !== null && pb !== null && pa === pb;
+  return compareBorn(a, b) === 'match';
+}
+
+export function compareProcessIdentity(current, expected) {
+  if (!current || !expected) return 'unverified';
+  if (current.pid !== expected.pid) return 'mismatch';
+  return compareBorn(current.born, expected.born);
 }
 
 export function isProcessIdentityAlive(
@@ -233,17 +266,15 @@ export function isProcessIdentityAlive(
   if (!Number.isInteger(pid) || pid <= 1) return false;
   if (!isPidAlive(pid)) return false;
   if (checkIdentity && identity?.born) {
-    const current = getProcessIdentity(pid);
-    if (current && (current.pid !== identity.pid || !sameBorn(current.born, identity.born))) {
-      return false;
-    }
+    const current = getProcessIdentity(pid, { expectedBorn: identity.born });
+    return compareProcessIdentity(current, identity) !== 'mismatch';
   }
   return true;
 }
 
 export function matchesProcessIdentity(rows, identity) {
   return Boolean(
-    identity && rows?.some((row) => row.pid === identity.pid && sameBorn(row.born, identity.born))
+    identity && rows?.some((row) => compareProcessIdentity(row, identity) === 'match')
   );
 }
 
@@ -279,46 +310,48 @@ export async function stopExecution(
   killGroup = signalGroup
 ) {
   if (!root) return;
-  const current = table();
-  if (!current) return;
-  const children = new Map(
-    known.filter((old) => matchesProcessIdentity(current, old)).map((row) => [row.pid, row])
-  );
-  if (matchesProcessIdentity(current, root)) {
-    children.set(root.pid, root);
-    for (const row of tree(root.pid, current)) children.set(row.pid, row);
-  }
+  const lookup = { expectedBorn: root.born };
+  const current = table(lookup);
+  const children = new Map([...known, root].map((row) => [row.pid, row]));
   children.delete(process.pid);
   if (children.size === 0) return;
 
   const sendSignal = (rows, kind) => {
+    if (!rows) return;
+    const byPid = new Map(rows.map((row) => [row.pid, row]));
+    for (const [pid, child] of children) {
+      if (compareProcessIdentity(byPid.get(pid), child) === 'mismatch') children.delete(pid);
+    }
     adoptDescendants(children, rows);
-    const reusedLeader = rows?.some(
-      (row) => row.pid === root.pid && !sameBorn(row.born, root.born)
+    const verified = [...children.values()].filter(
+      (child) => compareProcessIdentity(byPid.get(child.pid), child) === 'match'
     );
-    const ownedMember = rows?.some((row) => {
-      const tracked = children.get(row.pid);
-      return row.group === root.pid && tracked && sameBorn(tracked.born, row.born);
-    });
-    if (!reusedLeader && ownedMember) killGroup(root.pid, kind);
-    for (const child of [...children.values()].reverse()) {
-      if (matchesProcessIdentity(rows, child)) {
-        try {
-          process.kill(child.pid, kind);
-        } catch {}
-      }
+    const leader = byPid.get(root.pid);
+    const canSignalGroup = !leader || compareProcessIdentity(leader, root) === 'match';
+    if (canSignalGroup && verified.some((child) => byPid.get(child.pid).group === root.pid)) {
+      killGroup(root.pid, kind);
+    }
+    for (const child of verified.reverse()) {
+      try {
+        process.kill(child.pid, kind);
+      } catch {}
     }
   };
   sendSignal(current, 'SIGTERM');
   const deadline = Date.now() + Math.max(0, graceMs);
   const stepMs = Math.min(30, Math.max(10, graceMs));
   while (Date.now() < deadline) {
+    if (children.size === 0) return;
     await new Promise((resolve) => setTimeout(resolve, stepMs));
     if ([...children.keys()].some(pidAliveFast)) continue;
-    const probe = table();
+    const probe = table(lookup);
     if (!probe) break;
     adoptDescendants(children, probe);
-    if (![...children.values()].some((child) => matchesProcessIdentity(probe, child))) return;
+    const mayStillBePresent = probe.some((row) => {
+      const tracked = children.get(row.pid);
+      return tracked && compareProcessIdentity(row, tracked) !== 'mismatch';
+    });
+    if (!mayStillBePresent) return;
   }
-  sendSignal(table(), 'SIGKILL');
+  sendSignal(table(lookup), 'SIGKILL');
 }

@@ -14,7 +14,12 @@ import {
   sameBorn,
   stopExecution,
 } from '../../src/runtime/jobs/process-tree.mjs';
+import { updateState } from '../../src/runtime/jobs/store.mjs';
 import { createDescendantTracker } from '../../src/runtime/jobs/stream-worker.mjs';
+import {
+  requestSafeJobCancellation,
+  terminateVerifiedWorker,
+} from '../../src/runtime/jobs/tree.mjs';
 import { wireWorkerCancelSignal } from '../../src/runtime/jobs/worker-shared.mjs';
 import { rmTree } from '../helpers/windows.mjs';
 
@@ -129,12 +134,18 @@ test('Linux processIdentity leaves inspection available for a missing or inacces
 });
 
 test('Linux process table and identity fall back to ps when procfs is unavailable', (t) => {
-  for (const code of ['ENOENT', 'EACCES', null]) {
+  const cases = [
+    { code: 'ENOENT' },
+    { code: 'EACCES' },
+    { code: 'ENOENT', entries: [] },
+    { code: 'EACCES', entries: ['42', 'self'] },
+  ];
+  for (const { code, entries } of cases) {
     const fail = () => {
-      throw fsError(code ?? 'ENOENT');
+      throw fsError(code);
     };
     const procFs = {
-      readdirSync: code === null ? () => [] : fail,
+      readdirSync: t.mock.fn(entries ? () => entries : fail),
       readFileSync: fail,
       accessSync: fail,
     };
@@ -142,7 +153,10 @@ test('Linux process table and identity fall back to ps when procfs is unavailabl
     const options = { platform: 'linux', procFs, runner };
     const identity = { ...owner, born: wallClock };
     assert.deepEqual(processTable(options), [identity]);
+    assert.deepEqual(callArgs(procFs.readdirSync), [['/proc']]);
+    procFs.readdirSync.mock.resetCalls();
     assert.deepEqual(processIdentity(42, options), identity);
+    assert.equal(procFs.readdirSync.mock.callCount(), 0);
     assert.equal(runner.mock.callCount(), 2);
     for (const [command, args, spawnOptions] of callArgs(runner)) {
       assert.equal(command, 'ps');
@@ -214,6 +228,145 @@ test('tracker keeps reparented descendants and rejects reused PIDs', () => {
   assert.deepEqual(tracker.getKnown(), []);
 });
 
+test('fallback snapshots retain tracked descendants until procfs can verify them', async (t) => {
+  const child = { pid: 43, parent: owner.pid, group: 43, born: 'ticks:124' };
+  const bystander = { pid: 44, parent: 1, group: owner.pid, born: wallClock };
+  const fallback = [{ ...owner, born: wallClock }, { ...child, born: wallClock }, bystander];
+  let rows = [owner, child];
+  const tracker = createDescendantTracker(
+    () => owner.pid,
+    () => rows
+  );
+  tracker.track();
+  rows = [bystander];
+  tracker.track();
+  rows = fallback;
+  tracker.track();
+  assert.deepEqual(tracker.getKnown(), [child]);
+
+  const killPid = t.mock.method(process, 'kill', () => {});
+  const killGroup = t.mock.fn();
+  await stopExecution(tracker.getRoot(), tracker.getKnown(), () => fallback, 0, killGroup);
+  assert.equal(killPid.mock.callCount(), 0);
+  assert.equal(killGroup.mock.callCount(), 0);
+
+  const recovered = [{ ...child, parent: 1 }];
+  const snapshots = [fallback, recovered];
+  await stopExecution(tracker.getRoot(), tracker.getKnown(), () => snapshots.shift(), 0, killGroup);
+  assert.deepEqual(callArgs(killPid), [[child.pid, 'SIGKILL']]);
+  assert.equal(killGroup.mock.callCount(), 0);
+});
+
+test('a root captured by ps keeps tracking and cleaning up after procfs recovers', async (t) => {
+  const root = { ...owner, born: wallClock };
+  const child = { pid: 43, parent: root.pid, group: 43, born: 'Thu Jan  1 00:00:02 1970' };
+  let procAvailable = false;
+  let psRows = [root];
+  const procFs = {
+    readdirSync: t.mock.fn(() => {
+      if (!procAvailable) throw fsError('EACCES');
+      return ['42', '43'];
+    }),
+    readFileSync(file) {
+      return file === '/proc/42/stat'
+        ? statLine()
+        : statLine({ pid: child.pid, parent: root.pid, group: child.group, start: '124' });
+    },
+  };
+  const runner = t.mock.fn(() => ({
+    status: 0,
+    stdout: psRows
+      .map(({ pid, parent, group, born }) => `${pid} ${parent} ${group} ${born}`)
+      .join('\n'),
+  }));
+  const table = (options) => processTable({ platform: 'linux', procFs, runner, ...options });
+  const tracker = createDescendantTracker(() => root.pid, table);
+  tracker.track();
+  assert.deepEqual(tracker.getRoot(), root);
+  assert.deepEqual(tracker.getKnown(), []);
+
+  procAvailable = true;
+  psRows = [root, child];
+  assert.deepEqual(
+    table().map((row) => row.born),
+    [owner.born, 'ticks:124']
+  );
+  procFs.readdirSync.mock.resetCalls();
+  tracker.track();
+  assert.deepEqual(tracker.getKnown(), [child]);
+
+  const killPid = t.mock.method(process, 'kill', () => {});
+  const killGroup = t.mock.fn();
+  await stopExecution(root, tracker.getKnown(), table, 0, killGroup);
+  assert.deepEqual(
+    callArgs(killPid).filter(([pid]) => pid === child.pid),
+    [
+      [child.pid, 'SIGTERM'],
+      [child.pid, 'SIGKILL'],
+    ]
+  );
+
+  const reusedRoot = { ...root, born: 'Thu Jan  1 00:00:03 1970' };
+  const unrelated = { ...child, pid: 44, group: root.pid, born: reusedRoot.born };
+  psRows = [reusedRoot, { ...child, parent: 1 }, unrelated];
+  tracker.track();
+  assert.deepEqual(tracker.getKnown(), [child]);
+  killPid.mock.resetCalls();
+  killGroup.mock.resetCalls();
+  await stopExecution(root, tracker.getKnown(), table, 0, killGroup);
+  assert.deepEqual(callArgs(killPid), [
+    [child.pid, 'SIGTERM'],
+    [child.pid, 'SIGKILL'],
+  ]);
+  assert.equal(killGroup.mock.callCount(), 0);
+  assert.equal(procFs.readdirSync.mock.callCount(), 0);
+});
+
+test('job cancellation verifies a saved Linux ps identity against ps', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-legacy-cancel-'));
+  const prevHome = process.env.COSPAN_HOME;
+  process.env.COSPAN_HOME = path.join(dir, 'home');
+  t.after(() => {
+    if (prevHome === undefined) delete process.env.COSPAN_HOME;
+    else process.env.COSPAN_HOME = prevHome;
+    rmTree(dir);
+  });
+  const job = {
+    id: 'legacy',
+    status: 'running',
+    pid: process.pid,
+    worker_identity: { pid: process.pid, born: wallClock },
+    worker_started_at: wallClock,
+    spec_file: path.join(dir, 'legacy.spec.json'),
+  };
+  updateState((state) => state.jobs.push(job), dir);
+  const procFs = { readFileSync: t.mock.fn(() => statLine({ pid: job.pid })) };
+  let psBorn = 'Thu Jan  1 00:00:02 1970';
+  const runner = t.mock.fn(() => ({ status: 0, stdout: `${job.pid} 1 ${job.pid} ${psBorn}\n` }));
+  const opts = {
+    getProcessIdentity: (pid, lookup) =>
+      processIdentity(pid, { platform: 'linux', procFs, runner, ...lookup }),
+  };
+  assert.match(requestSafeJobCancellation(job.id, dir, opts).error, /reused PID/i);
+  assert.equal(fs.existsSync(`${job.spec_file}.cancel`), false);
+
+  psBorn = wallClock;
+  const accepted = requestSafeJobCancellation(job.id, dir, opts);
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.changed, true);
+  assert.equal(fs.existsSync(`${job.spec_file}.cancel`), true);
+  assert.equal(runner.mock.callCount(), 2);
+  assert.equal(procFs.readFileSync.mock.callCount(), 0);
+
+  const incomparable = { getProcessIdentity: (pid) => ({ pid, born: owner.born }) };
+  assert.equal(requestSafeJobCancellation(job.id, dir, incomparable).ok, true);
+  const killPid = t.mock.method(process, 'kill', () => {});
+  terminateVerifiedWorker(job, incomparable);
+  assert.equal(killPid.mock.callCount(), 0);
+  terminateVerifiedWorker(job, opts);
+  assert.deepEqual(callArgs(killPid), process.platform === 'win32' ? [] : [[job.pid, 'SIGTERM']]);
+});
+
 test('stopExecution signals only groups with matching tracked identities', async (t) => {
   const root = { pid: process.pid + 1, parent: 1, group: process.pid + 1, born: 'ticks:10' };
   const child = { pid: root.pid + 1, parent: 1, group: root.pid, born: 'ticks:11' };
@@ -269,6 +422,13 @@ test('worker owner polling aborts on the first identity check that sees PID reus
     isProcessIdentityAlive(owner.pid, owner, { isPidAlive, getProcessIdentity: () => null }),
     true
   );
+  assert.equal(
+    isProcessIdentityAlive(owner.pid, owner, {
+      isPidAlive,
+      getProcessIdentity: () => ({ ...owner, born: wallClock }),
+    }),
+    true
+  );
   const poll = () => {
     for (let i = 0; i < 10; i++) guard.checkCancel();
     assert.equal(guard.controller.signal.aborted, false);
@@ -284,10 +444,49 @@ test('worker owner polling aborts on the first identity check that sees PID reus
   assert.equal(runner.mock.callCount(), 0);
 });
 
-test('inspection is marked unavailable only when procfs and ps both fail', (t) => {
+test('worker warns when the required ps snapshot times out after root capture', async (t) => {
+  // Inspection warnings are sticky within a worker. Use a fresh module instance for this case.
+  const inspection = await import('../../src/runtime/jobs/process-tree.mjs?required-ps-timeout');
+  const pid = process.pid + 1;
+  let procAvailable = false;
   const procFs = {
     readdirSync() {
-      throw fsError('ENOENT');
+      if (!procAvailable) throw fsError('EACCES');
+      return [String(pid)];
+    },
+    readFileSync: () => statLine({ pid, group: pid }),
+  };
+  const runner = () =>
+    procAvailable
+      ? { status: null, error: fsError('ETIMEDOUT') }
+      : { status: 0, stdout: `${pid} 1 ${pid} ${wallClock}\n` };
+  const table = (options) =>
+    inspection.processTable({ platform: 'linux', procFs, runner, ...options });
+  const tracker = createDescendantTracker(() => pid, table);
+  tracker.track();
+  assert.equal(tracker.getRoot()?.born, wallClock);
+  assert.equal(inspection.isInspectionUnavailable(), false);
+
+  procAvailable = true;
+  assert.equal(table()[0].born, 'ticks:123');
+  const warn = t.mock.method(process.stderr, 'write', () => true);
+  assert.equal(tracker.track(), null);
+  assert.equal(inspection.isInspectionUnavailable(), true);
+  assert.match(callArgs(warn)[0][0], /cospan warning: process-tree inspection unavailable/);
+
+  const killPid = t.mock.method(process, 'kill', () => {});
+  const killGroup = t.mock.fn();
+  await stopExecution(tracker.getRoot(), tracker.getKnown(), table, 0, killGroup);
+  assert.equal(killPid.mock.callCount(), 0);
+  assert.equal(killGroup.mock.callCount(), 0);
+  assert.equal(warn.mock.callCount(), 1);
+});
+
+test('inspection is marked unavailable only when procfs and ps both fail', (t) => {
+  const procFs = {
+    readdirSync: () => ['42', 'self'],
+    readFileSync() {
+      throw fsError('EACCES');
     },
   };
   const warn = t.mock.method(process.stderr, 'write', () => true);

@@ -7,25 +7,26 @@ import {
   isInspectionUnavailable,
   matchesProcessIdentity,
   processTable,
+  sameBorn,
   stopExecution,
   tree,
 } from './process-tree.mjs';
 
-function createDescendantTracker(getChildPid) {
+export function createDescendantTracker(getChildPid, table = processTable) {
   let root = null;
   const tracked = new Map();
   const track = () => {
-    const rows = processTable();
+    const rows = table();
     if (!rows) return null;
     for (const [pid, old] of tracked) {
-      if (!rows.some((row) => row.pid === pid && row.born === old.born)) tracked.delete(pid);
+      if (!matchesProcessIdentity(rows, old)) tracked.delete(pid);
     }
     const childPid = getChildPid();
     if (!root && childPid) root = rows.find((row) => row.pid === childPid) || null;
     if (matchesProcessIdentity(rows, root)) {
       for (const row of tree(root.pid, rows)) tracked.set(row.pid, row);
     }
-    if (root && !rows.some((row) => row.pid === root.pid && row.born !== root.born)) {
+    if (root && !rows.some((row) => row.pid === root.pid && !sameBorn(row.born, root.born))) {
       for (const row of rows) {
         if (row.pid !== root.pid && row.group === root.pid) tracked.set(row.pid, row);
       }

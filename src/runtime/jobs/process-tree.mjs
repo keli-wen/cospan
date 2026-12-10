@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { linuxProcessIdentity, linuxProcessTable } from './linux-proc.mjs';
 
 export function signalGroup(pid, signal, runner = spawnSync, platform = process.platform) {
   if (!Number.isInteger(pid) || pid <= 1) return;
@@ -109,11 +110,15 @@ function markInspectionUnavailable() {
   return null;
 }
 
-export function processTable() {
-  if (process.platform === 'win32') {
-    return windowsProcessTable() || markInspectionUnavailable();
+export function processTable({ platform = process.platform, procFs, runner = spawnSync } = {}) {
+  if (platform === 'linux') {
+    const rows = linuxProcessTable(procFs);
+    if (rows) return rows;
   }
-  const ps = spawnSync('ps', ['-axo', 'pid=,ppid=,pgid=,lstart='], {
+  if (platform === 'win32') {
+    return windowsProcessTable(runner) || markInspectionUnavailable();
+  }
+  const ps = runner('ps', ['-axo', 'pid=,ppid=,pgid=,lstart='], {
     encoding: 'utf8',
     timeout: 1000,
     windowsHide: true,
@@ -140,8 +145,18 @@ export function processTable() {
     });
 }
 
+function isTickBorn(born) {
+  return typeof born === 'string' && born.startsWith('ticks:');
+}
+
+function parseBornTicks(born) {
+  if (!isTickBorn(born)) return null;
+  const ticks = born.slice('ticks:'.length);
+  return /^\d+$/.test(ticks) ? BigInt(ticks) : null;
+}
+
 export function parseBorn(born) {
-  if (typeof born !== 'string' || !born || born === 'unknown') return null;
+  if (typeof born !== 'string' || !born || born === 'unknown' || isTickBorn(born)) return null;
   const iso =
     /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,7}))?(Z|[+-]\d{2}:\d{2})?$/.exec(
       born
@@ -168,8 +183,9 @@ export function parseBorn(born) {
 }
 
 export function bornAfterParent(child, parent) {
-  const c = parseBorn(child?.born);
-  const p = parseBorn(parent?.born);
+  const parse = isTickBorn(child?.born) || isTickBorn(parent?.born) ? parseBornTicks : parseBorn;
+  const c = parse(child?.born);
+  const p = parse(parent?.born);
   if (c === null || p === null) return true;
   return c >= p;
 }
@@ -191,15 +207,21 @@ export function tree(pid, rows = processTable()) {
   return rows.filter((row) => row.pid !== pid && found.has(row.pid));
 }
 
-export function processIdentity(pid) {
-  if (!Number.isInteger(pid) || pid <= 1) return null;
-  return processTable()?.find((row) => row.pid === pid) || null;
+export function processIdentity(pid, { platform = process.platform, procFs, runner } = {}) {
+  if (!Number.isSafeInteger(pid) || pid <= 1) return null;
+  if (platform === 'linux') {
+    const identity = linuxProcessIdentity(pid, procFs);
+    if (identity !== undefined) return identity;
+  }
+  return processTable({ platform, procFs, runner })?.find((row) => row.pid === pid) || null;
 }
 
 export function sameBorn(a, b) {
-  if (a === b) return true;
-  const pa = parseBorn(a);
-  const pb = parseBorn(b);
+  const hasTicks = isTickBorn(a) || isTickBorn(b);
+  if (!hasTicks && a === b) return true;
+  const parse = hasTicks ? parseBornTicks : parseBorn;
+  const pa = parse(a);
+  const pb = parse(b);
   return pa !== null && pb !== null && pa === pb;
 }
 
@@ -249,7 +271,13 @@ function pidAliveFast(pid) {
   }
 }
 
-export async function stopExecution(root, known = [], table = processTable, graceMs = 500) {
+export async function stopExecution(
+  root,
+  known = [],
+  table = processTable,
+  graceMs = 500,
+  killGroup = signalGroup
+) {
   if (!root) return;
   const current = table();
   if (!current) return;
@@ -265,11 +293,14 @@ export async function stopExecution(root, known = [], table = processTable, grac
 
   const sendSignal = (rows, kind) => {
     adoptDescendants(children, rows);
-    const reusedLeader = rows?.some((row) => row.pid === root.pid && row.born !== root.born);
-    const ownedMember = rows?.some(
-      (row) => row.group === root.pid && children.get(row.pid)?.born === row.born
+    const reusedLeader = rows?.some(
+      (row) => row.pid === root.pid && !sameBorn(row.born, root.born)
     );
-    if (!reusedLeader && ownedMember) signalGroup(root.pid, kind);
+    const ownedMember = rows?.some((row) => {
+      const tracked = children.get(row.pid);
+      return row.group === root.pid && tracked && sameBorn(tracked.born, row.born);
+    });
+    if (!reusedLeader && ownedMember) killGroup(root.pid, kind);
     for (const child of [...children.values()].reverse()) {
       if (matchesProcessIdentity(rows, child)) {
         try {

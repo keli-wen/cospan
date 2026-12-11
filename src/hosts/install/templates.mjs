@@ -61,6 +61,14 @@ const TARGET_DOCS = {
 };
 
 function renderAgyTargetExtraSection(targetId) {
+  if (targetId === 'agy') {
+    return (
+      `\n## 4. Claude Models on \`agy\` (\`opus\` / \`sonnet\`)\n\n` +
+      `- Read \`references/claude-models.md\` (in this skill's directory) before dispatching ` +
+      `\`--model opus\` or \`--model sonnet\` for lightweight context-prep and ` +
+      `quota-efficiency heuristics.\n`
+    );
+  }
   if (targetId === 'codex') {
     return (
       `\n## 4. Raster Image Generation & Editing (Explicit Opt-In)\n\n` +
@@ -85,6 +93,14 @@ function renderAgyTargetExtraSection(targetId) {
 }
 
 function renderCodexTargetExtraSection(targetId) {
+  if (targetId === 'agy') {
+    return (
+      `\n## 3. Claude Models on \`agy\` (\`opus\` / \`sonnet\`)\n\n` +
+      `- Read \`<skill-dir>/references/claude-models.md\` (\`references/claude-models.md\` ` +
+      `in this skill's directory) before dispatching \`model: "opus"\` or \`model: "sonnet"\` ` +
+      `for lightweight context-prep and quota-efficiency heuristics.\n`
+    );
+  }
   if (targetId === 'codex') {
     return (
       `\n## 3. Raster Image Generation & Editing (Non-Codex Hosts, Explicit Opt-In)\n\n` +
@@ -448,6 +464,37 @@ export function renderCodexHostJobsSkill() {
     `- \`cospan_status\` — list recorded jobs for \`cwd\`.\n` +
     `- \`cospan_flow\` — launch, list, or inspect traces of programmable cross-harness ` +
     `workflows.\n`
+  );
+}
+
+export function renderAgyClaudeModelsReference() {
+  return (
+    `# Using Claude Models on \`agy\` (\`opus\` / \`sonnet\`)\n\n` +
+    `Use the standard dispatch, wait, and continue flow in \`SKILL.md\`. Claude models ` +
+    `hosted through \`agy\` (\`opus\`, \`sonnet\`) have tighter quota than Gemini models ` +
+    `(\`hydrogen\`, \`carbon\`, \`neon\`), so spend their turns on reasoning and judgment ` +
+    `rather than blind repo-wide search.\n\n` +
+    `- **Share known pointers upfront without handcuffing the model**: When you already ` +
+    `know relevant file paths, symbols, diffs, error outputs, or constraints, pass them ` +
+    `upfront (e.g. via \`--prompt-file\` or a concise prompt brief) so the model can start ` +
+    `reading directly—still leave it free to inspect callers or adjacent files whenever ` +
+    `needed.\n` +
+    `- **Optional \`hydrogen\` info collection (heuristic, not mandatory)**: For an ` +
+    `unfamiliar or wide area of the repo, you *may* run a quick read-only \`hydrogen\` ` +
+    `pass (\`--readonly\` / \`readonly: true\`) first to gather raw facts (relevant ` +
+    `\`file:line\` pointers, call paths, verbatim diffs/errors). Keep any pre-collected ` +
+    `brief **strictly factual and neutral**—avoid injecting diagnoses, claims, or ` +
+    `preferred conclusions that could anchor or bias \`opus\`/\`sonnet\`. When the scope ` +
+    `is small or subtle, skip the extra hop and let \`opus\`/\`sonnet\` read the files ` +
+    `directly.\n` +
+    `- **Scope, effort & continuation**:\n` +
+    `  - Pass \`opus\` or \`sonnet\` verbatim; supported effort is \`low\`, \`medium\` ` +
+    `(default), or \`high\` (\`xhigh\` applies only to \`neon\` and \`hydrogen\`).\n` +
+    `  - Prefer read-only mode (\`--readonly\` / \`readonly: true\`) when you mainly need ` +
+    `design judgment, root-cause analysis, or review; use default writable mode for ` +
+    `focused edits.\n` +
+    `  - Follow up in the same thread via \`continue\` with delta instructions instead of ` +
+    `restarting cold with repeated context.\n`
   );
 }
 

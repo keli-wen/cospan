@@ -19,6 +19,7 @@ import {
 } from '../../runtime/targets/package-bin.mjs';
 import {
   MOUNTABLE_TARGET_IDS,
+  renderAgyClaudeModelsReference,
   renderAgyHostJobsSkill,
   renderAgyHostTargetSkill,
   renderAgySidecarManifest,
@@ -47,7 +48,12 @@ function writeJsonFileAtomic(filePath, payload) {
 }
 
 function writeTargetReferences(skillDir, targetId, hostMode, cospanBin, platform) {
-  if (targetId === 'codex') {
+  if (targetId === 'agy') {
+    writeCleanDirFile(
+      path.join(skillDir, 'references', 'claude-models.md'),
+      renderAgyClaudeModelsReference()
+    );
+  } else if (targetId === 'codex') {
     writeCleanDirFile(
       path.join(skillDir, 'references', 'draw.md'),
       renderCodexDrawReference({ hostMode, cospanBin, platform })

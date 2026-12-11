@@ -46,3 +46,7 @@ Run unsandboxed in your workspace directory:
 node "<skill-dir>/../../bin/cospan.mjs" send --to agy [--readonly] --prompt "<task>"
 node "<skill-dir>/../../bin/cospan.mjs" wait <job-id...> --timeout 10m
 ```
+
+## 3. Claude Models on `agy` (`opus` / `sonnet`)
+
+- Read `<skill-dir>/references/claude-models.md` (`references/claude-models.md` in this skill's directory) before dispatching `model: "opus"` or `model: "sonnet"` for lightweight context-prep and quota-efficiency heuristics.

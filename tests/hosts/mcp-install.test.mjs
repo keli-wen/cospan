@@ -90,6 +90,37 @@ function assertVerbatimSkillContract(skillText, targetId) {
   );
 }
 
+const SHARED_TARGET_REFS = [
+  {
+    ownerId: 'agy',
+    relPath: 'claude-models.md',
+    patterns: [
+      /SKILL\.md/,
+      /opus/,
+      /sonnet/,
+      /hydrogen/,
+      /--readonly/,
+      /readonly: true/,
+      /strictly factual and neutral/,
+      /xhigh/,
+    ],
+    forbid: /claude-opus-5|claude-sonnet-5|gemini-4-|cospan_send|send --to agy/,
+  },
+  {
+    ownerId: 'grok',
+    relPath: 'live-search.md',
+    patterns: [
+      /SKILL\.md/,
+      /web_search/,
+      /x_keyword_search/,
+      /--readonly/,
+      /readonly: true/,
+      /grok login/,
+    ],
+    forbid: /grok-4\.|image_gen|image_to_video|cospan_send|send --to grok/,
+  },
+];
+
 function assertReferenceExclusive(skillsRoot, prefix, relPath, ownerId, patterns, rejectRe) {
   for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok']) {
     const refPath = path.join(skillsRoot, `${prefix}${id}`, 'references', relPath);
@@ -103,6 +134,15 @@ function assertReferenceExclusive(skillsRoot, prefix, relPath, ownerId, patterns
   if (rejectRe) assert.doesNotMatch(ref, rejectRe);
 }
 
+function assertSharedReferences(skillsRoot, prefix, drawPatterns) {
+  for (const { ownerId, relPath, patterns, forbid } of SHARED_TARGET_REFS) {
+    const skillPath = path.join(skillsRoot, `${prefix}${ownerId}`, 'SKILL.md');
+    assert.ok(fs.readFileSync(skillPath, 'utf8').includes(`references/${relPath}`));
+    assertReferenceExclusive(skillsRoot, prefix, relPath, ownerId, patterns, forbid);
+  }
+  assertReferenceExclusive(skillsRoot, prefix, 'draw.md', 'codex', drawPatterns);
+}
+
 function assertRenderedCodexSkills(codexPkgRoot) {
   const skillsRoot = path.join(codexPkgRoot, 'skills');
   for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok']) {
@@ -111,33 +151,12 @@ function assertRenderedCodexSkills(codexPkgRoot) {
   const agySkill = fs.readFileSync(path.join(skillsRoot, 'agy', 'SKILL.md'), 'utf8');
   assert.match(agySkill, /<skill-dir>\/\.\.\/\.\.\/bin\/cospan\.mjs/);
   assert.match(agySkill, /Batch vs\. separate `cospan_wait`/);
-  assert.match(
-    fs.readFileSync(path.join(skillsRoot, 'grok', 'SKILL.md'), 'utf8'),
-    /references\/live-search\.md/
-  );
-  assertReferenceExclusive(skillsRoot, '', 'draw.md', 'codex', [
+  assertSharedReferences(skillsRoot, '', [
     /\$imagegen/,
     /cospan_send/,
     /cospan_continue/,
     /Explicit opt-in only/,
   ]);
-  const liveSearchRe = [
-    /SKILL\.md/,
-    /web_search/,
-    /x_keyword_search/,
-    /--readonly/,
-    /readonly: true/,
-    /grok login/,
-  ];
-  const liveSearchForbid = /grok-4\.|image_gen|image_to_video|cospan_send|send --to grok/;
-  assertReferenceExclusive(
-    skillsRoot,
-    '',
-    'live-search.md',
-    'grok',
-    liveSearchRe,
-    liveSearchForbid
-  );
 }
 
 function assertAgyReferences(agyPluginDir, platform = process.platform) {
@@ -152,27 +171,13 @@ function assertAgyReferences(agyPluginDir, platform = process.platform) {
   const agyCodexSkill = fs.readFileSync(path.join(skillsRoot, 'cospan-codex', 'SKILL.md'), 'utf8');
   assert.match(agyCodexSkill, /references\/draw\.md/);
   assert.match(agyCodexSkill, /only when explicitly requested via Codex/i);
-  assert.match(
-    fs.readFileSync(path.join(skillsRoot, 'cospan-grok', 'SKILL.md'), 'utf8'),
-    /references\/live-search\.md/
-  );
   const agyJobsSkill = fs.readFileSync(path.join(skillsRoot, 'cospan-jobs', 'SKILL.md'), 'utf8');
   assert.match(agyJobsSkill, /send --to <target> --wait/);
-  assertReferenceExclusive(skillsRoot, 'cospan-', 'draw.md', 'codex', [
+  assertSharedReferences(skillsRoot, 'cospan-', [
     /\$imagegen/,
     /--effort low/,
     /Explicit opt-in only/,
   ]);
-  const liveSearchRe = [/SKILL\.md/, /web_search/, /x_keyword_search/, /--readonly/, /grok login/];
-  const liveSearchForbid = /grok-4\.|image_gen|image_to_video|cospan_send|send --to grok/;
-  assertReferenceExclusive(
-    skillsRoot,
-    'cospan-',
-    'live-search.md',
-    'grok',
-    liveSearchRe,
-    liveSearchForbid
-  );
   const agyFlow = fs.readFileSync(path.join(skillsRoot, 'cospan-flow', 'SKILL.md'), 'utf8');
   assert.match(agyFlow, /Orchestrate `agy`, `codex`, `claude`, `dsh`, and `grok`/);
   assert.match(agyFlow, /`grok\//);
@@ -446,16 +451,15 @@ test('dsh Cordis bundle registers cospan-* skills and native cospan_* tools', as
   });
   assert.ok(registeredSkillProvider);
   const dshSkills = await registeredSkillProvider.list();
-  assert.ok(dshSkills.some((s) => s.name === 'cospan-agy' && s.invocation.userInvocable === true));
-  const grokCandidate = dshSkills.find(
-    (s) => s.name === 'cospan-grok' && s.invocation.userInvocable === true
-  );
-  assert.ok(grokCandidate);
-  assert.ok(
-    fs.existsSync(path.join(grokCandidate.resourceBase.path, 'references', 'live-search.md'))
-  );
-  const grokHydrated = await registeredSkillProvider.get(grokCandidate);
-  assert.ok(grokHydrated.content.includes('/references/live-search.md'));
+  for (const { ownerId, relPath } of SHARED_TARGET_REFS) {
+    const cand = dshSkills.find(
+      (s) => s.name === `cospan-${ownerId}` && s.invocation.userInvocable === true
+    );
+    assert.ok(cand);
+    assert.ok(fs.existsSync(path.join(cand.resourceBase.path, 'references', relPath)));
+    const hydrated = await registeredSkillProvider.get(cand);
+    assert.ok(hydrated.content.includes(`/references/${relPath}`));
+  }
   assert.ok(dshSkills.some((s) => s.name === 'cospan-flow' && s.invocation.userInvocable === true));
   assert.ok(
     dshSkills.some((s) => s.name === 'cospan-jobs' && s.invocation.userInvocable === false)
@@ -616,6 +620,7 @@ test('Grok Build plugin manifests expose valid catalog source and cospan stdio M
     source: 'url',
     url: 'https://github.com/keli-wen/cospan.git',
   });
+  assert.ok(fs.existsSync(path.join(pkgRoot, 'skills', 'agy', 'references', 'claude-models.md')));
   assert.ok(fs.existsSync(path.join(pkgRoot, 'skills', 'grok', 'SKILL.md')));
   assert.ok(fs.existsSync(path.join(pkgRoot, 'skills', 'grok', 'references', 'live-search.md')));
 });

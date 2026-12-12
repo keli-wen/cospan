@@ -81,7 +81,7 @@ export const BUILTIN_CONFIG = {
     codex: {
       sol: 'gpt-6.2-sol',
       terra: 'gpt-6.1-terra',
-      astra: 'gpt-6.2-astra',
+      astra: 'gpt-6.3-astra',
       luna: 'gpt-6-luna',
       spark: 'gpt-5.3-codex-spark',
     },

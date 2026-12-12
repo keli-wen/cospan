@@ -6,13 +6,15 @@ import path from 'node:path';
 import { listGlobalRepos, resolveSidebarJobRoot } from '../../src/hosts/sidebar/global-index.mjs';
 import { startSidecarServer } from '../../src/hosts/sidebar/sidecar-server.mjs';
 import {
+  cancelBoardJob,
   listWorkspaceBoard,
   deleteBoardJob,
   readBoardJobDetail,
 } from '../../src/hosts/sidebar/state.mjs';
 import { workspaceTrajectoryDir } from '../../src/runtime/targets/config.mjs';
+import { processIdentity } from '../../src/runtime/jobs/process-tree.mjs';
 import { ROOT_DIR } from '../helpers/paths.mjs';
-import { seedTrajectory, withTempWorkspaces } from '../helpers/sidebar.mjs';
+import { runCospanInHome, seedTrajectory, withTempWorkspaces } from '../helpers/sidebar.mjs';
 import { settle, withBoardDom } from '../helpers/board-dom.mjs';
 
 const flow = { id: 'flow', target: 'flow', status: 'done' };
@@ -345,5 +347,48 @@ test('board filters kind before slicing and repos report kind counts & temp dirs
     const zeroFlows = listWorkspaceBoard(ROOT_DIR, { repo: runReal, kind: 'flow', limit: 8 });
     assert.deepEqual(zeroFlows.jobs, []);
     assert.equal(zeroFlows.remaining, 0);
+  });
+});
+
+test('a reused PID neither pins a flow nor prevents cancel and delete', async () => {
+  await withTempWorkspaces(2, async ({ repos, home }) => {
+    const [owner, remote] = repos.map((dir) => fs.realpathSync.native(dir));
+    const pid = process.pid;
+    const identity = processIdentity(pid);
+    assert.ok(identity?.born);
+    const born = identity.born.startsWith('ticks:') ? 'ticks:0' : '2000-01-01T00:00:00Z';
+    const stale = { pid, status: 'running', worker_identity: { pid, born } };
+    const spec = path.join(home, 'stale.spec.json');
+    const file = seedTrajectory(owner, [{ ...flow, ...stale, cwd: owner, spec_file: spec }]);
+    const remoteFile = seedTrajectory(remote, [{ ...child, ...stale, cwd: remote }]);
+    const roots = [owner, remote];
+    const options = { includeFlowRepos: true };
+    assert.ok(listGlobalRepos(roots).repos.every((r) => r.running === 0));
+    const page = listWorkspaceBoard(roots, { repo: owner });
+    assert.equal(page.jobs.length, 2);
+    assert.ok(page.jobs.every((j) => j.status === 'error' && j.reason === 'worker_pid_reused'));
+    assert.equal(JSON.parse(fs.readFileSync(file)).jobs[0].status, 'running');
+    const observed = runCospanInHome(['observe', flow.id], { cwd: owner, home });
+    assert.equal(observed.code, 3, observed.stderr);
+    assert.equal(JSON.parse(observed.stdout).status, 'error');
+    assert.equal(JSON.parse(observed.stdout).reason, 'worker_pid_reused');
+
+    const result = await cancelBoardJob(owner, flow.id, options);
+    assert.equal(result.ok, true, result.message);
+    assert.equal(result.status, 'error');
+    assert.equal(fs.existsSync(spec + '.cancel'), false);
+    for (const stateFile of [file, remoteFile]) {
+      const [job] = JSON.parse(fs.readFileSync(stateFile)).jobs;
+      assert.equal(job.status, 'error');
+      assert.equal(job.reason, 'worker_pid_reused');
+      assert.ok(Number.isFinite(Date.parse(job.finished_at)));
+    }
+    assert.deepEqual(deleteBoardJob(owner, flow.id, options).deleted_ids, [child.id, flow.id]);
+
+    // A real worker can still be finishing after it published its terminal report.
+    seedTrajectory(owner, [{ ...flow, pid, worker_identity: identity, cwd: owner }]);
+    assert.equal(deleteBoardJob(owner, flow.id).status, 'running');
+    seedTrajectory(owner, [{ ...flow, ...stale, cwd: owner }]);
+    assert.equal(deleteBoardJob(owner, flow.id).ok, true);
   });
 });

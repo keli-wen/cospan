@@ -9,13 +9,14 @@ import { renderJobResponse } from '../runtime/jobs/diagnostics.mjs';
 import { fileExistsRetry } from '../runtime/jobs/state-lock.mjs';
 import {
   findJob,
+  liveJobOutcome,
   liveJobStatus,
   loadState,
   lookupJob,
-  pidAlive,
   refreshJobs,
   repoRoot,
   resolveJob,
+  workerAlive,
 } from '../runtime/jobs/store.mjs';
 import { DEFAULT_CANCEL_GRACE_MS } from '../runtime/jobs/worker-shared.mjs';
 import {
@@ -128,7 +129,7 @@ export function cmdResult(opts) {
   if (id) {
     const found = lookupJob(id, root);
     if (found) {
-      job = { ...found.job, status: liveJobStatus(found.job) };
+      job = { ...found.job, ...liveJobOutcome(found.job) };
       jobRoot = found.root;
     }
   } else {
@@ -158,7 +159,7 @@ export function cmdStatus(opts) {
   if (id) {
     const found = lookupJob(id, root);
     if (!found) die(`no job "${id}" in this repository`);
-    const job = { ...found.job, status: liveJobStatus(found.job) };
+    const job = { ...found.job, ...liveJobOutcome(found.job) };
     process.stdout.write(JSON.stringify(job, null, 2) + '\n');
     process.exitCode = JOB_EXIT_CODES[job.status] ?? 1;
     return;
@@ -193,7 +194,7 @@ async function waitForCancelTreeSettlement(id, targetRoot, rootChanged) {
     const current = findJob(id, targetRoot);
     const status = liveJobStatus(current);
     const rootSettled = rootChanged
-      ? status === 'canceled' && !pidAlive(current.pid)
+      ? status === 'canceled' && !workerAlive(current)
       : status !== 'running';
     if (rootSettled && !hasRunningDescendants(id, targetRoot)) return { ok: true };
     if (rootChanged && status !== 'running' && status !== 'canceled') {

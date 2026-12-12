@@ -1,21 +1,19 @@
 import fs from 'node:fs';
-import { liveJobStatus, loadState, loadTrajectoryJobs, repoRoot, updateState } from './store.mjs';
+import {
+  completeJobRecord,
+  liveJobStatus,
+  loadState,
+  loadTrajectoryJobs,
+  PID_REUSED_ERROR,
+  recordedJobStatus,
+  repoRoot,
+  sameWorker,
+  updateState,
+  workerPidReused,
+} from './store.mjs';
 import { compareProcessIdentity, processIdentity } from './process-tree.mjs';
 import { resolveFamilyTrajectories } from './repo-family.mjs';
 import { DEFAULT_CANCEL_GRACE_MS } from './worker-shared.mjs';
-
-function checkMatchingWorkerIdentity(targetJob, preChecked) {
-  const identity = targetJob.worker_identity;
-  if (!identity) return { ok: true };
-  const current = preChecked && preChecked.pid === targetJob.pid ? preChecked.identity : null;
-  if (identity.pid !== targetJob.pid || compareProcessIdentity(current, identity) === 'mismatch') {
-    return {
-      ok: false,
-      error: 'worker identity no longer matches this job; refusing to signal a reused PID',
-    };
-  }
-  return { ok: true };
-}
 
 export function requestSafeJobCancellation(
   id,
@@ -23,13 +21,10 @@ export function requestSafeJobCancellation(
   { getProcessIdentity = processIdentity } = {}
 ) {
   const preJob = (loadState(root).jobs || []).find((j) => j.id === id) || null;
-  const preChecked =
-    preJob?.worker_identity && liveJobStatus(preJob) === 'running'
-      ? {
-          pid: preJob.pid,
-          identity: getProcessIdentity(preJob.pid, { expectedBorn: preJob.worker_identity.born }),
-        }
-      : null;
+  const reused =
+    preJob &&
+    recordedJobStatus(preJob) === 'running' &&
+    workerPidReused(preJob, getProcessIdentity);
   return updateState((state) => {
     const targetJob = state.jobs?.find((j) => j.id === id);
     if (!targetJob) {
@@ -40,16 +35,25 @@ export function requestSafeJobCancellation(
         error: `no job "${id}" in this repository`,
       };
     }
-    const status = liveJobStatus(targetJob);
+    const status = recordedJobStatus(targetJob);
+    // The unrelated process may have exited while we waited for the lock.
+    // A published terminal report still takes precedence over our inspection.
+    if (reused && (status === 'running' || status === 'crashed')) {
+      if (!sameWorker(targetJob, preJob)) {
+        return { ok: false, status, error: 'worker changed during cancellation; retry' };
+      }
+      completeJobRecord(state, targetJob, PID_REUSED_ERROR);
+      // changed means a cancellation was requested and permits signaling the worker.
+      return { ok: true, changed: false, job: targetJob, status: targetJob.status };
+    }
     if (status !== 'running') {
       return { ok: true, changed: false, job: targetJob, status };
     }
+    if (targetJob.worker_identity && targetJob.worker_identity.pid !== targetJob.pid) {
+      return { ok: false, status, error: 'worker identity has an inconsistent PID' };
+    }
     if (!targetJob.spec_file) {
       return { ok: false, status, error: 'job has no spec_file cancellation channel' };
-    }
-    const idCheck = checkMatchingWorkerIdentity(targetJob, preChecked);
-    if (!idCheck.ok) {
-      return { ok: false, status, error: idCheck.error };
     }
     targetJob.cancel_requested_at ||= new Date().toISOString();
     fs.writeFileSync(targetJob.spec_file + '.cancel', targetJob.cancel_requested_at);
@@ -126,10 +130,14 @@ export function hasRunningDescendants(parentOrFlowId, root = repoRoot()) {
 
 export function cancelFlowDescendants(parentOrFlowId, root = repoRoot(), opts) {
   if (!parentOrFlowId) return { canceled: [], failed: [] };
-  const { running, readErrors } = listRunningDescendants(parentOrFlowId, root, { strict: true });
+  // Include stale records so the cancellation path can reconcile them under their own lock.
+  const { descendants, readErrors } = scanTransitiveDescendants(parentOrFlowId, root, {
+    strict: true,
+  });
   const canceled = [];
   const failed = [...readErrors];
-  for (const { job, wsRoot } of running) {
+  for (const { job, wsRoot } of descendants) {
+    if (recordedJobStatus(job) !== 'running') continue;
     try {
       const res = requestSafeJobCancellation(job.id, wsRoot, opts);
       if (!res.ok) {
@@ -158,12 +166,11 @@ export async function settleFlowDescendants(
     for (const cid of res.canceled) canceledIds.add(cid);
     for (const err of res.failed) failedMap.set(err.id, err.error);
   };
-  const initial = listRunningDescendants(parentOrFlowId, root, { strict: true });
-  if (initial.running.length === 0 && initial.readErrors.length === 0) {
-    return { ok: true, canceled: [], remaining: [], failed: [] };
-  }
   const deadline = Date.now() + Math.max(0, graceMs);
   scan();
+  if (!canceledIds.size && !failedMap.size) {
+    return { ok: true, canceled: [], remaining: [], failed: [] };
+  }
   while (Date.now() < deadline && hasRunningDescendants(parentOrFlowId, root)) {
     await new Promise((r) => setTimeout(r, 80));
     scan();

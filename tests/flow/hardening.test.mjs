@@ -215,7 +215,7 @@ test('flow timeout covers import, closes admission, and cleans stray children', 
   }
 });
 
-test('transitive descendant cancellation & honest refusal on descendant PID mismatch', async () => {
+test('transitive cancellation skips reused PIDs and still cancels live descendants', async () => {
   const repo = makeTempGitRepo('cospan-trans-');
   const cfgDir = `${repo}-cospan-cfg`;
   const prevHome = process.env.COSPAN_HOME;
@@ -244,7 +244,7 @@ test('transitive descendant cancellation & honest refusal on descendant PID mism
         mk('worker-1', {
           flow_id: 'flow-1',
           parent_job_id: 'lead-1',
-          worker_identity: { pid: process.pid, born: 'original-born' },
+          worker_identity: { pid: process.pid, born: 'unknown' },
         }),
         mk('grand-1', {
           flow_id: 'nested-flow',
@@ -260,19 +260,16 @@ test('transitive descendant cancellation & honest refusal on descendant PID mism
     assert.deepEqual(descIds, ['grand-1', 'worker-1']);
     assert.equal(hasRunningDescendants('lead-1', repo), true);
 
-    const refused = cancelJobTree('lead-1', repo, {
+    const result = cancelJobTree('lead-1', repo, {
       getProcessIdentity: (pid) => ({ pid, born: 'reused-pid-born' }),
     });
-    assert.equal(refused.ok, false);
-    assert.match(refused.error, /worker-1/);
-    assert.match(refused.error, /grand-1/);
-
-    const okCancel = cancelJobTree('lead-1', repo, {
-      getProcessIdentity: (pid) => ({ pid, born: 'original-born' }),
-    });
-    assert.equal(okCancel.ok, true);
-    assert.deepEqual(okCancel.descendants.sort(), ['grand-1', 'worker-1']);
-    assert.equal(fs.existsSync(path.join(jobsDir, 'grand-1.spec.json.cancel')), true);
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.descendants, ['worker-1']);
+    assert.equal(fs.existsSync(path.join(jobsDir, 'worker-1.spec.json.cancel')), true);
+    assert.equal(fs.existsSync(path.join(jobsDir, 'grand-1.spec.json.cancel')), false);
+    const grand = loadState(repo).jobs.find((j) => j.id === 'grand-1');
+    assert.equal(grand.status, 'error');
+    assert.equal(grand.reason, 'worker_pid_reused');
 
     const boardRes = await cancelBoardJob(repo, 'lead-1', { waitMs: 0 });
     assert.equal(boardRes.ok, false);

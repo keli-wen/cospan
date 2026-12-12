@@ -347,9 +347,13 @@ test('job cancellation verifies a saved Linux ps identity against ps', (t) => {
     getProcessIdentity: (pid, lookup) =>
       processIdentity(pid, { platform: 'linux', procFs, runner, ...lookup }),
   };
-  assert.match(requestSafeJobCancellation(job.id, dir, opts).error, /reused PID/i);
+  const mismatch = requestSafeJobCancellation(job.id, dir, opts);
+  assert.equal(mismatch.job.reason, 'worker_pid_reused');
+  assert.equal(mismatch.changed, false);
   assert.equal(fs.existsSync(`${job.spec_file}.cancel`), false);
 
+  job.id = 'matching';
+  updateState((state) => state.jobs.push(job), dir);
   psBorn = wallClock;
   const accepted = requestSafeJobCancellation(job.id, dir, opts);
   assert.equal(accepted.ok, true);

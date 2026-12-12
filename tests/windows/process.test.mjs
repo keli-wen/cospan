@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { repoRoot } from '../../src/runtime/jobs/store.mjs';
+import { repoRoot, workerPidReused } from '../../src/runtime/jobs/store.mjs';
 import {
   bornAfterParent,
   parseBorn,
@@ -248,6 +248,22 @@ test('windowsProcessTable: requests 100ns ISO-8601 via PowerShell and falls back
 
   const failingRunner = () => ({ status: 1, stdout: '', error: new Error('failed') });
   assert.equal(windowsProcessTable(failingRunner), null);
+});
+
+test('PID reuse requires a distinct Windows creation time, even across WMIC fallback', () => {
+  const pid = 1234;
+  const born = '2026-09-12T21:05:00.0000000+08:00';
+  const job = { pid, worker_identity: { pid, born } };
+  const check = (stdout) =>
+    workerPidReused(job, (id) =>
+      processIdentity(id, { platform: 'win32', runner: () => ({ status: 0, stdout }) })
+    );
+  const header = 'CreationDate ParentProcessId ProcessId\r\n';
+  assert.equal(check(header + '20260912130500.000000+000 4 1234'), false);
+  assert.equal(check(header + '20260912130500.000001+000 4 1234'), true);
+  assert.equal(check('1234 4 2026-09-12T21:05:00.0000001+08:00'), true);
+  assert.equal(check('1234 4'), false);
+  assert.equal(check('4321 4 2026-09-13T00:00:00Z'), false);
 });
 
 test('signalGroup: win32 calls taskkill /PID /F (no /T) + fallback; POSIX signals -pid', () => {

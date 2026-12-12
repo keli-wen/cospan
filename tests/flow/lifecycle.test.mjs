@@ -158,9 +158,9 @@ test('owner watchdog, corrupt sibling teardown error, and absolute --config', as
 
     const gReused = wireWorkerCancelSignal(specFile, null, {
       ownerPid: 4242,
-      ownerIdentity: { pid: 4242, born: 'orig-time' },
+      ownerIdentity: { pid: 4242, born: 'ticks:10' },
       isPidAlive: () => true,
-      getProcessIdentity: () => ({ pid: 4242, born: 'reused-time' }),
+      getProcessIdentity: () => ({ pid: 4242, born: 'ticks:11' }),
       platform: 'darwin',
     });
     gReused.checkCancel();

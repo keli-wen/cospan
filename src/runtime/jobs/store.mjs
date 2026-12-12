@@ -76,35 +76,43 @@ function readFinalStatusMeta(job) {
 
 export const PID_REUSED_ERROR = Object.freeze({ status: 'error', reason: 'worker_pid_reused' });
 
-// A delete operation or a round of polling can check many workers. Share one lazy
-// ps / PowerShell lookup, while keeping Linux's per-PID procfs and legacy ps paths.
+function indexProcesses() {
+  return new Map((processTable() || []).map((row) => [row.pid, row]));
+}
+
+// Each delete or descendant scan gets a fresh, lazy table. Linux looks up
+// individual PIDs through procfs or legacy ps with the saved birth time.
 export function workerIdentitySnapshot() {
   if (process.platform === 'linux') return processIdentity;
   let byPid;
-  return (pid) => {
-    byPid ??= new Map((processTable() || []).map((row) => [row.pid, row]));
-    return byPid.get(pid);
-  };
+  return (pid) => (byPid ??= indexProcesses()).get(pid);
 }
 
 let snapshot;
-function polledLookup(job) {
-  if (process.platform === 'linux') return processIdentity;
+function polledIdentity(job) {
+  const options = { expectedBorn: job.worker_identity.born };
+  if (process.platform === 'linux') return processIdentity(job.pid, options);
   const now = Date.now();
   if (!snapshot || now >= snapshot.expires || now < snapshot.at) {
-    snapshot = { at: now, expires: now + 2000, lookup: workerIdentitySnapshot() };
+    // A slow PowerShell query can itself take longer than the cache lifetime.
+    const byPid = indexProcesses();
+    snapshot = { at: now, expires: Date.now() + 2000, byPid };
+  } else {
+    const workerStart = Date.parse(job.worker_started_at);
+    const started = Number.isFinite(workerStart) ? workerStart : Date.parse(job.started_at);
+    if (!Number.isFinite(started)) return processIdentity(job.pid, options);
+    if (started >= snapshot.at) return null;
   }
-  // A cached process table predating worker startup cannot establish reuse.
-  if (Date.parse(job.worker_started_at || job.started_at) > snapshot.at) return null;
-  return snapshot.lookup;
+  return snapshot.byPid.get(job.pid);
 }
 
 export function workerPidReused(job, getProcessIdentity) {
-  if (job.status === 'error' && job.reason === PID_REUSED_ERROR.reason) return true;
+  // A flow can inherit a child's failure reason. Only its own identity proves reuse.
   const expected = job.worker_identity;
   if (!expected?.born || expected.born === 'unknown' || expected.pid !== job.pid) return false;
-  const lookup = getProcessIdentity ?? polledLookup(job);
-  const current = lookup?.(job.pid, { expectedBorn: expected.born });
+  const current = getProcessIdentity
+    ? getProcessIdentity(job.pid, { expectedBorn: expected.born })
+    : polledIdentity(job);
   return current?.pid === job.pid && compareProcessIdentity(current, expected) === 'mismatch';
 }
 

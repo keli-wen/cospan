@@ -1,6 +1,6 @@
 import { die, JOB_EXIT_CODES } from './contract.mjs';
 import { writeSettledJobResponse } from './diagnostics.mjs';
-import { liveJobStatus, loadState, lookupJob } from './store.mjs';
+import { liveJobOutcome, loadState, lookupJob } from './store.mjs';
 import { bytes, excerpt } from '../observation.mjs';
 import { readTextRetry } from './state-lock.mjs';
 
@@ -79,6 +79,7 @@ function summarizeBatchJob(job, status) {
   const endMs = Date.parse(finishedAt || '') || Date.now();
   return {
     ...base,
+    ...(job.reason ? { reason: job.reason } : {}),
     finished_at: finishedAt,
     elapsed_seconds: computeElapsedSeconds(job.started_at, endMs),
   };
@@ -170,7 +171,9 @@ function readBatchEntries(ids, rootsById, defaultRoot, missingMessage) {
       }
     }
     if (!job) die(missingMessage(id));
-    return { id, job, status: liveJobStatus(job) };
+    const outcome = liveJobOutcome(job);
+    if (outcome.reason) job = { ...job, ...outcome };
+    return { id, job, status: outcome.status };
   });
 }
 

@@ -9,6 +9,7 @@ import {
   repoRoot,
   sameWorker,
   updateState,
+  workerIdentitySnapshot,
   workerPidReused,
 } from './store.mjs';
 import { compareProcessIdentity, processIdentity } from './process-tree.mjs';
@@ -134,12 +135,13 @@ export function cancelFlowDescendants(parentOrFlowId, root = repoRoot(), opts) {
   const { descendants, readErrors } = scanTransitiveDescendants(parentOrFlowId, root, {
     strict: true,
   });
+  const getProcessIdentity = opts?.getProcessIdentity ?? workerIdentitySnapshot();
   const canceled = [];
   const failed = [...readErrors];
   for (const { job, wsRoot } of descendants) {
     if (recordedJobStatus(job) !== 'running') continue;
     try {
-      const res = requestSafeJobCancellation(job.id, wsRoot, opts);
+      const res = requestSafeJobCancellation(job.id, wsRoot, { getProcessIdentity });
       if (!res.ok) {
         failed.push({ id: job.id, error: res.error || 'Unable to cancel descendant job.' });
       } else if (res.changed) {

@@ -364,7 +364,12 @@ test('job cancellation verifies a saved Linux ps identity against ps', (t) => {
 
   const incomparable = { getProcessIdentity: (pid) => ({ pid, born: owner.born }) };
   assert.equal(requestSafeJobCancellation(job.id, dir, incomparable).ok, true);
+  const truncated = { getProcessIdentity: (pid) => ({ pid, born: '1970-01-01T00:00...' }) };
+  const unverified = requestSafeJobCancellation(job.id, dir, truncated);
+  assert.equal(unverified.job.status, 'running');
+  assert.equal(unverified.job.reason, undefined);
   const killPid = t.mock.method(process, 'kill', () => {});
+  terminateVerifiedWorker(job, truncated);
   terminateVerifiedWorker(job, incomparable);
   assert.equal(killPid.mock.callCount(), 0);
   terminateVerifiedWorker(job, opts);

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   cancelJobTree,
   collectTransitiveDescendants,
@@ -249,7 +250,7 @@ test('transitive cancellation skips reused PIDs and still cancels live descendan
         mk('grand-1', {
           flow_id: 'nested-flow',
           parent_job_id: 'worker-1',
-          worker_identity: { pid: process.pid, born: 'original-born' },
+          worker_identity: { pid: process.pid, born: 'ticks:10' },
         })
       );
     }, repo);
@@ -261,7 +262,7 @@ test('transitive cancellation skips reused PIDs and still cancels live descendan
     assert.equal(hasRunningDescendants('lead-1', repo), true);
 
     const result = cancelJobTree('lead-1', repo, {
-      getProcessIdentity: (pid) => ({ pid, born: 'reused-pid-born' }),
+      getProcessIdentity: (pid) => ({ pid, born: 'ticks:11' }),
     });
     assert.equal(result.ok, true);
     assert.deepEqual(result.descendants, ['worker-1']);
@@ -279,5 +280,50 @@ test('transitive cancellation skips reused PIDs and still cancels live descendan
     else process.env.COSPAN_HOME = prevHome;
     rmFlowDir(repo);
     rmFlowDir(cfgDir);
+  }
+});
+
+test('Flow surfaces a reused child PID without reporting incomplete teardown', () => {
+  const repo = makeTempGitRepo('cospan-reused-child-');
+  try {
+    const jobs = pathToFileURL(path.join(ROOT_DIR, 'src/runtime/jobs/')).href;
+    const worker = path.join(repo, 'stale-worker.mjs');
+    // Publish the still-live parent PID with a different creation time, then exit.
+    fs.writeFileSync(
+      worker,
+      `
+      import { waitForJobRecord } from '${jobs}worker-shared.mjs';
+      import { updateJob, repoRoot } from '${jobs}store.mjs';
+      import { processIdentity } from '${jobs}process-tree.mjs';
+      const id = process.argv[3];
+      const root = repoRoot();
+      await waitForJobRecord(id, root);
+      const pid = process.ppid;
+      const ticks = processIdentity(pid).born.startsWith('ticks:');
+      const born = ticks ? 'ticks:0' : '2000-01-01T00:00:00Z';
+      updateJob(id, { pid, worker_identity: { pid, born } }, root);
+    `
+    );
+    const entry = path.join(repo, 'stale.mjs');
+    fs.writeFileSync(
+      entry,
+      `
+      import { agent } from 'cospan/flow';
+      export default () => agent('agy/neon', { readonly: true }).run('test');
+    `
+    );
+    const res = runFlowCospan(
+      ['flow', entry, '--foreground', '--timeout', '20s', '--prompt', 'go'],
+      {
+        cwd: repo,
+        env: { COSPAN_BIN: worker },
+      }
+    );
+    assert.equal(res.code, 3, res.stderr);
+    assert.match(res.stdout, /"reason": "worker_pid_reused"/);
+    assert.doesNotMatch(res.stdout, /incomplete_teardown/);
+  } finally {
+    rmFlowDir(repo);
+    rmFlowDir(repo + '-cospan-cfg');
   }
 });

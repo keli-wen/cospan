@@ -270,7 +270,7 @@ test('requestSafeJobCancellation checks processIdentity outside state.lock', () 
         target: 'agy',
         status: 'running',
         pid: process.pid,
-        worker_identity: { pid: process.pid, born: 'born-original' },
+        worker_identity: { pid: process.pid, born: 'ticks:10' },
         spec_file: specFile,
       });
     }, workspace);
@@ -279,7 +279,7 @@ test('requestSafeJobCancellation checks processIdentity outside state.lock', () 
     const mismatch = requestSafeJobCancellation('job-lock-1', workspace, {
       getProcessIdentity: (pid) => {
         sawLockOnMismatch = fs.existsSync(lockDir);
-        return { pid, born: 'born-reused' };
+        return { pid, born: 'ticks:11' };
       },
     });
     assert.equal(sawLockOnMismatch, false, 'state.lock must NOT be held during processIdentity');
@@ -309,7 +309,7 @@ test('requestSafeJobCancellation checks processIdentity outside state.lock', () 
     const matched = requestSafeJobCancellation('job-lock-2', workspace, {
       getProcessIdentity: (pid) => {
         sawLockOnMatch = fs.existsSync(lockDir);
-        return { pid, born: 'born-original' };
+        return { pid, born: 'ticks:10' };
       },
     });
     assert.equal(sawLockOnMatch, false, 'state.lock must NOT be held during processIdentity');

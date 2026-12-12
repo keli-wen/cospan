@@ -411,6 +411,7 @@ async function stopRemoteFlowChildren(roots, flowId, waitMs) {
     [...remoteRoots].map((root) => settleFlowDescendants(flowId, root, waitMs))
   );
   if (result.some((r) => !r.ok)) return false;
+  if (!activeIds.size) return true;
   // A worker publishes its status artifact before its terminal state record and process exit.
   // The next delete must see the same settled workers as the cancel response.
   while (

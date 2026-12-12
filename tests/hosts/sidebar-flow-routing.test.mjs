@@ -357,7 +357,12 @@ test('a reused PID neither pins a flow nor prevents cancel and delete', async ()
     const identity = processIdentity(pid);
     assert.ok(identity?.born);
     const born = identity.born.startsWith('ticks:') ? 'ticks:0' : '2000-01-01T00:00:00Z';
-    const stale = { pid, status: 'running', worker_identity: { pid, born } };
+    const stale = {
+      pid,
+      status: 'running',
+      started_at: '2000-01-01T00:00:00Z',
+      worker_identity: { pid, born },
+    };
     const spec = path.join(home, 'stale.spec.json');
     const file = seedTrajectory(owner, [{ ...flow, ...stale, cwd: owner, spec_file: spec }]);
     const remoteFile = seedTrajectory(remote, [{ ...child, ...stale, cwd: remote }]);
@@ -388,6 +393,23 @@ test('a reused PID neither pins a flow nor prevents cancel and delete', async ()
     // A real worker can still be finishing after it published its terminal report.
     seedTrajectory(owner, [{ ...flow, pid, worker_identity: identity, cwd: owner }]);
     assert.equal(deleteBoardJob(owner, flow.id).status, 'running');
+    // The parent may have inherited the failure reason from its child.
+    seedTrajectory(owner, [
+      {
+        ...flow,
+        pid,
+        worker_identity: identity,
+        cwd: owner,
+        status: 'error',
+        reason: 'worker_pid_reused',
+      },
+    ]);
+    assert.equal(deleteBoardJob(owner, flow.id).status, 'running');
+    const damaged = { ...stale, worker_identity: { pid, born: '2026-09-12T21:05:00...' } };
+    seedTrajectory(owner, [{ ...flow, ...damaged, cwd: owner, spec_file: spec }]);
+    fs.writeFileSync(spec, '{}');
+    assert.equal(deleteBoardJob(owner, flow.id).status, 'running');
+    assert.equal(fs.existsSync(spec), true);
     seedTrajectory(owner, [{ ...flow, ...stale, cwd: owner }]);
     assert.equal(deleteBoardJob(owner, flow.id).ok, true);
   });

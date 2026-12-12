@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { workspaceTrajectoryDir } from '../targets/config.mjs';
+import { compareProcessIdentity, processIdentity, processTable } from './process-tree.mjs';
 import { sh } from './envelope.mjs';
 import { registerRepoTrajectory, resolveFamilyTrajectories } from './repo-family.mjs';
 import {
@@ -73,7 +74,63 @@ function readFinalStatusMeta(job) {
   }
 }
 
-export function liveJobStatus(job) {
+export const PID_REUSED_ERROR = Object.freeze({ status: 'error', reason: 'worker_pid_reused' });
+
+function indexProcesses() {
+  return new Map((processTable() || []).map((row) => [row.pid, row]));
+}
+
+// Each delete or descendant scan gets a fresh, lazy table. Linux looks up
+// individual PIDs through procfs or legacy ps with the saved birth time.
+export function workerIdentitySnapshot() {
+  if (process.platform === 'linux') return processIdentity;
+  let byPid;
+  return (pid) => (byPid ??= indexProcesses()).get(pid);
+}
+
+let snapshot;
+function polledIdentity(job) {
+  const options = { expectedBorn: job.worker_identity.born };
+  if (process.platform === 'linux') return processIdentity(job.pid, options);
+  const now = Date.now();
+  if (!snapshot || now >= snapshot.expires || now < snapshot.at) {
+    // A slow PowerShell query can itself take longer than the cache lifetime.
+    const byPid = indexProcesses();
+    snapshot = { at: now, expires: Date.now() + 2000, byPid };
+  } else {
+    const workerStart = Date.parse(job.worker_started_at);
+    const started = Number.isFinite(workerStart) ? workerStart : Date.parse(job.started_at);
+    if (!Number.isFinite(started)) return processIdentity(job.pid, options);
+    if (started >= snapshot.at) return null;
+  }
+  return snapshot.byPid.get(job.pid);
+}
+
+export function workerPidReused(job, getProcessIdentity) {
+  // A flow can inherit a child's failure reason. Only its own identity proves reuse.
+  const expected = job.worker_identity;
+  if (!expected?.born || expected.born === 'unknown' || expected.pid !== job.pid) return false;
+  const current = getProcessIdentity
+    ? getProcessIdentity(job.pid, { expectedBorn: expected.born })
+    : polledIdentity(job);
+  return current?.pid === job.pid && compareProcessIdentity(current, expected) === 'mismatch';
+}
+
+export function sameWorker(job, previous) {
+  return (
+    job.pid === previous?.pid &&
+    job.worker_identity?.pid === previous?.worker_identity?.pid &&
+    job.worker_identity?.born === previous?.worker_identity?.born
+  );
+}
+
+export function workerAlive(job) {
+  return pidAlive(job?.pid) && !workerPidReused(job);
+}
+
+// Safe under state.lock: no process table lookup. Pruning conservatively retains
+// live PIDs until a writer has reconciled a confirmed mismatch.
+export function recordedJobStatus(job) {
   if (TERMINAL_STATUSES.has(job.status)) return job.status;
   const final = readFinalStatusMeta(job);
   if (final && TERMINAL_STATUSES.has(final.status)) return final.status;
@@ -81,8 +138,17 @@ export function liveJobStatus(job) {
   return !job.spec_file && fileExistsRetry(job.result_file) ? 'done' : 'crashed';
 }
 
+export function liveJobOutcome(job) {
+  const status = recordedJobStatus(job);
+  return status === 'running' && workerPidReused(job) ? PID_REUSED_ERROR : { status };
+}
+
+export function liveJobStatus(job) {
+  return liveJobOutcome(job).status;
+}
+
 export function refreshJobs(state) {
-  for (const job of state.jobs || []) job.status = liveJobStatus(job);
+  for (const job of state.jobs || []) Object.assign(job, liveJobOutcome(job));
 }
 
 function unlinkFlowRosterArtifacts(old) {
@@ -142,7 +208,7 @@ function pruneOldJobs(jobs) {
   if (!Array.isArray(jobs)) return [];
   const terminal = [];
   for (let i = 0; i < jobs.length; i++) {
-    if (liveJobStatus(jobs[i]) !== 'running') {
+    if (recordedJobStatus(jobs[i]) !== 'running') {
       terminal.push({
         job: jobs[i],
         idx: i,
@@ -257,6 +323,13 @@ export function updateJob(jobId, fields, root) {
   }, root);
 }
 
+export function completeJobRecord(state, job, fields, finishedAt = new Date().toISOString()) {
+  const seq = (Number.isInteger(state.completed_seq) ? state.completed_seq : 0) + 1;
+  state.completed_seq = seq;
+  Object.assign(job, fields, { finished_at: finishedAt, completed_seq: seq });
+  return job;
+}
+
 export function finishJob(jobId, bodyOrBuilder, fieldsOrBuilder, root) {
   const current = findJob(jobId, root);
   const finishedAt = new Date().toISOString();
@@ -279,9 +352,6 @@ export function finishJob(jobId, bodyOrBuilder, fieldsOrBuilder, root) {
   return updateState((state) => {
     const job = state.jobs.find((j) => j.id === jobId);
     if (!job) return null;
-    const seq = (Number.isInteger(state.completed_seq) ? state.completed_seq : 0) + 1;
-    state.completed_seq = seq;
-    Object.assign(job, extra, { finished_at: finishedAt, completed_seq: seq });
-    return job;
+    return completeJobRecord(state, job, extra, finishedAt);
   }, root);
 }

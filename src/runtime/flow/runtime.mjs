@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { DEFAULT_SEND_TIMEOUT, parseValidSendTimeout } from '../jobs/contract.mjs';
 import { cancelFlowDescendants, cancelJobTree, hasRunningDescendants } from '../jobs/tree.mjs';
 import { formatStandingInstructions, stripDeliverableFooter } from '../jobs/envelope.mjs';
-import { liveJobStatus, loadState, repoRoot } from '../jobs/store.mjs';
+import { liveJobOutcome, loadState, repoRoot } from '../jobs/store.mjs';
 import { launchDetachedJob } from '../jobs/worker.mjs';
 import { boundSnapshot, createActivityTracker, excerpt } from '../observation.mjs';
 import { atomicJSON, fileExistsRetry, readTextRetry } from '../jobs/state-lock.mjs';
@@ -123,7 +123,8 @@ async function awaitDetachedJob(jobId, root, isAborted) {
     stepCancelWatch(jobId, root, isAborted, watch);
     const job = (loadState(root).jobs || []).find((j) => j.id === jobId);
     if (!job) throw new Error(`Child job "${jobId}" disappeared from state.json.`);
-    const status = liveJobStatus(job);
+    const outcome = liveJobOutcome(job);
+    const { status } = outcome;
     const settled =
       status !== 'running' && (!watch.deadline || !hasRunningDescendants(jobId, root));
     const timedOut = Boolean(watch.deadline && Date.now() >= watch.deadline);
@@ -132,7 +133,7 @@ async function awaitDetachedJob(jobId, root, isAborted) {
         const msg = formatCancelWaitError(jobId, status, root, watch, timedOut);
         throw Object.assign(new Error(msg), { reason: 'canceled', jobId });
       }
-      return { job, status };
+      return { ...job, ...outcome };
     }
     await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
   }
@@ -208,8 +209,8 @@ async function executeRawTurn(ctx, preset, prompt, opts) {
   assertFlowAdmissionOpen(ctx, opts.signal);
   const record = launchDetachedJob(buildTurnJobOptions(ctx, preset, prompt, opts));
   const childRoot = repoRoot(opts.cwd);
-  const { job, status } = await awaitDetachedJob(record.id, childRoot, isAborted);
-  const { rawText, cleanText } = readFinishedTurnText(job, status);
+  const job = await awaitDetachedJob(record.id, childRoot, isAborted);
+  const { rawText, cleanText } = readFinishedTurnText(job, job.status);
   return { job, rawText, cleanText };
 }
 

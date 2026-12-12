@@ -10,6 +10,8 @@ import {
   computeBatchExitCode,
 } from '../../src/runtime/jobs/batch-wait.mjs';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { processIdentity } from '../../src/runtime/jobs/process-tree.mjs';
+import { runCospanInHome, seedTrajectory, withTempWorkspace } from '../helpers/sidebar.mjs';
 import { rmTree } from '../helpers/windows.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX } = FAKE_FILES;
@@ -205,3 +207,36 @@ test('batch WaitAll resolves mixed main + sibling worktree job IDs together', ()
     rmTree(`${repo}-cospan-cfg`);
   }
 });
+
+test('single and batch waits explain PID reuse before cancellation', () =>
+  withTempWorkspace(({ repo, home }) => {
+    const pid = process.pid;
+    const born = processIdentity(pid).born.startsWith('ticks:')
+      ? 'ticks:0'
+      : '2000-01-01T00:00:00Z';
+    const stale = {
+      id: 'old',
+      status: 'running',
+      pid,
+      worker_identity: { pid, born },
+      started_at: '2000-01-01T00:00:00Z',
+    };
+    const cwd = fs.realpathSync.native(repo);
+    seedTrajectory(cwd, [
+      stale,
+      { ...stale, id: 'partial', result_file: path.join(home, 'partial.md') },
+      { id: 'active', status: 'running', pid },
+    ]);
+    fs.writeFileSync(path.join(home, 'partial.md'), 'partial output');
+    const wait = (...ids) => runCospanInHome(['wait', ...ids, '--timeout', '0s'], { cwd, home });
+    const single = wait('old');
+    assert.equal(single.code, 3, single.stderr);
+    assert.match(single.stdout, /worker_pid_reused/);
+    const batch = wait('old', 'partial');
+    assert.equal(batch.code, 3, batch.stderr);
+    for (const part of batch.stdout.split('\n---\n')) assert.match(part, /worker_pid_reused/);
+    assert.match(batch.stdout, /partial output/);
+    const pending = wait('old', 'active');
+    assert.equal(pending.code, 2, pending.stderr);
+    assert.equal(JSON.parse(pending.stdout).jobs[0].reason, 'worker_pid_reused');
+  }));

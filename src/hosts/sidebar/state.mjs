@@ -10,12 +10,17 @@ import {
 import { readFlowGraph } from '../../runtime/flow/board-graph.mjs';
 import { diagnosticPacket, readTail } from '../../runtime/jobs/diagnostics.mjs';
 import {
+  liveJobOutcome,
   liveJobStatus,
   loadState,
   pidAlive,
   repoRoot,
+  sameWorker,
   unlinkJobArtifacts,
   updateTrajectoryState,
+  workerAlive,
+  workerIdentitySnapshot,
+  workerPidReused,
 } from '../../runtime/jobs/store.mjs';
 import {
   flowMemberEntries,
@@ -146,7 +151,8 @@ const terminalCards = new Map();
 const terminalStatuses = new Set(['done', 'error', 'canceled', 'attention']);
 
 function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry) {
-  const status = liveJobStatus(job);
+  const outcome = liveJobOutcome(job);
+  const { status } = outcome;
   const cacheKey = familyEntry.trajectory_dir + '/' + job.id;
   const resultStat = job.result_file && fs.statSync(job.result_file, { throwIfNoEntry: false });
   const resultMtime = resultStat?.mtimeMs ?? null;
@@ -159,6 +165,7 @@ function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry) {
     !terminalStatuses.has(status)
   ) {
     const item = hydrateCard(job, status, resultMtime !== null);
+    if (outcome.reason) item.reason = outcome.reason;
     card = { item, status, finished: job.finished_at, resultMtime };
     if (terminalStatuses.has(status)) {
       // FIFO bounds long-lived sidecars without evicting every visible card at once.
@@ -355,9 +362,7 @@ async function awaitJobTermination(workspace, targetId, waitMs) {
     const current = (loadState(workspace).jobs || []).find((j) => j.id === targetId);
     const status = current ? liveJobStatus(current) : 'canceled';
     const settled =
-      status !== 'running' &&
-      !pidAlive(current?.pid) &&
-      !hasRunningDescendants(targetId, workspace);
+      status !== 'running' && !workerAlive(current) && !hasRunningDescendants(targetId, workspace);
     if (settled) {
       const msg =
         status === 'canceled' ? `Canceled job ${targetId}.` : `Job ${targetId} is ${status}.`;
@@ -396,7 +401,7 @@ async function stopRemoteFlowChildren(roots, flowId, waitMs) {
   const activeIds = new Set(
     remote.flatMap((e) =>
       e.jobs
-        .filter((j) => j.flow_id === flowId && j.status === 'running' && pidAlive(j.pid))
+        .filter((j) => j.flow_id === flowId && j.status === 'running' && workerAlive(j))
         .map((j) => j.id)
     )
   );
@@ -406,13 +411,12 @@ async function stopRemoteFlowChildren(roots, flowId, waitMs) {
     [...remoteRoots].map((root) => settleFlowDescendants(flowId, root, waitMs))
   );
   if (result.some((r) => !r.ok)) return false;
+  if (!activeIds.size) return true;
   // A worker publishes its status artifact before its terminal state record and process exit.
   // The next delete must see the same settled workers as the cancel response.
   while (
     remote.some((e) =>
-      trajectoryHeaders(e.trajectory_dir).some(
-        (j) => activeIds.has(j.id) && (j.status === 'running' || pidAlive(j.pid))
-      )
+      trajectoryHeaders(e.trajectory_dir).some((j) => activeIds.has(j.id) && workerAlive(j))
     )
   ) {
     if (Date.now() >= deadline) return false;
@@ -457,34 +461,35 @@ function matchesDeletionTarget(job, targetId) {
   return Boolean(job) && (job.id === targetId || job.flow_id === targetId);
 }
 
-function isJobActive(job) {
-  return liveJobStatus(job) === 'running' || pidAlive(job?.pid);
-}
-
 function collectDeletionBuckets(roots, targetId, includeFlowRepos) {
   const buckets = [];
-  let hasRunning = false;
+  const lookup = workerIdentitySnapshot();
   const entries = includeFlowRepos ? flowMemberEntries(roots, targetId) : workspaceEntries(roots);
   for (const entry of entries) {
     const matched = entry.jobs.filter((j) => matchesDeletionTarget(j, targetId));
     if (!matched.length) continue;
-    if (matched.some(isJobActive)) hasRunning = true;
+    // Even terminal jobs may still have a worker exiting. Only carry confirmed
+    // mismatches into the lock, where we recheck the saved worker identity.
+    const reused = new Map();
+    for (const job of matched) {
+      if (!pidAlive(job.pid)) continue;
+      if (!workerPidReused(job, lookup)) return null;
+      reused.set(job.id, job);
+    }
+    const bucket = { trajectory_dir: entry.trajectory_dir, reused };
     // Remove the parent last so an interrupted deletion can be retried from the same flow.
-    if (matched.some((j) => j.id === targetId)) buckets.push(entry);
-    else buckets.unshift(entry);
+    if (matched.some((j) => j.id === targetId)) buckets.push(bucket);
+    else buckets.unshift(bucket);
   }
-  return { buckets, hasRunning };
+  return buckets;
 }
 
 export function deleteBoardJob(workspaceInput, jobId, { includeFlowRepos = false } = {}) {
   const roots = boardRoots(workspaceInput);
   const targetId = typeof jobId === 'string' ? jobId.trim() : '';
   if (!targetId) return cancelFail(null, null, 'Job ID is required.');
-  const { buckets, hasRunning } = collectDeletionBuckets(roots, targetId, includeFlowRepos);
-  if (!buckets.length) {
-    return cancelFail(targetId, null, `No job "${targetId}" recorded in this workspace.`);
-  }
-  if (hasRunning) {
+  const buckets = collectDeletionBuckets(roots, targetId, includeFlowRepos);
+  if (!buckets) {
     return cancelFail(
       targetId,
       'running',
@@ -496,7 +501,9 @@ export function deleteBoardJob(workspaceInput, jobId, { includeFlowRepos = false
     const res = updateTrajectoryState(entry.trajectory_dir, (state) => {
       const victims = (state.jobs || []).filter((j) => matchesDeletionTarget(j, targetId));
       if (!victims.length) return { running: false, removed: [] };
-      if (victims.some(isJobActive)) return { running: true, removed: [] };
+      if (victims.some((j) => pidAlive(j.pid) && !sameWorker(j, entry.reused.get(j.id)))) {
+        return { running: true, removed: [] };
+      }
       const victimIds = new Set(victims.map((j) => j.id));
       state.jobs = (state.jobs || []).filter((j) => !victimIds.has(j.id));
       for (const v of victims) {

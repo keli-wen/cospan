@@ -10,7 +10,7 @@ import {
 import { readTextRetry } from '../../runtime/jobs/state-lock.mjs';
 import { resolveFamilyTrajectories } from '../../runtime/jobs/repo-family.mjs';
 import { callerSessionFor, inheritBoardSpecs } from './board-spec.mjs';
-import { pidAlive } from '../../runtime/jobs/store.mjs';
+import { workerAlive } from '../../runtime/jobs/store.mjs';
 
 // Cache file projections by version. An inventory drops snapshots for paths it no longer visits.
 const snapshots = new Map();
@@ -182,7 +182,7 @@ function familyRegistrations(home, visited) {
 }
 
 function isRunning(job) {
-  return job.status === 'running' && (!job.pid || pidAlive(job.pid));
+  return job.status === 'running' && (!job.pid || workerAlive(job));
 }
 
 const inferredRoots = new WeakMap();

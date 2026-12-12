@@ -167,6 +167,14 @@ function parseBornTicks(born) {
   return /^\d+$/.test(ticks) ? BigInt(ticks) : null;
 }
 
+function utcSeconds([, year, month, day, hour, minute, second]) {
+  const stamp = `${year}-${month}-${day}T${hour}:${minute}:${second}`;
+  const ms = Date.parse(stamp + 'Z');
+  // Date parsing can silently roll invalid dates into the next month.
+  if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 19) !== stamp) return null;
+  return BigInt(ms) / 1000n;
+}
+
 export function parseBorn(born) {
   if (typeof born !== 'string' || !born || born === 'unknown' || isTickBorn(born)) return null;
   const iso =
@@ -174,8 +182,8 @@ export function parseBorn(born) {
       born
     );
   if (iso) {
-    const seconds =
-      BigInt(Date.UTC(+iso[1], +iso[2] - 1, +iso[3], +iso[4], +iso[5], +iso[6])) / 1000n;
+    const seconds = utcSeconds(iso);
+    if (seconds === null || !Number.isFinite(Date.parse(born))) return null;
     const ticks = BigInt((iso[7] || '').padEnd(7, '0'));
     const zoneMinutes =
       iso[8] && iso[8] !== 'Z'
@@ -186,10 +194,13 @@ export function parseBorn(born) {
   }
   const wmic = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\.(\d{6})([+-]\d{3})$/.exec(born);
   if (wmic) {
-    const seconds =
-      BigInt(Date.UTC(+wmic[1], +wmic[2] - 1, +wmic[3], +wmic[4], +wmic[5], +wmic[6])) / 1000n;
+    const seconds = utcSeconds(wmic);
+    if (seconds === null) return null;
     return (seconds - BigInt(wmic[8]) * 60n) * 10_000_000n + BigInt(wmic[7]) * 10n;
   }
+  // Date.parse accepts some truncated dates as midnight. A partial OS row
+  // cannot establish either a match or PID reuse.
+  if (!/\d:\d\d:\d\d/.test(born) || /\.\.\.|…|\*/.test(born)) return null;
   const legacy = Date.parse(born);
   return Number.isNaN(legacy) ? null : BigInt(legacy) * 10_000n;
 }
@@ -236,16 +247,11 @@ export function processIdentity(
 }
 
 function compareBorn(a, b) {
-  if (isTickBorn(a) || isTickBorn(b)) {
-    const pa = parseBornTicks(a);
-    const pb = parseBornTicks(b);
-    if (pa === null || pb === null) return 'unverified';
-    return pa === pb ? 'match' : 'mismatch';
-  }
-  if (!a || !b || a === 'unknown' || b === 'unknown') return 'unverified';
-  if (a === b) return 'match';
-  const pa = parseBorn(a);
-  return pa !== null && pa === parseBorn(b) ? 'match' : 'mismatch';
+  const parse = isTickBorn(a) || isTickBorn(b) ? parseBornTicks : parseBorn;
+  const pa = parse(a);
+  const pb = parse(b);
+  if (pa === null || pb === null) return 'unverified';
+  return pa === pb ? 'match' : 'mismatch';
 }
 
 export function sameBorn(a, b) {

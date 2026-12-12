@@ -14,7 +14,7 @@ import {
   sameBorn,
   stopExecution,
 } from '../../src/runtime/jobs/process-tree.mjs';
-import { updateState } from '../../src/runtime/jobs/store.mjs';
+import { liveJobStatus, updateState } from '../../src/runtime/jobs/store.mjs';
 import { createDescendantTracker } from '../../src/runtime/jobs/stream-worker.mjs';
 import {
   requestSafeJobCancellation,
@@ -322,6 +322,23 @@ test('a root captured by ps keeps tracking and cleaning up after procfs recovers
   assert.equal(procFs.readdirSync.mock.callCount(), 0);
 });
 
+test('liveJobStatus rejects a reused PID but keeps the actual worker running', () => {
+  // Keep the OS process alive throughout. Only the saved creation time changes.
+  const pid = process.pid;
+  const current = processIdentity(pid);
+  assert.ok(current?.born && current.born !== 'unknown', 'expected a native process identity');
+  const job = { pid, status: 'running', started_at: '2000-01-01T00:00:00Z' };
+  const status = (worker_identity) => liveJobStatus({ ...job, worker_identity });
+  assert.equal(status(current), 'running');
+  assert.equal(status(null), 'running');
+  assert.equal(status({ pid, born: 'unknown' }), 'running');
+  assert.equal(status({ pid, born: '2026-09-12T21:05:00...' }), 'running');
+
+  const born = current.born.startsWith('ticks:') ? 'ticks:0' : job.started_at;
+  assert.equal(status({ pid, born }), 'error', 'the PID belongs to a different process');
+  assert.equal(status(current), 'running', 'a stale record must not poison the live worker');
+});
+
 test('job cancellation verifies a saved Linux ps identity against ps', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-legacy-cancel-'));
   const prevHome = process.env.COSPAN_HOME;
@@ -347,9 +364,13 @@ test('job cancellation verifies a saved Linux ps identity against ps', (t) => {
     getProcessIdentity: (pid, lookup) =>
       processIdentity(pid, { platform: 'linux', procFs, runner, ...lookup }),
   };
-  assert.match(requestSafeJobCancellation(job.id, dir, opts).error, /reused PID/i);
+  const mismatch = requestSafeJobCancellation(job.id, dir, opts);
+  assert.equal(mismatch.job.reason, 'worker_pid_reused');
+  assert.equal(mismatch.changed, false);
   assert.equal(fs.existsSync(`${job.spec_file}.cancel`), false);
 
+  job.id = 'matching';
+  updateState((state) => state.jobs.push(job), dir);
   psBorn = wallClock;
   const accepted = requestSafeJobCancellation(job.id, dir, opts);
   assert.equal(accepted.ok, true);
@@ -360,7 +381,12 @@ test('job cancellation verifies a saved Linux ps identity against ps', (t) => {
 
   const incomparable = { getProcessIdentity: (pid) => ({ pid, born: owner.born }) };
   assert.equal(requestSafeJobCancellation(job.id, dir, incomparable).ok, true);
+  const truncated = { getProcessIdentity: (pid) => ({ pid, born: '1970-01-01T00:00...' }) };
+  const unverified = requestSafeJobCancellation(job.id, dir, truncated);
+  assert.equal(unverified.job.status, 'running');
+  assert.equal(unverified.job.reason, undefined);
   const killPid = t.mock.method(process, 'kill', () => {});
+  terminateVerifiedWorker(job, truncated);
   terminateVerifiedWorker(job, incomparable);
   assert.equal(killPid.mock.callCount(), 0);
   terminateVerifiedWorker(job, opts);
@@ -528,6 +554,10 @@ test(
     assert.ok(expected && identity, 'expected live /proc identity for current process');
     assert.match(identity.born, /^ticks:\d+$/);
     assert.equal(identity.born, expected.born);
+    assert.equal(
+      liveJobStatus({ status: 'running', pid: process.pid, worker_identity: identity }),
+      'running'
+    );
     const liveRow = processTable()?.find((row) => row.pid === process.pid);
     assert.equal(liveRow?.born, expected.born);
 

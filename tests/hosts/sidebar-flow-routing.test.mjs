@@ -6,13 +6,20 @@ import path from 'node:path';
 import { listGlobalRepos, resolveSidebarJobRoot } from '../../src/hosts/sidebar/global-index.mjs';
 import { startSidecarServer } from '../../src/hosts/sidebar/sidecar-server.mjs';
 import {
+  cancelBoardJob,
   listWorkspaceBoard,
   deleteBoardJob,
   readBoardJobDetail,
 } from '../../src/hosts/sidebar/state.mjs';
 import { workspaceTrajectoryDir } from '../../src/runtime/targets/config.mjs';
+import { processIdentity } from '../../src/runtime/jobs/process-tree.mjs';
 import { ROOT_DIR } from '../helpers/paths.mjs';
-import { seedTrajectory, withTempWorkspaces } from '../helpers/sidebar.mjs';
+import {
+  runCospanInHome,
+  seedTrajectory,
+  withTempWorkspace,
+  withTempWorkspaces,
+} from '../helpers/sidebar.mjs';
 import { settle, withBoardDom } from '../helpers/board-dom.mjs';
 
 const flow = { id: 'flow', target: 'flow', status: 'done' };
@@ -347,3 +354,75 @@ test('board filters kind before slicing and repos report kind counts & temp dirs
     assert.equal(zeroFlows.remaining, 0);
   });
 });
+
+function staleWorker(identity) {
+  const { pid } = identity;
+  const started_at = '2000-01-01T00:00:00Z';
+  const born = identity.born.startsWith('ticks:') ? 'ticks:0' : started_at;
+  return { pid, status: 'running', started_at, worker_identity: { pid, born } };
+}
+
+test('a reused PID neither pins a flow nor prevents cancel and delete', async () => {
+  await withTempWorkspaces(2, async ({ repos, home }) => {
+    const [owner, remote] = repos.map((dir) => fs.realpathSync.native(dir));
+    const stale = staleWorker(processIdentity(process.pid));
+    const spec = path.join(home, 'stale.spec.json');
+    const file = seedTrajectory(owner, [{ ...flow, ...stale, cwd: owner, spec_file: spec }]);
+    const remoteFile = seedTrajectory(remote, [{ ...child, ...stale, cwd: remote }]);
+    const roots = [owner, remote];
+    const options = { includeFlowRepos: true };
+    assert.ok(listGlobalRepos(roots).repos.every((r) => r.running === 0));
+    const page = listWorkspaceBoard(roots, { repo: owner });
+    assert.equal(page.jobs.length, 2);
+    assert.ok(page.jobs.every((j) => j.status === 'error' && j.reason === 'worker_pid_reused'));
+    assert.equal(JSON.parse(fs.readFileSync(file)).jobs[0].status, 'running');
+    const observed = runCospanInHome(['observe', flow.id], { cwd: owner, home });
+    assert.equal(observed.code, 3, observed.stderr);
+    assert.equal(JSON.parse(observed.stdout).status, 'error');
+    assert.equal(JSON.parse(observed.stdout).reason, 'worker_pid_reused');
+
+    const result = await cancelBoardJob(owner, flow.id, options);
+    assert.equal(result.ok, true, result.message);
+    assert.equal(result.status, 'error');
+    assert.equal(fs.existsSync(spec + '.cancel'), false);
+    for (const stateFile of [file, remoteFile]) {
+      const [job] = JSON.parse(fs.readFileSync(stateFile)).jobs;
+      assert.equal(job.status, 'error');
+      assert.equal(job.reason, 'worker_pid_reused');
+      assert.ok(Number.isFinite(Date.parse(job.finished_at)));
+    }
+    assert.deepEqual(deleteBoardJob(owner, flow.id, options).deleted_ids, [child.id, flow.id]);
+  });
+});
+
+test('direct deletion protects live workers but releases a reused PID without cancel', () =>
+  withTempWorkspace(({ repo, home }) => {
+    const owner = fs.realpathSync.native(repo);
+    const identity = processIdentity(process.pid);
+    const spec = path.join(home, 'direct.spec.json');
+    const job = {
+      ...flow,
+      pid: process.pid,
+      worker_identity: identity,
+      cwd: owner,
+      spec_file: spec,
+    };
+    fs.writeFileSync(spec, '{}');
+
+    // A worker may still be exiting, even if the parent reports a child's PID reuse.
+    for (const fields of [
+      { status: 'running' },
+      { status: 'done' },
+      { status: 'error', reason: 'worker_pid_reused' },
+      { status: 'running', worker_identity: null },
+      { status: 'running', worker_identity: { pid: process.pid, born: '2026-09-12T21:05:00...' } },
+    ]) {
+      seedTrajectory(owner, [{ ...job, ...fields }]);
+      assert.equal(deleteBoardJob(owner, job.id).status, 'running');
+      assert.equal(fs.existsSync(spec), true);
+    }
+
+    seedTrajectory(owner, [{ ...job, ...staleWorker(identity) }]);
+    assert.equal(deleteBoardJob(owner, job.id).ok, true);
+    assert.equal(fs.existsSync(spec), false);
+  }));

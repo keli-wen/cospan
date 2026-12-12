@@ -270,7 +270,7 @@ test('requestSafeJobCancellation checks processIdentity outside state.lock', () 
         target: 'agy',
         status: 'running',
         pid: process.pid,
-        worker_identity: { pid: process.pid, born: 'born-original' },
+        worker_identity: { pid: process.pid, born: 'ticks:10' },
         spec_file: specFile,
       });
     }, workspace);
@@ -279,19 +279,37 @@ test('requestSafeJobCancellation checks processIdentity outside state.lock', () 
     const mismatch = requestSafeJobCancellation('job-lock-1', workspace, {
       getProcessIdentity: (pid) => {
         sawLockOnMismatch = fs.existsSync(lockDir);
-        return { pid, born: 'born-reused' };
+        return { pid, born: 'ticks:11' };
       },
     });
     assert.equal(sawLockOnMismatch, false, 'state.lock must NOT be held during processIdentity');
-    assert.equal(mismatch.ok, false);
-    assert.match(mismatch.error, /reused PID/i);
+    assert.equal(mismatch.ok, true);
+    assert.equal(mismatch.changed, false);
+    assert.equal(mismatch.status, 'error');
+    const [stale] = loadState(workspace).jobs;
+    assert.equal(stale.status, 'error');
+    assert.equal(stale.reason, 'worker_pid_reused');
+    assert.ok(Number.isFinite(Date.parse(stale.finished_at)));
+    assert.equal(stale.cancel_requested_at, undefined);
     assert.equal(fs.existsSync(`${specFile}.cancel`), false);
+    const repeat = requestSafeJobCancellation(stale.id, workspace);
+    assert.deepEqual(repeat.job, stale);
+
+    updateState((s) => {
+      s.jobs.push({
+        id: 'job-lock-2',
+        status: 'running',
+        pid: process.pid,
+        worker_identity: stale.worker_identity,
+        spec_file: specFile,
+      });
+    }, workspace);
 
     let sawLockOnMatch = null;
-    const matched = requestSafeJobCancellation('job-lock-1', workspace, {
+    const matched = requestSafeJobCancellation('job-lock-2', workspace, {
       getProcessIdentity: (pid) => {
         sawLockOnMatch = fs.existsSync(lockDir);
-        return { pid, born: 'born-original' };
+        return { pid, born: 'ticks:10' };
       },
     });
     assert.equal(sawLockOnMatch, false, 'state.lock must NOT be held during processIdentity');
@@ -445,4 +463,55 @@ test('finishJob publishes terminal status only after the result is readable', (t
     assert.ok(resultRenames >= 2);
     assert.equal(liveJobStatus(job), 'done');
     assert.equal(fs.readFileSync(resultFile, 'utf8'), 'complete\n');
+  }));
+
+test('cancel rechecks the worker and terminal report after identity inspection', async () => {
+  await withTempWorkspace(async ({ repo, home }) => {
+    const pid = process.pid;
+    const job = {
+      id: 'racing',
+      status: 'running',
+      pid,
+      worker_identity: { pid, born: 'ticks:1' },
+      spec_file: path.join(home, 'job.spec.json'),
+      result_file: path.join(home, 'job.md'),
+    };
+    updateState((s) => s.jobs.push(job), repo);
+    const changed = requestSafeJobCancellation(job.id, repo, {
+      getProcessIdentity() {
+        updateState((s) => (s.jobs[0].worker_identity.born = 'ticks:2'), repo);
+        return { pid, born: 'ticks:2' };
+      },
+    });
+    assert.equal(changed.ok, false);
+    assert.equal(loadState(repo).jobs[0].status, 'running');
+
+    const finished = requestSafeJobCancellation(job.id, repo, {
+      getProcessIdentity() {
+        fs.writeFileSync(job.result_file + '.status.json', JSON.stringify({ status: 'done' }));
+        return { pid, born: 'ticks:3' };
+      },
+    });
+    assert.equal(finished.status, 'done');
+    assert.equal(finished.changed, false);
+    assert.equal(loadState(repo).jobs[0].reason, undefined);
+    assert.equal(fs.existsSync(job.spec_file + '.cancel'), false);
+  });
+});
+
+test('a confirmed PID mismatch survives process exit before lock acquisition', (t) =>
+  withTempWorkspace(({ repo }) => {
+    const pid = process.pid;
+    const job = { id: 'stale', status: 'running', pid, worker_identity: { pid, born: 'ticks:1' } };
+    updateState((s) => s.jobs.push(job), repo);
+    const result = requestSafeJobCancellation(job.id, repo, {
+      getProcessIdentity() {
+        t.mock.method(process, 'kill', () => {
+          throw Object.assign(new Error('process exited'), { code: 'ESRCH' });
+        });
+        return { pid, born: 'ticks:2' };
+      },
+    });
+    assert.equal(result.status, 'error');
+    assert.equal(loadState(repo).jobs[0].reason, 'worker_pid_reused');
   }));

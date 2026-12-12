@@ -3,10 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
-import { repoRoot } from '../../src/runtime/jobs/store.mjs';
+import childProcess, { spawn, spawnSync } from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
+import { cancelFlowDescendants } from '../../src/runtime/jobs/tree.mjs';
+import { seedTrajectory, withTempWorkspace } from '../helpers/sidebar.mjs';
+import { repoRoot, workerPidReused } from '../../src/runtime/jobs/store.mjs';
 import {
   bornAfterParent,
+  compareProcessIdentity,
   parseBorn,
   parseWindowsProcessTable,
   processIdentity,
@@ -250,6 +254,30 @@ test('windowsProcessTable: requests 100ns ISO-8601 via PowerShell and falls back
   assert.equal(windowsProcessTable(failingRunner), null);
 });
 
+test('PID reuse requires a distinct Windows creation time, even across WMIC fallback', () => {
+  const pid = 1234;
+  const born = '2026-09-12T21:05:00.0000000+08:00';
+  const job = { pid, worker_identity: { pid, born } };
+  const check = (stdout) =>
+    workerPidReused(job, (id) =>
+      processIdentity(id, { platform: 'win32', runner: () => ({ status: 0, stdout }) })
+    );
+  const header = 'CreationDate ParentProcessId ProcessId\r\n';
+  assert.equal(check(header + '20260912130500.000000+000 4 1234'), false);
+  assert.equal(check(header + '20260912130500.000001+000 4 1234'), true);
+  assert.equal(check('1234 4 2026-09-12T21:05:00.0000001+08:00'), true);
+  assert.equal(check('1234 4'), false);
+  assert.equal(check('1234 4 2026-09-12T21:05:00...'), false);
+  assert.equal(check('1234 4 2026-09-12'), false);
+  assert.equal(check('1234 4 2026-02-31T21:05:00Z'), false);
+  assert.equal(check(header + '20261312130500.000000+000 4 1234'), false);
+  assert.equal(check(header + '**************.******+*** 4 1234'), false);
+  const invalid = { pid, born: '2026年9月12日 21:05:00' };
+  assert.equal(compareProcessIdentity(job.worker_identity, invalid), 'unverified');
+  assert.equal(compareProcessIdentity(invalid, invalid), 'unverified');
+  assert.equal(check('4321 4 2026-09-13T00:00:00Z'), false);
+});
+
 test('signalGroup: win32 calls taskkill /PID /F (no /T) + fallback; POSIX signals -pid', () => {
   const calls = [];
   signalGroup(
@@ -409,4 +437,54 @@ test(
     assert.equal(alive(child.pid), false, 'real child must be stopped');
     assert.equal(alive(orphan.pid), true, 'unrelated orphan must survive');
   }
+);
+
+test(
+  'slow process tables are shared within polls and refreshed once per descendant scan',
+  { skip: process.platform === 'linux' },
+  (t) =>
+    withTempWorkspace(({ repo }) => {
+      const root = fs.realpathSync.native(repo);
+      const pid = process.pid;
+      const at = Date.UTC(2025, 1, 1);
+      const started_at = new Date(at - 1000).toISOString();
+      const worker_identity = { pid, born: '2000-01-01T00:00:00Z' };
+      const job = { pid, status: 'running', flow_id: 'flow', worker_identity, started_at };
+      const file = seedTrajectory(
+        root,
+        ['a', 'b'].map((id) => ({ ...job, id }))
+      );
+      let now = at;
+      let calls = 0;
+      t.mock.method(Date, 'now', () => now);
+      const original = childProcess.spawnSync;
+      t.mock.method(childProcess, 'spawnSync', (cmd, ...args) => {
+        if (cmd !== 'ps' && cmd !== 'powershell') return original(cmd, ...args);
+        calls++;
+        now += 2100;
+        const row = cmd === 'ps' ? pid + ' 1 1' : pid + ' 1';
+        return { status: 0, stdout: row + ' 2025-01-01T00:00:00Z' };
+      });
+      syncBuiltinESMExports();
+      try {
+        assert.equal(workerPidReused(job), true);
+        assert.equal(workerPidReused(job), true);
+        assert.equal(calls, 1);
+        assert.equal(
+          workerPidReused({ ...job, worker_started_at: new Date(at).toISOString() }),
+          false
+        );
+        assert.equal(workerPidReused({ ...job, worker_started_at: 'bad' }), true);
+        assert.equal(calls, 1);
+        const result = cancelFlowDescendants('flow', root);
+        assert.deepEqual(result, { failed: [], canceled: [] });
+        assert.equal(calls, 2);
+        assert.ok(
+          JSON.parse(fs.readFileSync(file)).jobs.every((j) => j.reason === 'worker_pid_reused')
+        );
+      } finally {
+        t.mock.restoreAll();
+        syncBuiltinESMExports();
+      }
+    })
 );

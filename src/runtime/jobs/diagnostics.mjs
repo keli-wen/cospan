@@ -7,7 +7,14 @@ import {
   JOB_EXIT_CODES,
   MAX_BACKGROUND_MS,
 } from './contract.mjs';
-import { findJob, liveJobStatus, repoRoot, resolveJob } from './store.mjs';
+import {
+  findJob,
+  liveJobOutcome,
+  liveJobStatus,
+  PID_REUSED_ERROR,
+  repoRoot,
+  resolveJob,
+} from './store.mjs';
 import { fileExistsRetry, readTextRetry } from './state-lock.mjs';
 
 export const CRASH_SANDBOX_HINT =
@@ -131,6 +138,7 @@ export function diagnosticPacket(job) {
     readonly: Boolean(job.readonly),
     cwd: job.cwd || process.cwd(),
     status: liveJobStatus(job),
+    ...(job.reason ? { reason: job.reason } : {}),
     started_at: job.started_at,
     worker_started_at: job.worker_started_at || null,
     finished_at: job.finished_at || null,
@@ -254,6 +262,7 @@ function writeStoredJobDeliverable(job, status, body) {
   } catch {}
   process.stdout.write(
     `# Job ${job.id} (target=${job.target}, ${accessLabel}, status=${status}` +
+      (job.reason === PID_REUSED_ERROR.reason ? `, reason=${job.reason}` : '') +
       (job.conversation_id ? `, session=${job.conversation_id}` : '') +
       `)\n` +
       (resumeCmd ? `<!-- interactive_resume: ${resumeCmd} -->\n` : '') +
@@ -303,17 +312,19 @@ export function renderJobResponse(initial, { observeOnly = false, root = repoRoo
   const resolved = resolveJob(initial.id, root);
   let job = resolved.job;
   const jobRoot = resolved.root;
-  let status = liveJobStatus(job);
-  if (status === 'running') {
+  let outcome = liveJobOutcome(job);
+  if (outcome.status === 'running') {
     const snapshot = readObservation(job);
     job = findJob(job.id, jobRoot);
-    status = liveJobStatus(job);
-    if (status === 'running') {
+    outcome = liveJobOutcome(job);
+    if (outcome.status === 'running') {
       process.stdout.write(JSON.stringify(snapshot) + '\n');
       process.exitCode = 2;
       return;
     }
   }
+  const { status } = outcome;
+  if (outcome.reason) job = { ...job, ...outcome };
   if (observeOnly) {
     process.stdout.write(JSON.stringify(readTerminalObservation(job, status)) + '\n');
     process.exitCode = JOB_EXIT_CODES[status] ?? 1;

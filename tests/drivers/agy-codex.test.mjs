@@ -234,7 +234,7 @@ test('codex model resolution, unrestricted default, and restricted flag asymmetr
     effort: 'low',
   });
   assert.deepEqual(resolveCodexModelAndEffort({ kind: 'send', model: 'astra', config: emptyCfg }), {
-    model: 'gpt-6.2-astra',
+    model: 'gpt-6.3-astra',
     effort: 'high',
   });
   assert.deepEqual(

@@ -141,7 +141,7 @@ test('doctor, send, and MCP surface update notices and stale legacy config overr
     fs.writeFileSync(
       path.join(home, 'config.json'),
       JSON.stringify({
-        mappings: { codex: { astra: 'gpt-6-astra', sol: 'gpt-6.1-sol' } },
+        mappings: { codex: { astra: 'gpt-6.2-astra', sol: 'gpt-6.1-sol' } },
       })
     );
 
@@ -149,7 +149,7 @@ test('doctor, send, and MCP surface update notices and stale legacy config overr
       'mappings.codex.astra': { value: 'gpt-6-astra', scope: 'global', source: 'x' },
     });
     assert.equal(stale.length, 1);
-    assert.equal(stale[0].builtin_value, 'gpt-6.2-astra');
+    assert.equal(stale[0].builtin_value, 'gpt-6.3-astra');
 
     const env = {
       ...process.env,

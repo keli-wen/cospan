@@ -14,7 +14,7 @@ const DEFAULT_FETCH_TIMEOUT_MS = 1500;
 export { PACKAGE_VERSION };
 
 const KNOWN_LEGACY_DEFAULTS = {
-  'mappings.codex.astra': ['gpt-6-astra', 'gpt-6.1-astra'],
+  'mappings.codex.astra': ['gpt-6-astra', 'gpt-6.1-astra', 'gpt-6.2-astra'],
   'mappings.codex.sol': ['gpt-6.1-sol'],
   'defaults.codex.model': ['gpt-6.1-sol'],
   'defaults.codex.askModel': ['gpt-6.1-sol'],

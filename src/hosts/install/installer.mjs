@@ -7,7 +7,8 @@ import { replaceFile } from '../../runtime/jobs/state-lock.mjs';
 import {
   buildSpawnCommand,
   discoverAllTargets,
-  savePinnedTargets,
+  loadTargets,
+  saveTargets,
 } from '../../runtime/targets/registry.mjs';
 import { cospanHomeDir, ensureDefaultGlobalConfig } from '../../runtime/targets/config.mjs';
 import { renderCodexDrawReference } from './codex-draw-reference.mjs';
@@ -383,19 +384,36 @@ export function installForCodexHost({
   };
 }
 
+function rememberTargets(discovered) {
+  const targets = loadTargets();
+  if (!targets) return null;
+  for (const [id, info] of Object.entries(discovered)) {
+    const previous = targets[id];
+    if (previous?.pinned === true) {
+      if (info.binary === previous.binary && info.version) {
+        targets[id] = { ...previous, version: info.version, phase: info.phase };
+      }
+      continue;
+    }
+    if (!info.installed) {
+      // An invalid override says nothing about the CLI remembered for GUI hosts.
+      if (info.selection === 'env' && previous?.binary && fs.existsSync(previous.binary)) continue;
+      delete targets[id];
+      continue;
+    }
+    const version = info.version ?? (info.binary === previous?.binary ? previous.version : null);
+    targets[id] = { binary: info.binary, version, phase: info.phase };
+  }
+  return saveTargets(targets);
+}
+
 export function runInstall({ host = 'all', force = false, registerWithCodexCli = true } = {}) {
   try {
     syncDshClient();
   } catch {}
   const configFile = ensureDefaultGlobalConfig();
   const discovered = discoverAllTargets();
-  const pinned = {};
-  for (const [id, info] of Object.entries(discovered)) {
-    if (info.installed && info.binary) {
-      pinned[id] = { binary: info.binary, version: info.version, phase: info.phase };
-    }
-  }
-  const targetsPath = savePinnedTargets(pinned);
+  const targetsPath = rememberTargets(discovered);
 
   const results = [];
   if (host === 'all' || host === 'agy') {

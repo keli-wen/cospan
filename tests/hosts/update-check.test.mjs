@@ -156,6 +156,10 @@ test('doctor, send, and MCP surface update notices and stale legacy config overr
       COSPAN_HOME: home,
       COSPAN_UPDATE_URL: url,
       AGY_BIN: FAKE_AGY,
+      CODEX_BIN: FAKE_FILES.codex,
+      CLAUDE_BIN: FAKE_FILES.claude,
+      DSH_BIN: FAKE_FILES.dsh,
+      GROK_BIN: FAKE_FILES.grok,
     };
 
     const docRes = await runCospanAsync(['doctor', '--json'], { cwd: repo, env });

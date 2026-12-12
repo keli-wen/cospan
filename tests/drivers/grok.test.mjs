@@ -386,6 +386,7 @@ test('grok offline runtime handles ask, send->wait->continue, unauth, and error 
     });
     assert.equal(askUnauth.code, 1);
     assert.match(askUnauth.stderr, /Not logged in/);
+    assert.match(askUnauth.stderr, /CLI login and subscription/);
 
     const sendRes = runCospan(
       ['send', '--to', 'grok', '--readonly', '--json', '--prompt', 'Inspect src'],
@@ -437,6 +438,7 @@ test('grok offline runtime handles ask, send->wait->continue, unauth, and error 
       assert.equal(w.code, 3, w.stdout);
       assert.doesNotMatch(w.stdout, /status=done/);
       assert.match(w.stdout, matchRe);
+      assert.equal(w.stdout.includes('cospan doctor --check'), Boolean(errEnv.FAKE_GROK_UNAUTH));
     }
   } finally {
     rmTree(repo);

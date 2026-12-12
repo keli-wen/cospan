@@ -22,6 +22,28 @@ export const CRASH_SANDBOX_HINT =
   'unsandboxed/MCP context, rerun wait/status/result from the same context before ' +
   'treating it as crashed.';
 
+const CLI_ACCESS_ERRORS = [
+  /\b(unsupported|unknown|invalid) model\b|model_not_found/i,
+  /\bmodel\b.{0,120}\b(not supported|unsupported|not available|unavailable|not found|does not exist)/i,
+  /\b(unauthorized|unauthenticated|authentication[ _](failed|required|error)|invalid[ _]api[ _]key)\b/i,
+  /\b(not logged in|please (log|sign) in|login required|subscription (required|expired))\b/i,
+  /\b(requires? .{0,32}subscription|do not have access to (the |this )?model)\b/i,
+];
+
+export function formatCliFailure(message, binary) {
+  const badFlag =
+    /\b(unknown|unexpected|unsupported|unrecognized) (cli )?(argument|option|flag)s?\b|no such option/i;
+  let hint;
+  if (badFlag.test(message)) {
+    hint = 'Update this CLI to the latest version.';
+  } else if (CLI_ACCESS_ERRORS.some((pattern) => pattern.test(message))) {
+    hint = 'Check your CLI login and subscription, or update this CLI to the latest version.';
+  } else {
+    return message;
+  }
+  return `${message}\n[cospan] CLI: ${binary}\n${hint} Run cospan doctor --check.`;
+}
+
 export function isTimeoutReason(reason) {
   return reason === 'response_timeout' || reason === 'hard_timeout';
 }

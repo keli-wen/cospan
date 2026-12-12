@@ -34,6 +34,8 @@ test(
       assert.equal(parsed.contracts_ok, true, JSON.stringify(parsed.contracts, null, 2));
       for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok']) {
         assert.equal(parsed.targets[id].installed, true, `${id} should be discovered`);
+        assert.equal(parsed.targets[id].selection, 'path');
+        assert.equal(parsed.targets[id].binary, fx.shims[id]);
         assert.match(parsed.targets[id].binary, /\.cmd$/i, `${id} should resolve to .cmd shim`);
         assert.ok(parsed.targets[id].version, `${id} version probe should succeed via .cmd shim`);
         assert.equal(parsed.contracts[id]?.ok, true, `${id} --help contract probe should succeed`);

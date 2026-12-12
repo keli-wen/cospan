@@ -1,43 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { pause, TRANSIENT, replaceFile } from '../file-io.mjs';
+export { replaceFile, readTextRetry } from '../file-io.mjs';
 
-const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
-
-const TRANSIENT = ['EPERM', 'EBUSY', 'EACCES'];
 const CONTENDED = ['EEXIST', 'ENOTEMPTY', ...TRANSIENT];
 const READDIR_SAFE = ['ENOENT', 'ENOTDIR', ...TRANSIENT];
 const REAP_SAFE = ['ENOENT', ...CONTENDED];
-
-/** Atomic replace that survives Windows sharing violations. */
-export function replaceFile(tmp, file) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      fs.renameSync(tmp, file);
-      return;
-    } catch (error) {
-      if (!TRANSIENT.includes(error.code) || attempt >= 50) throw error;
-      pause();
-    }
-  }
-}
 
 export function atomicJSON(file, value) {
   const tmp = `${file}.tmp-${process.pid}`;
   fs.writeFileSync(tmp, JSON.stringify(value) + '\n');
   replaceFile(tmp, file);
-}
-
-/** Read a file that a concurrent writer may be replacing right now. */
-export function readTextRetry(file) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return fs.readFileSync(file, 'utf8');
-    } catch (error) {
-      if (!TRANSIENT.includes(error.code) || attempt >= 50) throw error;
-      pause();
-    }
-  }
 }
 
 /** Check file existence while retrying transient Windows sharing violations. */

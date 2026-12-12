@@ -11,6 +11,7 @@ import {
   validateSendTimeout,
 } from './args.mjs';
 import { liveJobStatus, loadState, repoRoot, resolveJob } from '../runtime/jobs/store.mjs';
+import { formatCliFailure } from '../runtime/jobs/diagnostics.mjs';
 import { launchDetachedJob } from '../runtime/jobs/worker.mjs';
 import { processTable, stopExecution } from '../runtime/jobs/process-tree.mjs';
 import { consumeCachedUpdateNotice, triggerBackgroundUpdateCheck } from './update-check.mjs';
@@ -277,7 +278,7 @@ async function executeForegroundAsk(driver, binary, inv, workspace, timeout, tim
       signal: res.signal,
     });
   } catch (err) {
-    die(err.message);
+    die(formatCliFailure(err.message, binary));
   }
   if (res.stdinError || !res.stdinFinished) {
     const detail = res.stdinError

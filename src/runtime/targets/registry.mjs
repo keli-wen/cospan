@@ -2,26 +2,35 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { cospanHomeDir, targetsFilePath } from './config.mjs';
+import { randomUUID } from 'node:crypto';
+import { readTextRetry, replaceFile } from '../file-io.mjs';
+import { targetsFilePath } from './config.mjs';
 
-export function loadPinnedTargets() {
+export function loadTargets() {
   try {
-    const parsed = JSON.parse(fs.readFileSync(targetsFilePath(), 'utf8'));
-    return parsed?.targets && typeof parsed.targets === 'object' ? parsed.targets : {};
-  } catch {
-    return {};
+    const { targets } = JSON.parse(readTextRetry(targetsFilePath()));
+    return targets && typeof targets === 'object' && !Array.isArray(targets) ? targets : null;
+  } catch (error) {
+    // Never overwrite an unreadable file that may contain explicit pins.
+    return error.code === 'ENOENT' ? {} : null;
   }
 }
 
-export function savePinnedTargets(targets) {
-  const dir = cospanHomeDir();
-  fs.mkdirSync(dir, { recursive: true });
-  const payload = {
-    updated_at: new Date().toISOString(),
-    targets,
-  };
-  fs.writeFileSync(targetsFilePath(), JSON.stringify(payload, null, 2) + '\n');
-  return targetsFilePath();
+export function saveTargets(targets) {
+  const file = targetsFilePath();
+  const tmp = file + '.' + randomUUID() + '.tmp';
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const payload = { updated_at: new Date().toISOString(), targets };
+    fs.writeFileSync(tmp, JSON.stringify(payload, null, 2) + '\n');
+    replaceFile(tmp, file);
+    return file;
+  } catch {
+    try {
+      fs.unlinkSync(tmp);
+    } catch {}
+    return null;
+  }
 }
 
 const CANDIDATE_SPECS = {
@@ -46,6 +55,7 @@ const CANDIDATE_SPECS = {
       path.join(home, '.local', 'bin', 'codex'),
       '/usr/local/bin/codex',
       '/Applications/Codex.app/Contents/Resources/codex',
+      '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
     ],
   },
   claude: {
@@ -65,9 +75,9 @@ const CANDIDATE_SPECS = {
     phase: 1,
     winProgramSubpath: ['DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin', 'dsh'],
     posixFallbacks: (home) => [
-      '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh',
       path.join(home, '.local', 'bin', 'dsh'),
       '/opt/homebrew/bin/dsh',
+      '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh',
     ],
   },
   grok: {
@@ -85,13 +95,12 @@ const CANDIDATE_SPECS = {
   },
 };
 
-function isExecutableFile(filePath, { allowNodeScript = true } = {}) {
-  if (!filePath) return false;
+function isExecutableFile(filePath, { allowNodeScript = true, platform = process.platform } = {}) {
+  if (typeof filePath !== 'string' || !filePath) return false;
   try {
-    const stat = fs.statSync(filePath);
-    if (!stat.isFile()) return false;
+    if (!fs.statSync(filePath, { throwIfNoEntry: false })?.isFile()) return false;
     if (allowNodeScript && /\.(mjs|cjs|js)$/i.test(filePath)) return true;
-    if (process.platform !== 'win32') fs.accessSync(filePath, fs.constants.X_OK);
+    if (platform !== 'win32') fs.accessSync(filePath, fs.constants.X_OK);
     return true;
   } catch {
     return false;
@@ -99,30 +108,40 @@ function isExecutableFile(filePath, { allowNodeScript = true } = {}) {
 }
 
 function resolveWithExts(stem, platform = process.platform) {
-  const exts = platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : [''];
+  const exts = platform === 'win32' ? ['.exe', '.cmd', '.bat'] : [''];
   for (const ext of exts) {
     const full = stem + ext;
-    if (isExecutableFile(full)) return full;
+    if (isExecutableFile(full, { platform })) return full;
   }
   return null;
 }
 
+function envValue(env, key, platform) {
+  if (platform !== 'win32' || env === process.env || env[key] !== undefined) return env[key];
+  // Windows process.env ignores case, but plain copies of it do not.
+  const name = Object.keys(env).find((k) => k.toUpperCase() === key);
+  return name && env[name];
+}
+
 function whichBinary(binName, env = process.env, platform = process.platform) {
-  const pathEnv = env.PATH || '';
-  const dirs = pathEnv.split(path.delimiter).filter(Boolean);
-  for (const rawDir of dirs) {
-    const dir = rawDir.replace(/^"|"$/g, '');
-    const found = resolveWithExts(path.join(dir, binName), platform);
+  const pathEnv = envValue(env, 'PATH', platform) ?? '';
+  const windows = platform === 'win32';
+  for (const rawDir of pathEnv.split(windows ? ';' : ':')) {
+    const dir = (windows ? rawDir.trim() : rawDir).replace(/^"|"$/g, '');
+    if (!dir) continue;
+    const found = resolveWithExts(path.resolve(dir, binName), platform);
     if (found) return found;
   }
   return null;
 }
 
-function fallbackCandidates(spec, platform = process.platform) {
-  const home = platform === 'win32' ? process.env.USERPROFILE || os.homedir() : os.homedir();
+function fallbackCandidates(spec, platform, env) {
+  const home =
+    envValue(env, platform === 'win32' ? 'USERPROFILE' : 'HOME', platform) || os.homedir();
   if (platform !== 'win32') return spec.posixFallbacks(home);
-  const appData = process.env.APPDATA || path.join(home, 'AppData', 'Roaming');
-  const localAppData = process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
+  const appData = envValue(env, 'APPDATA', platform) || path.join(home, 'AppData', 'Roaming');
+  const localAppData =
+    envValue(env, 'LOCALAPPDATA', platform) || path.join(home, 'AppData', 'Local');
   return [
     ...(spec.winFallbacks ? spec.winFallbacks(home) : []),
     path.join(appData, 'npm', spec.binName),
@@ -131,24 +150,33 @@ function fallbackCandidates(spec, platform = process.platform) {
   ];
 }
 
-export function resolveTargetBinary(targetId) {
-  const spec = CANDIDATE_SPECS[targetId];
-  if (!spec) return null;
+export function resolveTarget(id, { env = process.env, platform = process.platform } = {}) {
+  const missing = { binary: null, selection: null };
+  if (!Object.hasOwn(CANDIDATE_SPECS, id)) return missing;
+  const spec = CANDIDATE_SPECS[id];
+  const override = envValue(env, spec.envVar, platform);
+  if (override) return { binary: override, selection: 'env' };
 
-  const fromEnv = process.env[spec.envVar];
-  if (fromEnv) return fromEnv;
-
-  const pinned = loadPinnedTargets()[targetId]?.binary;
-  if (pinned && isExecutableFile(pinned)) return pinned;
-
-  const fromPath = whichBinary(spec.binName);
-  if (fromPath) return fromPath;
-
-  for (const stem of fallbackCandidates(spec)) {
-    const found = resolveWithExts(stem);
-    if (found) return found;
+  const saved = loadTargets()?.[id];
+  if (saved?.pinned === true && isExecutableFile(saved.binary, { platform })) {
+    return { binary: saved.binary, selection: 'pinned' };
   }
-  return null;
+  const fromPath = whichBinary(spec.binName, env, platform);
+  if (fromPath) return { binary: fromPath, selection: 'path' };
+
+  for (const stem of fallbackCandidates(spec, platform, env)) {
+    const binary = resolveWithExts(stem, platform);
+    if (binary) return { binary, selection: 'fallback' };
+  }
+  // GUI hosts may not inherit a shell's version-manager PATH.
+  if (saved?.pinned !== true && isExecutableFile(saved?.binary, { platform })) {
+    return { binary: saved.binary, selection: 'remembered' };
+  }
+  return missing;
+}
+
+export function resolveTargetBinary(id) {
+  return resolveTarget(id).binary;
 }
 
 function unwrapNodeCmdShim(binary) {
@@ -159,7 +187,7 @@ function unwrapNodeCmdShim(binary) {
     const bytes = fs.readSync(fd, buf, 0, buf.length, 0);
     const text = buf.subarray(0, bytes).toString('utf8');
     if (!/node|%_prog%/i.test(text)) return null;
-    const match = /%(?:~)?dp0%[\\/]*([^"%*\r\n]+?\.(?:mjs|cjs|js))"?\s+%\*/i.exec(text);
+    const match = /%(?:~dp0%?|dp0%)[\\/]*([^"%*\r\n]+?\.(?:mjs|cjs|js))"?\s+%\*/i.exec(text);
     if (!match) return null;
     const rel = match[1].replaceAll('\\', '/').replace(/^\/+/, '');
     const scriptPath = path.resolve(path.dirname(binary), rel);
@@ -253,13 +281,14 @@ export function probeTargetVersion(binary) {
 export function discoverAllTargets() {
   const result = {};
   for (const [id, spec] of Object.entries(CANDIDATE_SPECS)) {
-    const binary = resolveTargetBinary(id);
+    const { binary, selection } = resolveTarget(id);
     const installed = !!binary && isExecutableFile(binary);
     result[id] = {
       id,
       phase: spec.phase,
       driverReady: spec.phase === 1,
       installed,
+      selection,
       binary: installed ? binary : null,
       version: installed ? probeTargetVersion(binary) : null,
     };

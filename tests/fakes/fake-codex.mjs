@@ -176,7 +176,9 @@ if (process.env.FAKE_CODEX_FAIL === '1') {
   process.stdout.write(
     JSON.stringify({
       type: 'turn.failed',
-      error: { message: 'Simulated codex turn failure' },
+      error: {
+        message: "The 'astra' model is not supported when using Codex with a ChatGPT account.",
+      },
     }) + '\n'
   );
   process.exit(1);

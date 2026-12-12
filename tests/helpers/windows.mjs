@@ -120,17 +120,17 @@ export function createCmdShimFixture(prefix) {
     shims[id] = writeNpmCmdShim(binDir, id, `scripts\\fake-${id}.mjs`);
   }
 
-  const env = buildChildEnv({
-    COSPAN_HOME: home,
-    COSPAN_CONFIG_DIR: home,
-    COSPAN_NO_UPDATE_CHECK: '1',
-    USERPROFILE: home,
-    AGY_BIN: shims.agy,
-    CODEX_BIN: shims.codex,
-    CLAUDE_BIN: shims.claude,
-    DSH_BIN: shims.dsh,
-    GROK_BIN: shims.grok,
-  });
+  const nodeDir = path.dirname(process.execPath);
+  const env = buildChildEnv(
+    {
+      COSPAN_HOME: home,
+      COSPAN_CONFIG_DIR: home,
+      COSPAN_NO_UPDATE_CHECK: '1',
+      USERPROFILE: home,
+      PATH: [binDir, nodeDir, process.env.PATH || ''].filter(Boolean).join(path.delimiter),
+    },
+    TARGET_BIN_ENV_VARS
+  );
   return { root, repo, home, binDir, shims, env };
 }
 

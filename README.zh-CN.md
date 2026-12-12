@@ -275,6 +275,12 @@ _更详细的架构取舍对比可参考深度介绍文中的 [Appendix：与常
 
 不需要。Cospan 是零运行时依赖的本地 Node.js CLI、原生插件和 MCP Server，直接驱动你本机已登录的官方 CLI，复用现有订阅配额，不代理也不中转账号凭据。
 
+### 为什么 Cospan 用的 CLI 版本和终端不一样？
+
+桌面应用和终端的 `PATH` 可能不同。除非你用 `*_BIN` 指定了 CLI 或固定了路径，Cospan 会优先使用宿主 `PATH` 中第一个匹配的 CLI。桌面应用自带的版本可能使用不同的账号或配置，所以即使它的版本更高，Cospan 也不会自动切换过去。
+
+在出现问题的环境里运行 `cospan doctor --check`，查看选中的路径、版本和来源。以 Codex 为例，macOS/Linux 上可用 `command -v codex`、Windows 上可用 `where.exe codex` 对照终端里的路径。要指定 CLI，可将 `CODEX_BIN` 设为完整路径，或[在 `targets.json` 中固定路径](docs/INSTALL_FOR_AGENTS.md#3-verification--optional-smoke-test)。如果模型仍不可用，请更新选中的 CLI，并确认当前登录的账号有权使用该模型。
+
 ### 后台同时跑多个 Agent 会不会撑爆主对话上下文？
 
 不会。后台子进程的完整事件流会写入仓库外的 `~/.cospan/trajectories/`；主对话默认只拿简洁的最终结论，必要时通过 `observe` 拉取不超过 `8 KiB` 的活动快照，`refine()` 评审循环也只基于轻量 L0 Git 变更清单交换信息。

@@ -2,22 +2,35 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { isDeepStrictEqual } from 'node:util';
-import { realpathNative } from './config.mjs';
-import {
-  compareSemver,
-  fingerprintCandidate,
-  loadTargetsFile,
-  parseSemver,
-  saveTargetsFile,
-} from './version-cache.mjs';
+import { randomUUID } from 'node:crypto';
+import { readTextRetry, replaceFile } from '../file-io.mjs';
+import { targetsFilePath } from './config.mjs';
 
-export function loadPinnedTargets() {
-  return loadTargetsFile().targets;
+export function loadTargets() {
+  try {
+    const { targets } = JSON.parse(readTextRetry(targetsFilePath()));
+    return targets && typeof targets === 'object' && !Array.isArray(targets) ? targets : null;
+  } catch (error) {
+    // Never overwrite an unreadable file that may contain explicit pins.
+    return error.code === 'ENOENT' ? {} : null;
+  }
 }
 
-export function savePinnedTargets(targets) {
-  return saveTargetsFile({ ...loadTargetsFile(), targets });
+export function saveTargets(targets) {
+  const file = targetsFilePath();
+  const tmp = file + '.' + randomUUID() + '.tmp';
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const payload = { updated_at: new Date().toISOString(), targets };
+    fs.writeFileSync(tmp, JSON.stringify(payload, null, 2) + '\n');
+    replaceFile(tmp, file);
+    return file;
+  } catch {
+    try {
+      fs.unlinkSync(tmp);
+    } catch {}
+    return null;
+  }
 }
 
 const CANDIDATE_SPECS = {
@@ -37,13 +50,12 @@ const CANDIDATE_SPECS = {
     binName: 'codex',
     phase: 1,
     winProgramSubpath: ['Codex', 'bin', 'codex'],
-    winAppxPrefix: 'OpenAI.Codex_',
-    winAppxSubpath: ['app', 'resources', 'codex.exe'],
     posixFallbacks: (home) => [
       '/opt/homebrew/bin/codex',
       path.join(home, '.local', 'bin', 'codex'),
       '/usr/local/bin/codex',
       '/Applications/Codex.app/Contents/Resources/codex',
+      '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
     ],
   },
   claude: {
@@ -95,31 +107,41 @@ function isExecutableFile(filePath, { allowNodeScript = true, platform = process
   }
 }
 
-function matchingBinaries(stem, platform) {
-  if (platform === 'win32') {
-    const matches = ['.exe', '.cmd', '.bat']
-      .map((ext) => stem + ext)
-      .filter((file) => isExecutableFile(file, { platform }));
-    // npm also writes an extensionless shell script beside its Windows shim.
-    if (matches.length) return matches;
+function resolveWithExts(stem, platform = process.platform) {
+  const exts = platform === 'win32' ? ['.exe', '.cmd', '.bat'] : [''];
+  for (const ext of exts) {
+    const full = stem + ext;
+    if (isExecutableFile(full, { platform })) return full;
   }
-  return isExecutableFile(stem, { platform }) ? [stem] : [];
+  return null;
 }
 
-export function whichAllBinaries(binName, env = process.env, platform = process.platform) {
-  const pathEnv = env.PATH ?? env.Path ?? '';
-  return pathEnv
-    .split(platform === 'win32' ? ';' : ':')
-    .map((dir) => dir.replace(/^"|"$/g, ''))
-    .filter(Boolean)
-    .flatMap((dir) => matchingBinaries(path.join(dir, binName), platform));
+function envValue(env, key, platform) {
+  if (platform !== 'win32' || env === process.env || env[key] !== undefined) return env[key];
+  // Windows process.env ignores case, but plain copies of it do not.
+  const name = Object.keys(env).find((k) => k.toUpperCase() === key);
+  return name && env[name];
+}
+
+function whichBinary(binName, env = process.env, platform = process.platform) {
+  const pathEnv = envValue(env, 'PATH', platform) ?? '';
+  const windows = platform === 'win32';
+  for (const rawDir of pathEnv.split(windows ? ';' : ':')) {
+    const dir = (windows ? rawDir.trim() : rawDir).replace(/^"|"$/g, '');
+    if (!dir) continue;
+    const found = resolveWithExts(path.resolve(dir, binName), platform);
+    if (found) return found;
+  }
+  return null;
 }
 
 function fallbackCandidates(spec, platform, env) {
-  const home = (platform === 'win32' ? env.USERPROFILE : env.HOME) || os.homedir();
+  const home =
+    envValue(env, platform === 'win32' ? 'USERPROFILE' : 'HOME', platform) || os.homedir();
   if (platform !== 'win32') return spec.posixFallbacks(home);
-  const appData = env.APPDATA || path.join(home, 'AppData', 'Roaming');
-  const localAppData = env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
+  const appData = envValue(env, 'APPDATA', platform) || path.join(home, 'AppData', 'Roaming');
+  const localAppData =
+    envValue(env, 'LOCALAPPDATA', platform) || path.join(home, 'AppData', 'Local');
   return [
     ...(spec.winFallbacks ? spec.winFallbacks(home) : []),
     path.join(appData, 'npm', spec.binName),
@@ -128,68 +150,33 @@ function fallbackCandidates(spec, platform, env) {
   ];
 }
 
-const APPX_PACKAGES =
-  'HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion' +
-  '\\AppModel\\Repository\\Packages';
+export function resolveTarget(id, { env = process.env, platform = process.platform } = {}) {
+  const missing = { binary: null, selection: null };
+  if (!Object.hasOwn(CANDIDATE_SPECS, id)) return missing;
+  const spec = CANDIDATE_SPECS[id];
+  const override = envValue(env, spec.envVar, platform);
+  if (override) return { binary: override, selection: 'env' };
 
-function queryAppxRegistry() {
-  if (process.platform !== 'win32') return '';
-  const reg = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe');
-  const result = spawnSync(reg, ['query', APPX_PACKAGES, '/s', '/v', 'PackageRootFolder'], {
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 1500,
-  });
-  return result.status === 0 ? result.stdout : '';
-}
-
-export function parseAppxRegistryOutput(stdout, prefix) {
-  const roots = [];
-  let matches = false;
-  for (const line of stdout.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (/^(?:HKEY_CURRENT_USER|HKCU)\\/i.test(trimmed)) {
-      matches = path.win32.basename(trimmed).toLowerCase().startsWith(prefix.toLowerCase());
-    } else if (matches) {
-      const value = /^PackageRootFolder\s+REG_(?:EXPAND_)?SZ\s+(.+)$/i.exec(trimmed);
-      if (value) roots.push(value[1]);
-    }
+  const saved = loadTargets()?.[id];
+  if (saved?.pinned === true && isExecutableFile(saved.binary, { platform })) {
+    return { binary: saved.binary, selection: 'pinned' };
   }
-  return roots;
-}
+  const fromPath = whichBinary(spec.binName, env, platform);
+  if (fromPath) return { binary: fromPath, selection: 'path' };
 
-function appxCandidates(spec, platform, query = queryAppxRegistry) {
-  if (platform !== 'win32' || !spec.winAppxPrefix) return [];
-  try {
-    return parseAppxRegistryOutput(query(), spec.winAppxPrefix)
-      .map((root) => path.join(root, ...spec.winAppxSubpath))
-      .filter((file) => isExecutableFile(file, { platform }));
-  } catch {
-    return [];
+  for (const stem of fallbackCandidates(spec, platform, env)) {
+    const binary = resolveWithExts(stem, platform);
+    if (binary) return { binary, selection: 'fallback' };
   }
+  // GUI hosts may not inherit a shell's version-manager PATH.
+  if (saved?.pinned !== true && isExecutableFile(saved?.binary, { platform })) {
+    return { binary: saved.binary, selection: 'remembered' };
+  }
+  return missing;
 }
 
-export function collectCandidates(targetId, options = {}) {
-  if (!Object.hasOwn(CANDIDATE_SPECS, targetId)) return [];
-  const spec = CANDIDATE_SPECS[targetId];
-  const { platform = process.platform, env = process.env } = options;
-  const fallbacks = options.fallbacks ?? fallbackCandidates(spec, platform, env);
-  const binaries = [
-    ...whichAllBinaries(spec.binName, env, platform),
-    ...fallbacks.flatMap((stem) => matchingBinaries(stem, platform)),
-    ...appxCandidates(spec, platform, options.queryAppxRegistry),
-  ];
-  const seen = new Set();
-  return binaries.filter((binary) => {
-    let key = path.resolve(binary);
-    try {
-      key = realpathNative(binary);
-    } catch {}
-    if (platform === 'win32') key = key.toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+export function resolveTargetBinary(id) {
+  return resolveTarget(id).binary;
 }
 
 function unwrapNodeCmdShim(binary) {
@@ -265,7 +252,7 @@ export function buildSpawnCommand(binary, args, platform = process.platform, env
     platform !== 'win32' &&
     binary &&
     path.isAbsolute(binary) &&
-    !whichAllBinaries('node', env, platform).length &&
+    !whichBinary('node', env, platform) &&
     hasEnvNodeShebang(binary)
   ) {
     return { cmd: process.execPath, args: [binary, ...args], windowsVerbatimArguments: false };
@@ -291,130 +278,19 @@ export function probeTargetVersion(binary) {
   }
 }
 
-function hasVersion(entry) {
-  return typeof entry?.version === 'string' && entry.version.length > 0;
-}
-
-function probeCandidate(binary, cached, probe) {
-  const script = /\.(cmd|bat)$/i.test(binary) ? unwrapNodeCmdShim(binary) : null;
-  const fingerprint = fingerprintCandidate(binary, script);
-  if (fingerprint && hasVersion(cached) && isDeepStrictEqual(fingerprint, cached.fingerprint)) {
-    return cached;
-  }
-  return { fingerprint, version: probe(binary) };
-}
-
-function shouldUpdateTarget(previous, best) {
-  if (previous?.pinned === true || !hasVersion(best)) return false;
-  return previous?.binary !== best.binary || previous?.version !== best.version;
-}
-
-function cacheWriter(options) {
-  if (options.saveTargetsFile) return options.saveTargetsFile;
-  const custom =
-    options.targetsFile || options.env || options.fallbacks || options.queryAppxRegistry;
-  return custom ? null : saveTargetsFile;
-}
-
-function updateCache(file, options, id, cache, best) {
-  const save = cacheWriter(options);
-  if (!save) return;
-  const changed = shouldUpdateTarget(file.targets?.[id], best);
-  if (!changed && isDeepStrictEqual(file.candidate_cache?.[id] ?? {}, cache)) return;
-
-  // A user may have pinned a CLI while the version probes were running.
-  const current = options.saveTargetsFile ? file : loadTargetsFile();
-  const targets = { ...current.targets };
-  if (changed && targets[id]?.pinned !== true) {
-    const { binary, version } = best;
-    targets[id] = { binary, version, phase: CANDIDATE_SPECS[id].phase };
-  }
-  try {
-    save({ ...current, targets, candidate_cache: { ...current.candidate_cache, [id]: cache } });
-  } catch {}
-}
-
-function selectLatest(id, binaries, file, options) {
-  const probe = options.probeTargetVersion ?? probeTargetVersion;
-  const prior = file.candidate_cache?.[id];
-  const cache = {};
-  const candidates = [];
-  let best;
-  for (const binary of binaries) {
-    const entry = probeCandidate(binary, prior?.[binary], probe);
-    candidates.push({ binary, version: entry.version });
-    if (hasVersion(entry)) cache[binary] = entry;
-    const parsed = parseSemver(entry.version);
-    if (
-      !best ||
-      (parsed && (!best.parsedVersion || compareSemver(parsed, best.parsedVersion) > 0))
-    ) {
-      best = { binary, version: entry.version, parsedVersion: parsed };
-    }
-  }
-  updateCache(file, options, id, cache, best);
-  for (const candidate of candidates) candidate.selected = candidate.binary === best.binary;
-  return { id, ...best, selection: 'latest', candidates };
-}
-
-export function resolveTarget(id, options = {}) {
-  const empty = {
-    id,
-    binary: null,
-    version: null,
-    parsedVersion: null,
-    selection: null,
-    candidates: [],
-  };
-  if (!Object.hasOwn(CANDIDATE_SPECS, id)) return empty;
-  const override = (options.env ?? process.env)[CANDIDATE_SPECS[id].envVar];
-  if (override) return { ...empty, binary: override, selection: 'env' };
-
-  const file = options.targetsFile ?? loadTargetsFile();
-  const pinned = file.targets?.[id];
-  if (pinned?.pinned === true && isExecutableFile(pinned.binary, options)) {
-    return { ...empty, binary: pinned.binary, selection: 'pinned' };
-  }
-
-  const binaries = collectCandidates(id, options);
-  if (!binaries.length) return empty;
-  if (binaries.length === 1 && !options.probeVersion) {
-    const [binary] = binaries;
-    const candidates = [{ binary, version: null, selected: true }];
-    return { ...empty, binary, selection: 'latest', candidates };
-  }
-  return selectLatest(id, binaries, file, options);
-}
-
-export function resolveTargetBinary(targetId) {
-  return resolveTarget(targetId).binary;
-}
-
-export function discoverAllTargets(options = {}) {
+export function discoverAllTargets() {
   const result = {};
-  const probe = options.probeTargetVersion ?? probeTargetVersion;
-  const lookup = { ...options, probeVersion: true };
-  if (options.saveTargetsFile) {
-    lookup.saveTargetsFile = (file) => {
-      lookup.targetsFile = file;
-      options.saveTargetsFile(file);
-    };
-  }
   for (const [id, spec] of Object.entries(CANDIDATE_SPECS)) {
-    const resolved = resolveTarget(id, lookup);
-    const { binary, selection, candidates } = resolved;
-    const installed = isExecutableFile(binary, options);
-    let version = resolved.version;
-    if (installed && selection !== 'latest') version = probe(binary);
+    const { binary, selection } = resolveTarget(id);
+    const installed = !!binary && isExecutableFile(binary);
     result[id] = {
       id,
       phase: spec.phase,
       driverReady: spec.phase === 1,
       installed,
-      binary: installed ? binary : null,
-      version: installed ? version : null,
       selection,
-      candidates,
+      binary: installed ? binary : null,
+      version: installed ? probeTargetVersion(binary) : null,
     };
   }
   return result;

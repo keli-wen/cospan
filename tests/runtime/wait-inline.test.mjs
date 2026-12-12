@@ -84,6 +84,14 @@ test('send/continue/restart --wait settle in one command and propagate exit code
     });
     assert.equal(failWait.code, 3, failWait.stdout);
     assert.doesNotMatch(failWait.stdout, /status=done/);
+    assert.match(failWait.stdout, /model is not supported/);
+    assert.ok(failWait.stdout.includes(FAKE_CODEX), failWait.stdout);
+    assert.match(failWait.stdout, /subscription/);
+    assert.match(failWait.stdout, /cospan doctor --check/);
+    const failedId = /\[cospan\] job (codex-\S+) started/.exec(failWait.stderr)[1];
+    const obs = runCospan(['observe', failedId], { cwd: repo, env });
+    assert.equal(JSON.parse(obs.stdout).status, 'error');
+    assert.ok(Buffer.byteLength(obs.stdout) <= 8192);
 
     // Hard timeout with recorded thread ID settles cleanly to attention (exit 5), not exit 2.
     const timeoutWait = runCospan(

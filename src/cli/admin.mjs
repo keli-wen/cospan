@@ -104,15 +104,6 @@ function printDoctorTargetBlock(id, info, contractReport, pingReport) {
     `  ${id.padEnd(8)} ${statusLabel.padEnd(20)} ` +
       `${info.binary || '-'}${versionSuffix}${selectionSuffix}\n`
   );
-  if (info.candidates?.length > 1) {
-    process.stdout.write('           candidates:\n');
-    for (const candidate of info.candidates) {
-      const version = candidate.version ? ` (${candidate.version})` : '';
-      process.stdout.write(
-        `             ${candidate.selected ? '*' : ' '} ${candidate.binary}${version}\n`
-      );
-    }
-  }
   if (contractReport)
     process.stdout.write(`           contract: ${formatContractLine(contractReport)}\n`);
   if (pingReport) {

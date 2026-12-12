@@ -279,3 +279,27 @@ test(
       assert.match(res.stderr, /terminated by signal SIGKILL/);
     })
 );
+
+test('CLI failures retain the original message and diagnose only relevant errors', () =>
+  withAskRepo(({ repo, cfgDir, baseEnv }) => {
+    const binary = path.join(cfgDir, 'fake-cli.mjs');
+    fs.writeFileSync(binary, 'console.error(process.env.TEST_ERROR); process.exit(1);');
+    for (const [message, expected] of [
+      ['error: unexpected argument --json found', 'latest version'],
+      ['Unauthorized: authentication failed', 'subscription'],
+      ['The model is not supported with this account', 'subscription'],
+      ['Network connection reset', null],
+    ]) {
+      const result = runCospan(['ask', '--to', 'codex', '--prompt', 'hello'], {
+        cwd: repo,
+        env: { ...baseEnv, CODEX_BIN: binary, TEST_ERROR: message },
+      });
+      assert.equal(result.code, 1, result.stderr);
+      assert.ok(result.stderr.includes(message), result.stderr);
+      if (expected) {
+        assert.ok(result.stderr.includes(binary), result.stderr);
+        assert.ok(result.stderr.includes(expected), result.stderr);
+        assert.match(result.stderr, /cospan doctor --check/);
+      } else assert.doesNotMatch(result.stderr, /doctor --check/);
+    }
+  }));

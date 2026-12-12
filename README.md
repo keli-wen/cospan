@@ -274,6 +274,12 @@ Use `/cospan-<harness>` for ad-hoc background dispatches, or save recurring mult
 
 No. Cospan runs locally as a pure ESM Node.js CLI, native plugin, and MCP server on top of the official CLIs you already authenticate (`agy`, `codex`, `claude`, `dsh`, `grok`), reusing your existing subscriptions without proxying credentials.
 
+### Why does Cospan use a different CLI version than my terminal?
+
+Desktop apps and terminals can have different `PATH` settings. Unless you set an override or pin a CLI, Cospan uses the first match on the host’s `PATH`. It won’t switch to a newer desktop copy automatically, since that copy may use a different account or configuration.
+
+Run `cospan doctor --check` in the affected environment to see the selected path, version, and source. For Codex, compare it with `command -v codex` on macOS/Linux or `where.exe codex` on Windows. Set `CODEX_BIN` to the full path you want, or [pin it in `targets.json`](docs/INSTALL_FOR_AGENTS.md#3-verification--optional-smoke-test). If a model is unavailable, update the selected CLI and check that the signed-in account has access.
+
 ### How does Cospan avoid bloating my main context window?
 
 Detached background workers write raw event streams out-of-tree under `~/.cospan/trajectories/`. Your host agent stays unblocked, pulls bounded `<= 8 KiB` `observe` snapshots only when needed, and receives concise final deliverables—or compact L0 git change manifests during `refine()` loops.

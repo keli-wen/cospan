@@ -9,6 +9,7 @@ import {
   wrapPrompt,
 } from './envelope.mjs';
 import { getDriver } from '../drivers/index.mjs';
+import { formatCliFailure } from './diagnostics.mjs';
 import { runStreaming } from './stream-worker.mjs';
 import { buildSpawnCommand, resolveTargetBinary } from '../targets/registry.mjs';
 import {
@@ -220,6 +221,11 @@ function buildWorkerTargetEnv(spec) {
 export async function cmdWorker(jobId) {
   const started = Date.now();
   await runWorkerLifecycle(jobId, {
+    onError({ error, spec }) {
+      if (error.reason === 'target_error' || error.reason === 'missing_result') {
+        error.message = formatCliFailure(error.message, spec.binary);
+      }
+    },
     async run({ job, spec, root, signal }) {
       const driver = getDriver(spec.target);
       const beforePorcelain = gitPorcelain(spec.cwd);

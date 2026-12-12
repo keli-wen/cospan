@@ -151,19 +151,153 @@ export function resolveTargetBinary(targetId) {
   return null;
 }
 
+const NODE_SCRIPT_EXT = /\.(?:mjs|cjs|js)$/i;
+
+function hasNodeShebang(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const buf = Buffer.alloc(256);
+    const bytes = fs.readSync(fd, buf, 0, buf.length, 0);
+    if (bytes < 2 || buf[0] !== 0x23 || buf[1] !== 0x21) return false;
+    const prefix = buf.subarray(0, bytes);
+    const newline = prefix.indexOf(0x0a);
+    if (newline === -1 && bytes === buf.length) return false;
+    const line = prefix.subarray(0, newline === -1 ? bytes : newline).toString('utf8');
+    if (line.includes('\0')) return false;
+    const [interpreter, ...args] = line.slice(2).trim().split(/\s+/);
+    const base = (token) =>
+      path
+        .basename(token)
+        .replace(/\.exe$/i, '')
+        .toLowerCase();
+    // Leave shebangs with interpreter flags to the original launcher.
+    if (base(interpreter) === 'node') return args.length === 0;
+    if (base(interpreter) !== 'env') return false;
+    const command = args[0] === '-S' ? args.slice(1) : args;
+    return command.length === 1 && base(command[0]) === 'node';
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+function resolveShimScript(binary, rel) {
+  const scriptPath = path.resolve(path.dirname(binary), rel);
+  try {
+    if (!fs.statSync(scriptPath).isFile()) return null;
+  } catch {
+    return null;
+  }
+  const ext = path.extname(scriptPath);
+  return NODE_SCRIPT_EXT.test(ext) || (ext === '' && hasNodeShebang(scriptPath))
+    ? scriptPath
+    : null;
+}
+
+const NPM_BOILERPLATE_PREFIX =
+  /^endlocal\s*&\s*goto\s+#_undefined_#\s+2>\s*nul\s*\|\|\s*title\s+%comspec%\s*&/i;
+const SHIM_BOILERPLATE_PATTERNS = [
+  /^echo\s+off$/i,
+  /^rem(?:\s+[^&|<>^()]*)?$/i,
+  /^goto\s+[\w-]+$/i,
+  /^:[\w-]+$/,
+  /^setlocal(?:\s+(?:enable|disable)(?:extensions|delayedexpansion))*$/i,
+  /^endlocal$/i,
+  /^exit\s+\/b(?:\s+(?:\d+|%errorlevel%))?$/i,
+  /^call\s+:[\w-]+$/i,
+  /^if\s+exist\s+"(?:%~dp0|%dp0%)[\\/]*node\.exe"\s*\($/i,
+  /^set\s+(?:dp0=%~dp0|"dp0=%~dp0")$/i,
+  /^set\s+(?:pathext=%pathext:;\.js;=;%|"pathext=%pathext:;\.js;=;%")$/i,
+  /^\)\s*else\s*\(\s*$/i,
+  /^\)$/,
+];
+
+function tokenizeCmdSegment(segment) {
+  const tokens = [];
+  let current = '';
+  let quoted = false;
+  let started = false;
+  for (const ch of segment) {
+    if (ch === '"') {
+      quoted = !quoted;
+      started = true;
+      continue;
+    }
+    if (!quoted && /\s/.test(ch)) {
+      if (started) {
+        tokens.push(current);
+        current = '';
+        started = false;
+      }
+      continue;
+    }
+    current += ch;
+    started = true;
+  }
+  if (quoted) return null;
+  if (started) tokens.push(current);
+  return tokens;
+}
+
+function readShimInvocation(text) {
+  let nodeProgram = '';
+  let command = null;
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim().replace(/^@\s*/, '');
+    if (!line || SHIM_BOILERPLATE_PATTERNS.some((pattern) => pattern.test(line))) continue;
+    const assignment = /^set\s+(?:"_prog=([^"]+)"|_prog=(?:"([^"]+)"|(\S+)))$/i.exec(line);
+    if (assignment) {
+      nodeProgram = assignment[1] ?? assignment[2] ?? assignment[3];
+      if (!isNodeProgramToken(nodeProgram)) return null;
+      continue;
+    }
+    if (command !== null || !line.includes('%*')) return null;
+    command = line;
+  }
+  return command ? { command, nodeProgram } : null;
+}
+
+function isNodeProgramToken(token, nodeProgram = '') {
+  const program = /^%_prog%$/i.test(token) ? nodeProgram : token;
+  return /^(?:node(?:\.exe)?|(?:%~dp0|%dp0%)[\\/]*node\.exe)$/i.test(program);
+}
+
+function shimScriptRel(token) {
+  const match = /^(?:%~dp0|%dp0%)[\\/]*([^\\/].*)$/i.exec(token);
+  if (!match || /[%!:]/.test(match[1])) return null;
+  return match[1].replaceAll('\\', '/');
+}
+
+function parseShimCommand(command, nodeProgram) {
+  const invocation = /^(.+?)\s+%\*(?:\s*&\s*@?exit\s+\/b\s+%errorlevel%)?$/i.exec(command);
+  if (!invocation) return null;
+  const head = invocation[1].replace(NPM_BOILERPLATE_PREFIX, '').trim();
+  if (/[&|<>^]/.test(head)) return null;
+  const tokens = tokenizeCmdSegment(head);
+  if (!tokens || tokens.length < 2) return null;
+  const [program, ...nodeArgs] = tokens;
+  if (!isNodeProgramToken(program, nodeProgram)) return null;
+  const rel = shimScriptRel(nodeArgs.pop());
+  if (!rel || !nodeArgs.every((arg) => arg.startsWith('-') && !/[%!]/.test(arg))) return null;
+  return { rel, nodeArgs };
+}
+
 function unwrapNodeCmdShim(binary) {
   let fd;
   try {
     fd = fs.openSync(binary, 'r');
     const buf = Buffer.alloc(4096);
     const bytes = fs.readSync(fd, buf, 0, buf.length, 0);
-    const text = buf.subarray(0, bytes).toString('utf8');
-    if (!/node|%_prog%/i.test(text)) return null;
-    const match = /%(?:~)?dp0%[\\/]*([^"%*\r\n]+?\.(?:mjs|cjs|js))"?\s+%\*/i.exec(text);
-    if (!match) return null;
-    const rel = match[1].replaceAll('\\', '/').replace(/^\/+/, '');
-    const scriptPath = path.resolve(path.dirname(binary), rel);
-    return fs.existsSync(scriptPath) ? scriptPath : null;
+    // Require the whole shim so a truncated read cannot hide other commands.
+    if (bytes === buf.length) return null;
+    const invocation = readShimInvocation(buf.subarray(0, bytes).toString('utf8'));
+    if (!invocation) return null;
+    const parsed = parseShimCommand(invocation.command, invocation.nodeProgram);
+    if (!parsed) return null;
+    const scriptPath = resolveShimScript(binary, parsed.rel);
+    return scriptPath ? { scriptPath, nodeArgs: parsed.nodeArgs } : null;
   } catch {
     return null;
   } finally {
@@ -207,7 +341,7 @@ export function buildSpawnCommand(binary, args, platform = process.platform, env
     if (unwrapped) {
       return {
         cmd: process.execPath,
-        args: [unwrapped, ...args],
+        args: [...unwrapped.nodeArgs, unwrapped.scriptPath, ...args],
         windowsVerbatimArguments: false,
       };
     }

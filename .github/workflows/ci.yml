@@ -38,6 +38,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
+      - run: npm run verify:package
       - run: npm test
 
   test-windows:
@@ -54,5 +55,6 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
+      - run: npm run verify:package
       # Each test file can launch several workers and hold open directory handles.
       - run: node tests/run.mjs --test-timeout=240000 --test-concurrency=2

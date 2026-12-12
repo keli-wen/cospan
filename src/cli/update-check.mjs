@@ -1,12 +1,14 @@
 import fs from 'node:fs';
-import { COSPAN_BIN_PATH, PACKAGE_VERSION } from '../runtime/targets/package-bin.mjs';
+import { COSPAN_BIN_PATH, PACKAGE_ROOT, PACKAGE_VERSION } from '../runtime/targets/package-bin.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { BUILTIN_CONFIG, cospanHomeDir } from '../runtime/targets/config.mjs';
 
-export const DEFAULT_UPDATE_URL =
-  'https://raw.githubusercontent.com/keli-wen/cospan/master/package.json';
+export const IS_NPM_INSTALL = path.basename(path.dirname(PACKAGE_ROOT)) === 'node_modules';
+export const DEFAULT_UPDATE_URL = IS_NPM_INSTALL
+  ? 'https://registry.npmjs.org/cospan/latest'
+  : 'https://raw.githubusercontent.com/keli-wen/cospan/master/package.json';
 export const DEFAULT_UPDATE_TTL_MS = 24 * 60 * 60 * 1000;
 export const DEFAULT_NOTIFY_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 const DEFAULT_FETCH_TIMEOUT_MS = 1500;
@@ -46,7 +48,7 @@ export function compareSemver(a, b) {
 }
 
 export function updateCheckCachePath() {
-  return path.join(cospanHomeDir(), 'update-check.json');
+  return path.join(cospanHomeDir(), IS_NPM_INSTALL ? 'update-check-npm.json' : 'update-check.json');
 }
 
 export function isUpdateCheckDisabled(config = null) {

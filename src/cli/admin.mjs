@@ -20,12 +20,14 @@ import {
   workspaceTrajectoryDir,
   writeConfigTemplate,
 } from '../runtime/targets/config.mjs';
+import { COSPAN_BIN_PATH, PACKAGE_VERSION } from '../runtime/targets/package-bin.mjs';
 import { die } from '../runtime/jobs/contract.mjs';
 import { repoRoot } from '../runtime/jobs/store.mjs';
 import {
   checkForUpdate,
   detectStaleConfigOverrides,
   formatUpdateStatusLine,
+  IS_NPM_INSTALL,
 } from './update-check.mjs';
 
 function pingTarget(targetId, binary, config) {
@@ -149,6 +151,11 @@ export async function cmdDoctor(opts) {
   if (contractCheck && !contractCheck.allOk) process.exitCode = 1;
 
   const updateInfo = await checkForUpdate({ offline: Boolean(opts.offline), config });
+  const installation = {
+    version: PACKAGE_VERSION,
+    source: IS_NPM_INSTALL ? 'npm' : 'checkout/plugin',
+    bin: COSPAN_BIN_PATH,
+  };
   const pings = {};
   if (opts.ping) {
     const active = listActiveTargetIds().filter((id) => discovered[id]?.installed);
@@ -160,6 +167,7 @@ export async function cmdDoctor(opts) {
   }
   if (opts.json) {
     const out = {
+      installation,
       targets: discovered,
       proxy_env: proxyInfo,
       update: updateInfo,
@@ -174,6 +182,9 @@ export async function cmdDoctor(opts) {
   }
 
   process.stdout.write('cospan doctor — Target Harness Inventory\n\n');
+  process.stdout.write(
+    `  cospan   ${installation.version} (${installation.source}) ${installation.bin}\n`
+  );
   for (const [id, info] of Object.entries(discovered)) {
     printDoctorTargetBlock(id, info, contractCheck?.contracts?.[id], pings[id]);
   }
@@ -183,6 +194,15 @@ export async function cmdDoctor(opts) {
       `\nProxy variables set. NO_PROXY is missing ${proxyInfo.missingLoopback.join(', ')}.\n` +
         `  cospan automatically exempts ${LOOPBACK_NO_PROXY_HOSTS.join(',')} for spawned targets ` +
         '(disable with COSPAN_LOOPBACK_NO_PROXY=0).\n'
+    );
+  }
+  if (updateInfo.update_available) {
+    process.stdout.write(
+      IS_NPM_INSTALL
+        ? '  Global: npm install -g cospan@latest\n' +
+            '  Project: npm install -D cospan@latest\n' +
+            '  One-off: npx cospan@latest doctor\n'
+        : '  Upgrade through your plugin manager or update your Git checkout.\n'
     );
   }
   printStaleOverridesWarning(staleOverrides);

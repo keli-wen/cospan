@@ -164,6 +164,16 @@ export default async ({ prompt: taskPrompt }) => {
 
 需要 **Node.js `>= 20.6`** 以及你想调用的命令行工具（`agy`、`claude`、`codex`、`dsh`、`grok` 装了哪几个就能连哪几个）。
 
+**独立 CLI 和 Flow 库（从 v0.2.4 发布到 npm 后可用）**
+
+```bash
+npx cospan@latest doctor       # 临时体验
+npm install -g cospan         # 全局安装 CLI
+npm install -D cospan         # 或在项目中使用 cospan/flow
+```
+
+按需选择其中一条命令。运行 `cospan doctor`（项目内用 `npx cospan doctor`）可查看实际版本和路径。全局升级用 `npm install -g cospan@latest`，项目内升级用 `npm install -D cospan@latest`。npm 安装不会修改宿主插件、Skills 或 MCP 注册。如需这些集成，请按下方说明安装。
+
 > [!TIP]
 > <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **推荐方式：直接让 AI 帮你安装**。把下面这段话发给你正在用的任意 Coding Agent，它会自动识别你的系统与客户端完成安装并做体检：
 >

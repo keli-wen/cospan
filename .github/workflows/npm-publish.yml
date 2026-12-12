@@ -1,0 +1,63 @@
+name: Publish cospan to npm
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+
+jobs:
+  package:
+    if: github.repository == 'keli-wen/cospan' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check stable release tag and minimum npm version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { compareSemver } from './src/cli/update-check.mjs';
+          const { name, version } = JSON.parse(readFileSync('package.json'));
+          if (name !== 'cospan' || process.env.TAG !== 'v' + version ||
+              !/^\d+\.\d+\.\d+$/.test(version) || compareSemver(version, '0.2.4') < 0) {
+            throw new Error('Expected a matching stable cospan release from v0.2.4 onwards');
+          }
+          JS
+      - run: npm ci
+      - run: npm test
+      - run: npm run verify:package -- "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cospan-npm
+          path: ${{ runner.temp }}/cospan-*.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    # Bootstrap the package manually from the verified v0.2.4 artifact.
+    if: github.event.release.tag_name != 'v0.2.4'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: cospan-npm
+      - run: npm publish ./cospan-*.tgz --access public --ignore-scripts

@@ -164,6 +164,16 @@ export default async ({ prompt: taskPrompt }) => {
 
 Requires **Node.js `>= 20.6`** plus whichever coding agent CLIs you want to connect (`agy`, `claude`, `codex`, `dsh`, `grok`).
 
+**Standalone CLI and Flow library (starting with the npm release of v0.2.4)**
+
+```bash
+npx cospan@latest doctor       # Try once
+npm install -g cospan         # Install the CLI globally
+npm install -D cospan         # Or add cospan/flow to a project
+```
+
+Choose the command that fits your use case. Run `cospan doctor` (or `npx cospan doctor` in a project) to see the active version and path. To upgrade, use `npm install -g cospan@latest` or `npm install -D cospan@latest` in the project. npm leaves host plugins, skills and MCP registration alone. For those integrations, follow the host instructions below.
+
 > [!TIP]
 > <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **Recommended — For agents:** Paste this into any coding agent to let it detect your environment, install Cospan, and verify CLI contracts automatically:
 >

@@ -52,7 +52,9 @@
     "developer-tools"
   ],
   "files": [
-    "assets/",
+    "assets/icon.svg",
+    "assets/icon-128.png",
+    "assets/icon-512.png",
     "bin/",
     "src/",
     "web/",
@@ -81,6 +83,7 @@
     }
   },
   "scripts": {
+    "verify:package": "node scripts/verify-package.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

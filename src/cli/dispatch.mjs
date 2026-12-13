@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { getDriver } from '../runtime/drivers/index.mjs';
 import { buildSpawnCommand, resolveTargetBinary } from '../runtime/targets/registry.mjs';
+import { buildTargetEnv } from '../runtime/targets/spawn-env.mjs';
 import { loadEffectiveConfig, resolveEffectivePermissions } from '../runtime/targets/config.mjs';
 import { DEFAULT_ASK_TIMEOUT, die, durationToMs } from '../runtime/jobs/contract.mjs';
 import {
@@ -152,6 +153,7 @@ function runForegroundChild(spawnCmd, { cwd, stdinText, driverId, timeout, timeo
     try {
       child = spawn(spawnCmd.cmd, spawnCmd.args, {
         cwd,
+        env: buildTargetEnv(process.env),
         stdio: [hasStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
         windowsHide: true,
         windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),

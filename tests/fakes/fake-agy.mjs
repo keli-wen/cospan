@@ -49,6 +49,8 @@ function appendEventLog(phase) {
   const entry = {
     phase,
     tag: process.env.FAKE_AGY_TAG || '',
+    NO_PROXY: process.env.NO_PROXY,
+    no_proxy: process.env.no_proxy,
     pid: process.pid,
     ts: Date.now(),
   };

@@ -7,6 +7,11 @@ import { runInstall } from '../hosts/install/installer.mjs';
 import { excerpt } from '../runtime/observation.mjs';
 import { buildSpawnCommand, discoverAllTargets } from '../runtime/targets/registry.mjs';
 import {
+  buildTargetEnv,
+  inspectProxyEnv,
+  LOOPBACK_NO_PROXY_HOSTS,
+} from '../runtime/targets/spawn-env.mjs';
+import {
   cospanHomeDir,
   globalConfigFilePath,
   loadEffectiveConfig,
@@ -43,6 +48,7 @@ function pingTarget(targetId, binary, config) {
   return new Promise((resolve) => {
     const child = spawn(spawnCmd.cmd, spawnCmd.args, {
       cwd: inv.cwd || workspace,
+      env: buildTargetEnv(process.env),
       windowsHide: true,
       windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
       stdio: [inv.stdinText !== null ? 'pipe' : 'ignore', 'pipe', 'pipe'],
@@ -132,6 +138,7 @@ function printStaleOverridesWarning(staleOverrides) {
 }
 
 export async function cmdDoctor(opts) {
+  const proxyInfo = inspectProxyEnv(process.env);
   const discovered = discoverAllTargets();
   const { config, overrides } = loadEffectiveConfig({
     workspaceRoot: repoRoot(),
@@ -154,6 +161,7 @@ export async function cmdDoctor(opts) {
   if (opts.json) {
     const out = {
       targets: discovered,
+      proxy_env: proxyInfo,
       update: updateInfo,
       stale_overrides: staleOverrides,
       ...(contractCheck
@@ -170,6 +178,13 @@ export async function cmdDoctor(opts) {
     printDoctorTargetBlock(id, info, contractCheck?.contracts?.[id], pings[id]);
   }
   process.stdout.write(`\n  update   ${formatUpdateStatusLine(updateInfo)}\n`);
+  if (proxyInfo.needsHint) {
+    process.stdout.write(
+      `\nProxy variables set. NO_PROXY is missing ${proxyInfo.missingLoopback.join(', ')}.\n` +
+        `  cospan automatically exempts ${LOOPBACK_NO_PROXY_HOSTS.join(',')} for spawned targets ` +
+        '(disable with COSPAN_LOOPBACK_NO_PROXY=0).\n'
+    );
+  }
   printStaleOverridesWarning(staleOverrides);
 }
 

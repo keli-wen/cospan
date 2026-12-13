@@ -12,6 +12,7 @@ import { getDriver } from '../drivers/index.mjs';
 import { formatCliFailure } from './diagnostics.mjs';
 import { runStreaming } from './stream-worker.mjs';
 import { buildSpawnCommand, resolveTargetBinary } from '../targets/registry.mjs';
+import { buildTargetEnv } from '../targets/spawn-env.mjs';
 import {
   loadEffectiveConfig,
   resolveEffectivePermissions,
@@ -214,8 +215,8 @@ function buildWorkerTargetEnv(spec) {
   const flowEnv = spec.flow_id
     ? { COSPAN_FLOW_ID: spec.flow_id, COSPAN_PARENT_JOB_ID: spec.id }
     : null;
-  if (!flowEnv && !spec.env) return process.env;
-  return { ...process.env, ...flowEnv, ...spec.env };
+  const overrides = flowEnv || spec.env ? { ...flowEnv, ...spec.env } : null;
+  return buildTargetEnv(process.env, overrides);
 }
 
 export async function cmdWorker(jobId) {

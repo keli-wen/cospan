@@ -10,16 +10,16 @@
 ### Example (Before → After)
 
 <!--
-  Show the smallest concrete CUJ, CLI command, MCP call, or input → output snippet that makes the change obvious at a glance.
+  Choose the clearest representation for the change (never fall back to hand-wavy protocol pseudo-code):
+  - Concrete CLI/JSON I/O delta → short real command/output snippet.
+  - Clear flow, routing, or state-transition delta → GitHub-native ```mermaid diagram.
+  - Complex multi-component mechanism or UI delta → attach a clear Before → After diagram image or screenshot directly in the PR description (GitHub attachment; do not commit one-off PR images to the repo).
+    For agent-generated diagrams: prefer Codex `$imagegen` first, then Nano Banana; if neither is available (or Mermaid already communicates it cleanly), use ```mermaid instead of pseudo-code.
   (Delete this subsection only for pure internal chores with zero user-visible or workflow-visible delta.)
 -->
 
 ```text
-# Before:
-...
-
-# After:
-...
+# Replace with a short real I/O snippet, a mermaid diagram, or an uploaded Before → After image/screenshot
 ```
 
 ## Trade-offs & Boundaries (Optional)

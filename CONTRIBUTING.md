@@ -131,10 +131,10 @@ Follow this deterministic checklist when cutting a `vX.Y.Z` release (see [`docs/
    - Squash-merge the release PR, fast-forward `master`, and push an annotated tag:
      `git tag -a vX.Y.Z -m "cospan vX.Y.Z" && git push origin vX.Y.Z`
    - Publish the GitHub Release via `gh release create vX.Y.Z --title "cospan vX.Y.Z — <headline>" ...`, rewriting relative links (`releases/assets/...` to `https://raw.githubusercontent.com/keli-wen/cospan/vX.Y.Z/releases/assets/cospan-X.Y.Z-overview.png` and repo docs to `blob/vX.Y.Z/...`) so they render on GitHub's Releases page, and ending with `**Full Changelog**: https://github.com/keli-wen/cospan/compare/vPREV...vX.Y.Z`.
-6. **Publish npm from the same release tag** (starting with `v0.2.4`):
-   - Run `npm run verify:package` before tagging. This stages the package with tag-specific README image URLs, installs the archive offline and checks the CLI, library imports, update cache isolation, read-only host installation (POSIX), temporary npx guard and a fake agent request. Publish the verified archive so npm receives the rewritten image URLs. Pass an existing output directory after `--` to retain the tarball.
-   - Publishing a stable GitHub Release triggers [npm-publish.yml](.github/workflows/npm-publish.yml). The workflow checks the tag against the package version, runs tests and uploads the verified tarball as `cospan-npm`. Drafts and prereleases do not publish to npm.
-   - **First release only** (`v0.2.4`): the automatic publish job skips this tag. Download the `cospan-npm` artifact from the successful release run in `keli-wen/cospan`, unzip it and run the following in the extracted directory with an authenticated npm account and 2FA. Confirm the package name is still available before publishing.
+6. **Publish npm from the same release tag** (`v0.2.4+`):
+   - Run `npm run verify:package` before tagging (pass an existing directory after `--` to keep the verified tarball with tag-pinned README image URLs).
+   - Publishing a stable GitHub Release triggers [npm-publish.yml](.github/workflows/npm-publish.yml), which checks the tag/version, runs tests, and uploads `cospan-npm` (drafts and prereleases are skipped).
+   - **First release only (`v0.2.4`)**: automated publish skips this tag. Download and unzip the `cospan-npm` artifact from the release run, confirm the package name is available, and publish manually with an authenticated npm account + 2FA:
 
      ```bash
      npm whoami --registry=https://registry.npmjs.org
@@ -142,5 +142,5 @@ Follow this deterministic checklist when cutting a `vX.Y.Z` release (see [`docs/
      npm publish ./cospan-0.2.4.tgz --access public --registry=https://registry.npmjs.org
      ```
 
-   - Before the next stable release, configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) in the package settings for GitHub Actions, owner `keli-wen`, repository `cospan`, workflow `npm-publish.yml`, no environment, with publish permission. Configure it within two days of the first automated publish so the initial trust configuration stays valid. Subsequent stable releases publish the tested archive via OIDC.
-   - Verify `npm view cospan@X.Y.Z version dist.integrity` and `npx --yes cospan@X.Y.Z --version`. If a publish fails, check the registry before retrying. A published version cannot be replaced.
+   - Before the next stable release (and within two days of the first automated publish), configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for GitHub Actions (`keli-wen/cospan`, workflow `npm-publish.yml`, no environment, publish permission) so subsequent stable releases publish the verified archive via OIDC.
+   - Verify `npm view cospan@X.Y.Z version dist.integrity` and `npx --yes cospan@X.Y.Z --version`. Check the registry before retrying a failed publish. Published versions cannot be replaced.

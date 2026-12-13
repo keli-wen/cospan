@@ -6,8 +6,7 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: npm-publish
+concurrency: npm-publish
 
 jobs:
   package:
@@ -21,22 +20,11 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Check stable release tag and minimum npm version
-        env:
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          node --input-type=module <<'JS'
-          import { readFileSync } from 'node:fs';
-          import { compareSemver } from './src/cli/update-check.mjs';
-          const { name, version } = JSON.parse(readFileSync('package.json'));
-          if (name !== 'cospan' || process.env.TAG !== 'v' + version ||
-              !/^\d+\.\d+\.\d+$/.test(version) || compareSemver(version, '0.2.4') < 0) {
-            throw new Error('Expected a matching stable cospan release from v0.2.4 onwards');
-          }
-          JS
       - run: npm ci
       - run: npm test
       - run: npm run verify:package -- "$RUNNER_TEMP"
+        env:
+          COSPAN_RELEASE_TAG: ${{ github.event.release.tag_name }}
       - uses: actions/upload-artifact@v4
         with:
           name: cospan-npm

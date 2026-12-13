@@ -21,16 +21,10 @@ Follow the section matching the host harness you are currently running inside (o
 - **DeepSeek Harness (`dsh`)** — you run inside DeepSeek Harness (Desktop or Web), have `plugin_manager` or `dsh plugin`, and invoke `/cospan-*` skills → **Section 2d**
 - **Grok Build (`grok`)** — you run inside xAI Grok Build CLI and manage plugins via `grok plugin` → **Section 2e**
 
-### npm CLI and optional host installation (from v0.2.4)
+### npm CLI & optional host install (`v0.2.4+`)
 
-For a standalone CLI, run `npm install -g cospan@latest` once the official package is available. Verify with `cospan doctor --check`. For a temporary check, use `npx cospan@latest doctor`. The temporary npx cache cannot back a persistent host installation.
-
-For a new npm-managed Antigravity or Codex integration, run **only** the requested host command after global installation:
-
-- Antigravity: `cospan install --host agy`
-- Codex: `cospan install --host codex` (registers `cospan@cospan-local`)
-
-Repeat the global install and the same host command on upgrade, then restart the host and continue with verification in Section 3. Keep existing marketplace installs on their original channel to avoid duplicate plugins. For other hosts, or if npm is unavailable, use the instructions below.
+- **Standalone CLI:** `npm install -g cospan@latest` (verify with `cospan doctor --check`), or `npx cospan@latest doctor` for a one-off check (temporary `npx` cache cannot back persistent host plugins).
+- **Optional host integration (new npm-managed installs only):** after global install, run **only** the requested host — `cospan install --host agy` (Antigravity) or `cospan install --host codex` (Codex, registers `cospan@cospan-local`). On upgrade, repeat the global install and the same host command, restart the host, and verify via Section 3. Keep existing marketplace installs on their original channel.
 
 ## 2a. Antigravity (`agy`) — Install / Upgrade
 

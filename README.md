@@ -164,17 +164,15 @@ export default async ({ prompt: taskPrompt }) => {
 
 Requires **Node.js `>= 20.6`** plus whichever coding agent CLIs you want to connect (`agy`, `claude`, `codex`, `dsh`, `grok`).
 
-**Standalone CLI and Flow library (starting with the npm release of v0.2.4)**
+**Standalone CLI & Flow library (npm, `v0.2.4+`)**
 
 ```bash
-npx cospan@latest doctor       # Try once
-npm install -g cospan         # Install the CLI globally
-npm install -D cospan         # Or add cospan/flow to a project
+npx cospan@latest doctor       # Try once (temporary npx cache cannot install persistent plugins)
+npm install -g cospan         # Global CLI (upgrade: npm install -g cospan@latest)
+npm install -D cospan         # Project cospan/flow library
 ```
 
-Choose the command that fits your use case. Run `cospan doctor` (or `npx cospan doctor` in a project) to see the active version and path. To upgrade, use `npm install -g cospan@latest` or `npm install -D cospan@latest` in the project. npm leaves host plugins, skills and MCP registration alone. For those integrations, follow the host instructions below.
-
-After a global install, run `cospan install --host agy` for Antigravity or `cospan install --host codex` for the local Codex marketplace. Repeat the same host command after upgrading and restart the host. Keep existing marketplace plugins on their original channel to avoid duplicates. Cospan blocks persistent plugin installation from the temporary npx cache because clearing it would break plugin paths.
+Run `cospan doctor` to check the active version and path. npm does not touch host plugins, skills, or MCP. After a global install, optionally run `cospan install --host agy` or `cospan install --host codex` (re-run and restart the host after upgrades, and keep existing marketplace plugins on their original channel).
 
 > [!TIP]
 > <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **Recommended — For agents:** Paste this into any coding agent to let it detect your environment, install Cospan, and verify CLI contracts automatically:

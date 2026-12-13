@@ -20,11 +20,7 @@ import {
   workspaceTrajectoryDir,
   writeConfigTemplate,
 } from '../runtime/targets/config.mjs';
-import {
-  COSPAN_BIN_PATH,
-  IS_NPM_INSTALL,
-  PACKAGE_VERSION,
-} from '../runtime/targets/package-bin.mjs';
+import { COSPAN_BIN_PATH, IS_NPM_INSTALL } from '../runtime/targets/package-bin.mjs';
 import { die } from '../runtime/jobs/contract.mjs';
 import { repoRoot } from '../runtime/jobs/store.mjs';
 import {
@@ -155,7 +151,7 @@ export async function cmdDoctor(opts) {
 
   const updateInfo = await checkForUpdate({ offline: Boolean(opts.offline), config });
   const installation = {
-    version: PACKAGE_VERSION,
+    version: updateInfo.current_version,
     source: IS_NPM_INSTALL ? 'npm' : 'checkout/plugin',
     bin: COSPAN_BIN_PATH,
   };
@@ -199,15 +195,8 @@ export async function cmdDoctor(opts) {
         '(disable with COSPAN_LOOPBACK_NO_PROXY=0).\n'
     );
   }
-  if (updateInfo.update_available) {
-    process.stdout.write(
-      IS_NPM_INSTALL
-        ? '  Global: npm install -g cospan@latest\n' +
-            '  Refresh npm-installed plugins: cospan install --host agy (or codex)\n' +
-            '  Project: npm install -D cospan@latest\n' +
-            '  One-off: npx cospan@latest doctor\n'
-        : '  Upgrade through your plugin manager or update your Git checkout.\n'
-    );
+  if (IS_NPM_INSTALL && updateInfo.update_available) {
+    process.stdout.write('  Global CLI upgrade: npm install -g cospan@latest\n');
   }
   printStaleOverridesWarning(staleOverrides);
 }

@@ -164,16 +164,6 @@ export default async ({ prompt: taskPrompt }) => {
 
 Requires **Node.js `>= 20.6`** plus whichever coding agent CLIs you want to connect (`agy`, `claude`, `codex`, `dsh`, `grok`).
 
-**Standalone CLI & Flow library (npm, `v0.2.4+`)**
-
-```bash
-npx cospan@latest doctor       # Try once (temporary npx cache cannot install persistent plugins)
-npm install -g cospan         # Global CLI (upgrade: npm install -g cospan@latest)
-npm install -D cospan         # Project cospan/flow library
-```
-
-Run `cospan doctor` to check the active version and path. npm does not touch host plugins, skills, or MCP. After a global install, optionally run `cospan install --host agy` or `cospan install --host codex` (re-run and restart the host after upgrades, and keep existing marketplace plugins on their original channel).
-
 > [!TIP]
 > <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **Recommended — For agents:** Paste this into any coding agent to let it detect your environment, install Cospan, and verify CLI contracts automatically:
 >
@@ -185,6 +175,13 @@ Run `cospan doctor` to check the active version and path. npm does not touch hos
 
 <details>
 <summary>Manual install (per harness)</summary>
+
+**CLI (npm, v0.2.4+)**
+
+```bash
+npm install -g cospan
+cospan doctor
+```
 
 **Antigravity (`agy`)**
 

@@ -6,6 +6,10 @@ const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const PACKAGE_ROOT = path.resolve(SELF_DIR, '..', '..', '..');
 export const COSPAN_BIN_PATH = path.join(PACKAGE_ROOT, 'bin', 'cospan.mjs');
 
+export const IS_NPM_INSTALL = path.basename(path.dirname(PACKAGE_ROOT)) === 'node_modules';
+export const IS_NPX_CACHE =
+  IS_NPM_INSTALL && path.basename(path.resolve(PACKAGE_ROOT, '../../..')) === '_npx';
+
 function readPackageVersion() {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'));

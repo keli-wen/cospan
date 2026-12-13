@@ -174,6 +174,8 @@ npm install -D cospan         # Or add cospan/flow to a project
 
 Choose the command that fits your use case. Run `cospan doctor` (or `npx cospan doctor` in a project) to see the active version and path. To upgrade, use `npm install -g cospan@latest` or `npm install -D cospan@latest` in the project. npm leaves host plugins, skills and MCP registration alone. For those integrations, follow the host instructions below.
 
+After a global install, run `cospan install --host agy` for Antigravity or `cospan install --host codex` for the local Codex marketplace. Repeat the same host command after upgrading and restart the host. Keep existing marketplace plugins on their original channel to avoid duplicates. Cospan blocks persistent plugin installation from the temporary npx cache because clearing it would break plugin paths.
+
 > [!TIP]
 > <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **Recommended — For agents:** Paste this into any coding agent to let it detect your environment, install Cospan, and verify CLI contracts automatically:
 >

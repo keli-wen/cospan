@@ -20,14 +20,17 @@ import {
   workspaceTrajectoryDir,
   writeConfigTemplate,
 } from '../runtime/targets/config.mjs';
-import { COSPAN_BIN_PATH, PACKAGE_VERSION } from '../runtime/targets/package-bin.mjs';
+import {
+  COSPAN_BIN_PATH,
+  IS_NPM_INSTALL,
+  PACKAGE_VERSION,
+} from '../runtime/targets/package-bin.mjs';
 import { die } from '../runtime/jobs/contract.mjs';
 import { repoRoot } from '../runtime/jobs/store.mjs';
 import {
   checkForUpdate,
   detectStaleConfigOverrides,
   formatUpdateStatusLine,
-  IS_NPM_INSTALL,
 } from './update-check.mjs';
 
 function pingTarget(targetId, binary, config) {
@@ -200,6 +203,7 @@ export async function cmdDoctor(opts) {
     process.stdout.write(
       IS_NPM_INSTALL
         ? '  Global: npm install -g cospan@latest\n' +
+            '  Refresh npm-installed plugins: cospan install --host agy (or codex)\n' +
             '  Project: npm install -D cospan@latest\n' +
             '  One-off: npx cospan@latest doctor\n'
         : '  Upgrade through your plugin manager or update your Git checkout.\n'
@@ -317,7 +321,7 @@ export function cmdInstall(opts) {
     } else if (r.host === 'codex') {
       const regStatus = formatCodexRegistrationStatus(r.registration);
       process.stdout.write(
-        `Generated Codex host bundle -> ${r.packageRoot} (marketplace: ${r.marketplaceRoot})\n` +
+        `Generated Codex marketplace -> ${r.marketplaceRoot}\n` +
           `  skills: ${r.skills.join(', ')}\n` +
           `  codex plugin registration: ${regStatus}\n`
       );

@@ -15,6 +15,8 @@ import { renderCodexDrawReference } from './codex-draw-reference.mjs';
 import { renderAgyFlowSkill, renderCodexFlowSkill } from './flow-skill-template.mjs';
 import {
   COSPAN_BIN_PATH,
+  IS_NPM_INSTALL,
+  IS_NPX_CACHE,
   PACKAGE_ROOT,
   PACKAGE_VERSION,
 } from '../../runtime/targets/package-bin.mjs';
@@ -326,10 +328,9 @@ function registerCodexLocalMarketplace(codexBin, marketplaceRoot) {
   return registration;
 }
 
-/**
- * Generate the Codex plugin bundle in `packageRoot` and local marketplace
- * (`~/.cospan/codex-marketplace`).
- */
+// Only a source checkout owns mutable generated files. Git worktrees have a .git file.
+const sourceCheckout = !IS_NPM_INSTALL && fs.existsSync(path.join(PACKAGE_ROOT, '.git'));
+
 export function installForCodexHost({
   discovered,
   force = false,
@@ -339,18 +340,20 @@ export function installForCodexHost({
   marketplaceRoot = process.env.COSPAN_CODEX_MARKETPLACE_DIR ||
     path.join(cospanHomeDir(), 'codex-marketplace'),
 }) {
-  const mountedTargets = writeCodexBundleAtRoot({
-    bundleRoot: packageRoot,
-    discovered,
-    force,
-    cospanBin: '<skill-dir>/../../bin/cospan.mjs',
-  });
+  if (sourceCheckout || packageRoot !== PACKAGE_ROOT) {
+    writeCodexBundleAtRoot({
+      bundleRoot: packageRoot,
+      discovered,
+      force,
+      cospanBin: '<skill-dir>/../../bin/cospan.mjs',
+    });
+  }
 
   const marketPluginRoot = path.join(marketplaceRoot, 'plugins', 'cospan');
   fs.rmSync(marketPluginRoot, { recursive: true, force: true });
   fs.mkdirSync(marketPluginRoot, { recursive: true });
   const useLauncher = process.platform !== 'win32';
-  writeCodexBundleAtRoot({
+  const mountedTargets = writeCodexBundleAtRoot({
     bundleRoot: marketPluginRoot,
     discovered,
     force,
@@ -408,9 +411,14 @@ function rememberTargets(discovered) {
 }
 
 export function runInstall({ host = 'all', force = false, registerWithCodexCli = true } = {}) {
-  try {
-    syncDshClient();
-  } catch {}
+  if (IS_NPX_CACHE) {
+    throw new Error(
+      'Cannot install persistent plugins from the temporary npx cache. ' +
+        'Run npm install -g cospan@latest, then cospan install --host ' +
+        host
+    );
+  }
+  if (sourceCheckout) syncDshClient();
   const configFile = ensureDefaultGlobalConfig();
   const discovered = discoverAllTargets();
   const targetsPath = rememberTargets(discovered);

@@ -21,6 +21,17 @@ Follow the section matching the host harness you are currently running inside (o
 - **DeepSeek Harness (`dsh`)** — you run inside DeepSeek Harness (Desktop or Web), have `plugin_manager` or `dsh plugin`, and invoke `/cospan-*` skills → **Section 2d**
 - **Grok Build (`grok`)** — you run inside xAI Grok Build CLI and manage plugins via `grok plugin` → **Section 2e**
 
+### npm CLI and optional host installation (from v0.2.4)
+
+For a standalone CLI, run `npm install -g cospan@latest` once the official package is available. Verify with `cospan doctor --check`. For a temporary check, use `npx cospan@latest doctor`. The temporary npx cache cannot back a persistent host installation.
+
+For a new npm-managed Antigravity or Codex integration, run **only** the requested host command after global installation:
+
+- Antigravity: `cospan install --host agy`
+- Codex: `cospan install --host codex` (registers `cospan@cospan-local`)
+
+Repeat the global install and the same host command on upgrade, then restart the host and continue with verification in Section 3. Keep existing marketplace installs on their original channel to avoid duplicate plugins. For other hosts, or if npm is unavailable, use the instructions below.
+
 ## 2a. Antigravity (`agy`) — Install / Upgrade
 
 **Install** (or point `COSPAN_REPO` to a user-provided local checkout path):
@@ -150,7 +161,7 @@ Restart Grok Build afterwards so the bundled `skills/` and `cospan` MCP server l
 ## 3. Verification & Optional Smoke Test
 
 1. **Zero-token CLI & contract verification (run this automatically):**
-   Locate the installed `cospan` root (`~/.cospan/repo` for `agy`; `installPath` from `~/.claude/plugins/installed_plugins.json` for `claude`; `codex plugin list` path for `codex`) and run:
+   For a global npm installation run `cospan doctor --check`. Otherwise, locate the installed `cospan` root (`~/.cospan/repo` for `agy`; `installPath` from `~/.claude/plugins/installed_plugins.json` for `claude`; `codex plugin list` path for `codex`) and run:
 
    ```bash
    node "<cospan-root>/bin/cospan.mjs" doctor --check

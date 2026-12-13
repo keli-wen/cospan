@@ -1,11 +1,14 @@
 import fs from 'node:fs';
-import { COSPAN_BIN_PATH, PACKAGE_ROOT, PACKAGE_VERSION } from '../runtime/targets/package-bin.mjs';
+import {
+  COSPAN_BIN_PATH,
+  IS_NPM_INSTALL,
+  PACKAGE_VERSION,
+} from '../runtime/targets/package-bin.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { BUILTIN_CONFIG, cospanHomeDir } from '../runtime/targets/config.mjs';
 
-export const IS_NPM_INSTALL = path.basename(path.dirname(PACKAGE_ROOT)) === 'node_modules';
 export const DEFAULT_UPDATE_URL = IS_NPM_INSTALL
   ? 'https://registry.npmjs.org/cospan/latest'
   : 'https://raw.githubusercontent.com/keli-wen/cospan/master/package.json';

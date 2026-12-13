@@ -60,4 +60,4 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: cospan-npm
-      - run: npm publish ./cospan-*.tgz --access public --ignore-scripts
+      - run: npm publish ./cospan-*.tgz --access public --provenance --ignore-scripts

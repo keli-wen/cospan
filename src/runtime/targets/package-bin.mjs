@@ -13,9 +13,9 @@ export const IS_NPX_CACHE =
 function readPackageVersion() {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'));
-    return typeof pkg?.version === 'string' && pkg.version.trim() ? pkg.version.trim() : '0.2.3';
+    return typeof pkg?.version === 'string' && pkg.version.trim() ? pkg.version.trim() : '0.2.4';
   } catch {
-    return '0.2.3';
+    return '0.2.4';
   }
 }
 

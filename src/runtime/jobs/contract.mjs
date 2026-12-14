@@ -1,7 +1,8 @@
+export { MAX_RETAINED_JOBS } from '../targets/config.mjs';
+
 export const MAX_INLINE_BYTES = 512 * 1024;
 export const MAX_BACKGROUND_TIMEOUT = '120m';
 export const DEFAULT_FLOW_TIMEOUT = MAX_BACKGROUND_TIMEOUT;
-export const MAX_RETAINED_JOBS = 50;
 export const DEFAULT_SEND_TIMEOUT = '60m';
 export const DEFAULT_ASK_TIMEOUT = '2m';
 export const DEFAULT_WAIT_TIMEOUT = '100s';

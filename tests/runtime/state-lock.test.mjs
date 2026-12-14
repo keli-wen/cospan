@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { listWorkspaceBoard, readBoardJobDetail } from '../../src/hosts/sidebar/state.mjs';
 import { requestSafeJobCancellation } from '../../src/runtime/jobs/tree.mjs';
 import { cliCommandPrefix } from '../../src/runtime/targets/package-bin.mjs';
 import { writeSettledJobResponse } from '../../src/runtime/jobs/diagnostics.mjs';
@@ -12,6 +13,7 @@ import {
   liveJobStatus,
   loadState,
   updateState,
+  updateTrajectoryState,
   workspaceStateDir,
 } from '../../src/runtime/jobs/store.mjs';
 import {
@@ -21,8 +23,132 @@ import {
   withStateLock,
 } from '../../src/runtime/jobs/state-lock.mjs';
 import { buildSpawnCommand } from '../../src/runtime/targets/registry.mjs';
-import { withTempWorkspace } from '../helpers/sidebar.mjs';
+import { runCospanInHome, withTempWorkspace } from '../helpers/sidebar.mjs';
 import { rmTree, writeNpmCmdShim } from '../helpers/windows.mjs';
+
+test('job writes keep the newest 200 finished jobs by default', async () => {
+  await withTempWorkspace(({ repo }) => {
+    const jobs = Array.from({ length: 201 }, (_, i) => ({
+      id: `done-${i}`,
+      status: 'done',
+      completed_seq: i + 1,
+    }));
+    updateState((s) => s.jobs.push(...jobs), repo);
+    assert.deepEqual(loadState(repo).jobs, jobs.slice(1));
+  });
+});
+
+test('unlimited history keeps artifacts until a successful write with a cap', async () => {
+  await withTempWorkspace(({ repo, home }) => {
+    const trajectory = workspaceStateDir(repo);
+    const jobsDir = path.join(trajectory, 'jobs');
+    const prefix = path.join(jobsDir, 'old-flow');
+    const old = {
+      id: 'old-flow',
+      target: 'flow',
+      status: 'done',
+      started_at: '2026-01-02T00:00:00Z',
+      finished_at: '2026-01-02T00:00:00Z',
+      spec_file: `${prefix}.spec.json`,
+      events_file: `${prefix}.events.ndjson`,
+      progress_file: `${prefix}.progress.json`,
+      result_file: `${prefix}.result.md`,
+      log_file: `${prefix}.log`,
+    };
+    const artifacts = [
+      old.spec_file,
+      `${old.spec_file}.cancel`,
+      old.events_file,
+      old.progress_file,
+      old.result_file,
+      `${old.result_file}.status.json`,
+      old.log_file,
+      `${prefix}.trace.json`,
+      `${prefix}-workers.roster.json`,
+    ];
+    const live = {
+      id: 'live',
+      status: 'running',
+      pid: process.pid,
+      started_at: old.started_at,
+      spec_file: path.join(jobsDir, 'live.spec.json'),
+    };
+    const newer = Array.from({ length: 224 }, (_, i) => ({
+      id: `done-${i}`,
+      status: 'done',
+      started_at: '2026-01-01T00:00:00Z',
+      finished_at: new Date(Date.UTC(2026, 0, 3, 0, i)).toISOString(),
+      result_file: path.join(jobsDir, `done-${i}.result.md`),
+    }));
+    const files = [live.spec_file, ...artifacts, ...newer.map((job) => job.result_file)];
+    for (const file of files) fs.writeFileSync(file, path.basename(file));
+    const jobs = [live, ...newer, old];
+
+    const local = path.join(trajectory, 'config.json');
+    fs.writeFileSync(path.join(home, 'config.json'), '{"maxRetainedJobs":75}');
+    fs.writeFileSync(local, '{"maxRetainedJobs":0}');
+    updateState((s) => s.jobs.push(...jobs), repo);
+    assert.deepEqual(loadState(repo).jobs, jobs);
+    for (const file of files) assert.equal(fs.readFileSync(file, 'utf8'), path.basename(file));
+
+    fs.writeFileSync(local, '{"maxRetainedJobs":50}');
+    assert.deepEqual(loadState(repo).jobs, jobs, 'reads do not prune');
+    assert.throws(() => {
+      updateTrajectoryState(trajectory, (s) => {
+        s.circular = s;
+      });
+    }, /circular structure/);
+    assert.deepEqual(loadState(repo).jobs, jobs, 'failed writes retain the previous state');
+    for (const file of files) assert.equal(fs.readFileSync(file, 'utf8'), path.basename(file));
+
+    updateTrajectoryState(trajectory, () => {});
+    const retained = newer.slice(-50);
+    assert.deepEqual(loadState(repo).jobs, [live, ...retained]);
+    for (const file of [live.spec_file, ...retained.map((job) => job.result_file)]) {
+      assert.equal(fs.readFileSync(file, 'utf8'), path.basename(file));
+    }
+    for (const file of [...artifacts, ...newer.slice(0, -50).map((job) => job.result_file)]) {
+      assert.equal(fs.existsSync(file), false, path.basename(file));
+    }
+  });
+});
+
+test('sidebar pages and CLI job reads can reach past the old 50-job cutoff', async () => {
+  await withTempWorkspace(({ repo, home }) => {
+    const jobs = Array.from({ length: 55 }, (_, i) => ({
+      id: `job-${i}`,
+      target: 'agy',
+      status: 'done',
+      cwd: repo,
+      started_at: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
+    }));
+    jobs[0].result_file = path.join(home, 'first.result.md');
+    fs.writeFileSync(jobs[0].result_file, 'oldest result');
+    updateState((s) => s.jobs.push(...jobs), repo);
+
+    const firstPage = listWorkspaceBoard(repo, { limit: 8 });
+    assert.equal(firstPage.jobs.length, 8);
+    assert.equal(firstPage.remaining, 47);
+    const lastPage = listWorkspaceBoard(repo, { offset: 54, limit: 8 });
+    assert.deepEqual(
+      lastPage.jobs.map((j) => j.id),
+      ['job-0']
+    );
+    assert.equal(lastPage.remaining, 0);
+    assert.equal(readBoardJobDetail(repo, 'job-0').result_text, 'oldest result');
+
+    const listing = runCospanInHome(['status'], { cwd: repo, home });
+    assert.equal(listing.code, 0, listing.stderr);
+    assert.equal(listing.stdout.trim().split(/\r?\n/u).length, 21);
+    const status = runCospanInHome(['status', 'job-0'], { cwd: repo, home });
+    assert.equal(status.code, 0, status.stderr);
+    assert.equal(JSON.parse(status.stdout).status, 'done');
+    const observe = runCospanInHome(['observe', 'job-0', '--json'], { cwd: repo, home });
+    assert.equal(observe.code, 0, observe.stderr);
+    assert.equal(JSON.parse(observe.stdout).status, 'done');
+    assert.ok(Buffer.byteLength(observe.stdout) <= 8192);
+  });
+});
 
 test('buildSpawnCommand unwraps npm .cmd shims on all platforms and quotes native .cmd', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-shim-unit-'));

@@ -82,6 +82,7 @@ test('finishJob commit order, readFinishedTurnText guard, and 55-child retention
   process.env.COSPAN_HOME = cfgDir;
   try {
     const jobsDir = path.join(workspaceStateDir(repo), 'jobs');
+    fs.writeFileSync(path.join(cfgDir, 'config.json'), '{"maxRetainedJobs":50}\n');
     const mkJob = (id, target, startedAt) => ({
       id,
       target,
@@ -100,7 +101,7 @@ test('finishJob commit order, readFinishedTurnText guard, and 55-child retention
     fs.writeFileSync(traceFile, JSON.stringify({ flowId: parentId, steps: [] }) + '\n');
     updateState((s) => s.jobs.push(parent), repo);
 
-    // Spawn and finish 55 child jobs (> MAX_RETAINED_JOBS = 50) while parent runs.
+    // Force pruning with the configured limit while the parent is still running.
     for (let i = 1; i <= 55; i++) {
       const cid = `agy-child-${String(i).padStart(2, '0')}`;
       const child = mkJob(cid, 'agy', `2026-11-25T00:00:${String(i % 60).padStart(2, '0')}.000Z`);
@@ -110,6 +111,10 @@ test('finishJob commit order, readFinishedTurnText guard, and 55-child retention
       updateState((s) => s.jobs.push(child), repo);
       finishJob(cid, `child ${i}\n`, { status: 'done' }, repo);
     }
+    const duringFlow = loadState(repo).jobs;
+    assert.equal(duringFlow.length, 51);
+    assert.equal(duringFlow.find((j) => j.id === parentId)?.status, 'running');
+    assert.equal(fs.existsSync(path.join(jobsDir, 'agy-child-01.result.md')), false);
 
     let statusExistedDuringBuild = null;
     finishJob(

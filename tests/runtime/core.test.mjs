@@ -5,6 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { loadEffectiveConfig, loadJobRetentionLimit } from '../../src/runtime/targets/config.mjs';
+import { workspaceStateDir } from '../../src/runtime/jobs/store.mjs';
+import { withTempWorkspace } from '../helpers/sidebar.mjs';
 import { rmTree } from '../helpers/windows.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX } = FAKE_FILES;
@@ -276,6 +279,54 @@ test('layered config (global -> trajectory -> workspace) and events.jsonl retent
     rmTree(repo);
     rmTree(`${repo}-cospan-cfg`);
   }
+});
+
+test('retention config accepts nonnegative safe integers only from user-owned files', async () => {
+  await withTempWorkspace(({ repo, home }) => {
+    const trajectory = workspaceStateDir(repo);
+    const global = path.join(home, 'config.json');
+    const local = path.join(trajectory, 'config.json');
+    const workspace = path.join(repo, 'cospan.config.json');
+    const explicit = path.join(home, 'explicit.json');
+    fs.writeFileSync(workspace, '{"maxRetainedJobs":1}');
+    fs.writeFileSync(explicit, '{"maxRetainedJobs":0}');
+    const check = (expected, scope) => {
+      const { config, overrides } = loadEffectiveConfig({
+        workspaceRoot: repo,
+        explicitConfigPath: explicit,
+      });
+      assert.equal(config.maxRetainedJobs, expected);
+      assert.equal(overrides.maxRetainedJobs?.scope, scope);
+      assert.equal(loadJobRetentionLimit(trajectory), expected);
+    };
+    check(200, undefined);
+    fs.writeFileSync(global, '{"maxRetainedJobs":0}');
+    check(0, 'global');
+    for (const limit of [1, 50, 500, 5000, Number.MAX_SAFE_INTEGER, 0]) {
+      fs.writeFileSync(local, JSON.stringify({ maxRetainedJobs: limit }));
+      check(limit, 'trajectory');
+    }
+    // The literal 1e999 parses as Infinity. NaN is invalid JSON.
+    for (const invalid of [
+      '-1',
+      '-50',
+      '1.5',
+      '9007199254740992',
+      '1e999',
+      'NaN',
+      '"50"',
+      'null',
+      'false',
+      '{}',
+    ]) {
+      const json = `{"maxRetainedJobs":${invalid}}`;
+      fs.writeFileSync(local, json);
+      check(0, 'global');
+      fs.writeFileSync(global, json);
+      check(200, undefined);
+      fs.writeFileSync(global, '{"maxRetainedJobs":0}');
+    }
+  });
 });
 
 test('sparse config --init writes {} and config --json exposes override provenance', () => {

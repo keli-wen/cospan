@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { workspaceTrajectoryDir } from '../targets/config.mjs';
+import { loadJobRetentionLimit, workspaceTrajectoryDir } from '../targets/config.mjs';
 import { compareProcessIdentity, processIdentity, processTable } from './process-tree.mjs';
 import { sh } from './envelope.mjs';
 import { registerRepoTrajectory, resolveFamilyTrajectories } from './repo-family.mjs';
@@ -12,7 +12,7 @@ import {
   replaceFile,
   withStateLock,
 } from './state-lock.mjs';
-import { die, MAX_RETAINED_JOBS } from './contract.mjs';
+import { die } from './contract.mjs';
 
 const TERMINAL_STATUSES = new Set(['done', 'canceled', 'error', 'attention']);
 const repoRootCache = new Map();
@@ -204,8 +204,13 @@ function terminalCompletedSeq(job) {
   return 0;
 }
 
-function pruneOldJobs(jobs) {
-  if (!Array.isArray(jobs)) return [];
+function pruneOldJobs(state, limit) {
+  const { jobs } = state;
+  if (!Array.isArray(jobs)) {
+    state.jobs = [];
+    return [];
+  }
+  if (limit === 0 || jobs.length <= limit) return [];
   const terminal = [];
   for (let i = 0; i < jobs.length; i++) {
     if (recordedJobStatus(jobs[i]) !== 'running') {
@@ -217,12 +222,12 @@ function pruneOldJobs(jobs) {
       });
     }
   }
-  if (terminal.length <= MAX_RETAINED_JOBS) return jobs;
+  if (terminal.length <= limit) return [];
   terminal.sort((a, b) => a.completedMs - b.completedMs || a.seq - b.seq || a.idx - b.idx);
-  const evictable = terminal.slice(0, terminal.length - MAX_RETAINED_JOBS).map((e) => e.job);
+  const evictable = terminal.slice(0, terminal.length - limit).map((e) => e.job);
   const evictedIds = new Set(evictable.map((j) => j.id));
-  for (const old of evictable) unlinkJobArtifacts(old);
-  return jobs.filter((j) => !evictedIds.has(j.id));
+  state.jobs = jobs.filter((j) => !evictedIds.has(j.id));
+  return evictable;
 }
 
 export function updateTrajectoryState(trajDir, mutator) {
@@ -243,10 +248,11 @@ export function updateTrajectoryState(trajDir, mutator) {
     state.jobs ||= [];
     state.sessions ||= {};
     const result = mutator(state);
-    state.jobs = pruneOldJobs(state.jobs);
+    const evicted = pruneOldJobs(state, loadJobRetentionLimit(trajDir));
     const tmp = `${file}.tmp-${process.pid}`;
     fs.writeFileSync(tmp, JSON.stringify(state, null, 2) + '\n');
     replaceFile(tmp, file);
+    for (const job of evicted) unlinkJobArtifacts(job);
     return result;
   });
 }

@@ -471,6 +471,15 @@ test('synced DSH sidebar inherits host fonts and remembers the scale across moun
     container.style.setProperty('--vscode-font-size', '16px');
     await settle();
     assert.equal(scale(), '1.25');
+    // DSH sets its content preference on body, independently of the container's font.
+    const body = window.document.body;
+    body.style.setProperty('--dsh-content-font-size', '14px');
+    await settle();
+    assert.equal(scale(), '1.08');
+    body.style.setProperty('--dsh-content-font-size', '16px');
+    await settle();
+    assert.equal(scale(), '1.25');
+    assert.equal(container.querySelector('.cospan-font-btn'), button);
     for (const [mode, expected] of [
       ['100%', '1'],
       ['112%', '1.12'],
@@ -482,7 +491,7 @@ test('synced DSH sidebar inherits host fonts and remembers the scale across moun
       assert.equal(storage.getItem('cospan-board-font'), mode.toLowerCase());
       assert.equal(scale(), expected);
       if (mode === '112%') {
-        container.style.removeProperty('--vscode-font-size');
+        body.style.setProperty('--dsh-content-font-size', '14px');
         await settle();
         assert.equal(scale(), '1.12');
         cleanups.pop()();
@@ -493,7 +502,7 @@ test('synced DSH sidebar inherits host fonts and remembers the scale across moun
     }
     const detached = container.firstChild;
     cleanups.pop()();
-    container.style.fontSize = '16px';
+    body.style.setProperty('--dsh-content-font-size', '16px');
     await settle();
     assert.equal(detached.style.getPropertyValue('--cospan-scale'), '1.08');
   });

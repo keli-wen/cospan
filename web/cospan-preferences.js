@@ -188,6 +188,8 @@
     // Read outside the board so its own scaled font never feeds back into Auto.
     const style = getComputedStyle(host === 'dsh' ? container : document.documentElement);
     const raw =
+      (host === 'dsh' &&
+        getComputedStyle(document.body).getPropertyValue('--dsh-content-font-size').trim()) ||
       style.getPropertyValue('--vscode-font-size').trim() ||
       style.getPropertyValue('--font-size').trim() ||
       (host === 'dsh' ? style.fontSize : '');

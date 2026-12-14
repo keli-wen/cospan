@@ -332,15 +332,18 @@ test('Antigravity theme changes scale text without refreshing or replacing the b
     const root = container.querySelector('.cospan-board');
     const scale = () => root.style.getPropertyValue('--cospan-scale');
     assert.equal(scale(), '1');
-    async function theme(value, key = '--vscode-font-size') {
-      const payload = { cssVariables: { [key]: value } };
+    async function theme(cssVariables) {
       window.dispatchEvent(
         new window.MessageEvent('message', {
-          data: { type: 'theme-change', payload },
+          data: { type: 'theme-change', payload: { cssVariables } },
         })
       );
       await settle();
     }
+    // Antigravity 2.40.0 sends families but no font size, even with a 16px host preference.
+    await theme({ '--background': '#FFFFFF', '--vscode-font-family': 'system-ui' });
+    assert.equal(window.document.documentElement.dataset.cospanTheme, 'light');
+    assert.equal(scale(), '1');
     for (const [value, expected] of [
       [16, '1.25'],
       ['8px', '1'],
@@ -355,18 +358,18 @@ test('Antigravity theme changes scale text without refreshing or replacing the b
       ['bad', '1'],
       ['', '1'],
     ]) {
-      await theme(value);
+      await theme({ '--vscode-font-size': value });
       assert.equal(scale(), expected, String(value));
     }
-    await theme('16px');
-    await theme('14px', '--font-size');
+    await theme({ '--vscode-font-size': '16px' });
+    await theme({ '--font-size': '14px' });
     assert.equal(scale(), '1.08');
     const toggle = root.querySelector('.cospan-cap-header-actions .cospan-font-btn');
     assert.equal(toggle.nextElementSibling.className, 'cospan-lang-btn');
     assert.match(toggle.title, /Font size.*Auto/);
     assert.equal(toggle.getAttribute('aria-label'), toggle.title);
     toggle.click();
-    await theme('16px');
+    await theme({ '--vscode-font-size': '16px' });
     assert.equal(scale(), '1');
     toggle.nextElementSibling.click();
     assert.match(toggle.title, /字号.*100%/);

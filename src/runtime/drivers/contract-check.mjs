@@ -101,6 +101,22 @@ export const CLI_CONTRACT_SPECS = {
       ],
     },
   ],
+  pi: [
+    {
+      args: ['--help'],
+      requiredFlags: [
+        '--print',
+        '--mode',
+        '--model',
+        '--thinking',
+        '--session-id',
+        '--no-session',
+        '--tools',
+        '--no-mcp',
+        '--no-approve',
+      ],
+    },
+  ],
 };
 
 function formatProbeFailure(r) {

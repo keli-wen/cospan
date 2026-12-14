@@ -58,6 +58,15 @@ const TARGET_DOCS = {
       'Delegate repository research, fast code review, real-time web/X research and ' +
       'verification, second-opinion debugging, or scoped implementation tasks to Grok Build CLI.',
   },
+  pi: {
+    title: 'Pi coding agent (`pi`)',
+    defaultNote:
+      'defaults to `inherit` so `pi` uses your configured model and thinking level ' +
+      'without overriding `~/.pi`',
+    strengths:
+      'Delegate repository research, code review, second-opinion debugging, or scoped ' +
+      'implementation tasks to the Pi coding agent CLI with whichever provider your Pi uses.',
+  },
 };
 
 function renderAgyTargetExtraSection(targetId) {
@@ -89,6 +98,9 @@ function renderAgyTargetExtraSection(targetId) {
       `\`x_keyword_search\`, \`x_semantic_search\`, \`x_user_search\`, \`x_thread_fetch\`).\n`
     );
   }
+  if (targetId === 'pi') {
+    return PI_PERMISSION_NOTE.replace('## N.', '## 4.');
+  }
   return '';
 }
 
@@ -118,8 +130,19 @@ function renderCodexTargetExtraSection(targetId) {
       `skill's directory) before dispatching live web/X research.\n`
     );
   }
+  if (targetId === 'pi') {
+    return PI_PERMISSION_NOTE.replace('## N.', '## 3.');
+  }
   return '';
 }
+
+const PI_PERMISSION_NOTE =
+  `\n## N. Pi Permission Boundary (No Sandbox)\n\n` +
+  `- Pi has no sandbox and no approval prompts. \`readonly: true\` is enforced with a tool ` +
+  `allowlist (\`read\`, \`grep\`, \`find\`, \`ls\`; no shell) and MCP is disabled.\n` +
+  `- \`restricted: true\` is rejected unless \`readonly: true\` is also set.\n` +
+  `- Workers skip project-local \`.pi/*\` resources (\`--no-approve\`) and run with MCP ` +
+  `disabled so they cannot call back into cospan.\n`;
 
 function formatTargetModelShortcuts(targetId) {
   return (TARGET_MODEL_SHORTCUTS[targetId] || []).map((s) => `\`${s}\``).join(', ');
@@ -133,12 +156,23 @@ function formatTargetEffortsNote(targetId) {
     : `supported \`--effort\`: ${list}`;
 }
 
+function describeModelShortcuts(targetId) {
+  const shortcuts = formatTargetModelShortcuts(targetId);
+  return shortcuts
+    ? `Model shortcuts include ${shortcuts}.`
+    : 'This target has no model shortcuts; pass an explicit <provider>/<model> ID.';
+}
+
 function formatModelsContractNote(targetId, doc) {
   const shortcuts = formatTargetModelShortcuts(targetId);
   const effortsNote = formatTargetEffortsNote(targetId);
+  const shortcutText = shortcuts
+    ? ` pass user model shortcuts **verbatim** to \`model\` / \`--model\` (${shortcuts}),`
+    : ` this target has no model shortcuts, \`model\` / \`--model\`,`;
   return (
-    `**Models & effort (verbatim shortcut contract)**: pass user model shortcuts ` +
-    `**verbatim** to \`model\` / \`--model\` (${shortcuts}), pass explicit full model IDs ` +
+    `**Models & effort (verbatim shortcut contract)**:` +
+    shortcutText +
+    ` pass explicit full model IDs ` +
     `or \`<provider>/<model>\` verbatim when specified, or omit \`model\` / \`--model\` ` +
     `when unspecified so \`cospan\` uses effective target defaults (${doc.defaultNote}). ` +
     `**Never guess or expand version numbers (such as \`gpt-6.0-*\`) or append effort ` +
@@ -250,7 +284,7 @@ export function renderAgyHostTargetSkill({ targetId, cospanBin, platform = proce
       : '';
   const desc =
     `Point-to-point headless delegation to ${doc.title} via cospan. ` +
-    `${doc.strengths} Model shortcuts include ${formatTargetModelShortcuts(targetId)}.${selfNote}`;
+    `${doc.strengths} ${describeModelShortcuts(targetId)}${selfNote}`;
   const extraSection = renderAgyTargetExtraSection(targetId);
   const continueNote = useInlineWait
     ? `(Run with \`WaitMsBeforeAsync: 500\` and end your turn; send only the delta instruction ` +
@@ -419,7 +453,7 @@ export function renderCodexHostTargetSkill({ targetId, cospanBin }) {
       : '';
   const desc =
     `Point-to-point headless delegation to ${doc.title} via cospan ($cospan:${targetId}). ` +
-    `${doc.strengths} Model shortcuts include ${formatTargetModelShortcuts(targetId)}.${selfNote}`;
+    `${doc.strengths} ${describeModelShortcuts(targetId)}${selfNote}`;
   const extraSection = renderCodexTargetExtraSection(targetId);
   return (
     `---\nname: ${targetId}\ndescription: ${desc}\n---\n\n` +

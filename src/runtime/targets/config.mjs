@@ -9,6 +9,8 @@ export const TARGET_MODEL_SHORTCUTS = {
   claude: ['sonnet', 'opus', 'haiku', 'fable'],
   dsh: ['flash', 'pro', 'v4.1-flash', 'v4-pro'],
   grok: ['build', 'fast'],
+  // Pi model ids are provider/id and catalogs move, so there are deliberately no shortcuts.
+  pi: [],
 };
 
 export const TARGET_EFFORTS = {
@@ -27,6 +29,10 @@ export const TARGET_EFFORTS = {
   },
   grok: {
     values: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
+  },
+  pi: {
+    values: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
+    qualifier: '`none` is sent as `off`, `ultra` as `max`',
   },
 };
 
@@ -63,6 +69,12 @@ export const BUILTIN_CONFIG = {
       effort: 'high',
       askModel: 'inherit',
       askEffort: 'low',
+    },
+    pi: {
+      model: 'inherit',
+      effort: 'inherit',
+      askModel: 'inherit',
+      askEffort: 'inherit',
     },
   },
   mappings: {
@@ -106,6 +118,7 @@ export const BUILTIN_CONFIG = {
       build: 'grok-4.7',
       fast: 'grok-4.7-build-fast',
     },
+    pi: {},
   },
 };
 

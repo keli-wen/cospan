@@ -4,6 +4,7 @@ Versioned release notes and visual release overviews live here.
 
 ## Releases
 
+- **[v0.2.5](v0.2.5.md)** — Modularized `web/` sidebar with bounded UI/font scaling (`Auto / 100%–150%`) and `preview:ui`, extensionless Windows Node `.cmd` shim unwrapping, Windows DSH ACL sandbox diagnostics, and side-effect-free `sync:bundles`.
 - **[v0.2.4](v0.2.4.md)** — Standalone npm CLI and Flow library, PATH-aware CLI discovery, Windows job recovery, loopback proxy handling and Codex Astra 6.3.
 - **[v0.2.3](v0.2.3.md)** — Unified `Session | All` sidebar with workspace-pinned repo accordion & cross-repo tracking, macOS `agy` startup serialization, monotonic Linux `/proc` process identity, native Codex `max`/`ultra` efforts, safe DSH route metadata preservation, atomic `sidecar.json` install, and split `dev-backend`/`dev-misc` workflows.
 - **[v0.2.2](v0.2.2.md)** — DeepSeek Harness (`dsh`) automatic desktop-to-headless LLM/model profile inheritance & resume hints, unified 4-signal Stream Outcome Arbiter across all 5 harnesses, 2-level modular repository layout (`web/` + `src/{cli,mcp,runtime,hosts}`) with ESLint boundary zones, and stabilized macOS/Windows CI.

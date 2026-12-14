@@ -484,6 +484,7 @@ test('synced DSH sidebar inherits host fonts and remembers the scale across moun
       ['100%', '1'],
       ['112%', '1.12'],
       ['125%', '1.25'],
+      ['150%', '1.5'],
       ['Auto', '1.08'],
     ]) {
       button.click();

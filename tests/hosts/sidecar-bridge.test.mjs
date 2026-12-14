@@ -366,7 +366,7 @@ test('Antigravity theme changes scale text without refreshing or replacing the b
     assert.equal(scale(), '1.08');
     const toggle = root.querySelector('.cospan-cap-header-actions .cospan-font-btn');
     assert.equal(toggle.nextElementSibling.className, 'cospan-lang-btn');
-    assert.match(toggle.title, /Font size.*Auto/);
+    assert.match(toggle.title, /Font size.*Auto \(108%\)/);
     assert.equal(toggle.getAttribute('aria-label'), toggle.title);
     toggle.click();
     await theme({ '--vscode-font-size': '16px' });

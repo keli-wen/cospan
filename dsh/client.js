@@ -418,9 +418,10 @@
 /* ───────────── tokens: host-native surfaces, AA (>= 4.5:1) text inks ───────────── */
 .cospan-board,
 .cospan-dsh-header-btn {
-  --cospan-type-scale: clamp(1, var(--cospan-scale, 1), 1.25);
-  --cospan-fs-xs: calc(10px * var(--cospan-type-scale));
-  --cospan-fs-sm: calc(11px * var(--cospan-type-scale));
+  --cospan-type-scale: clamp(1, var(--cospan-scale, 1), 1.5);
+  --cospan-chrome-scale: clamp(1, var(--cospan-scale, 1), 1.25);
+  --cospan-fs-xs: calc(10px * var(--cospan-chrome-scale));
+  --cospan-fs-sm: calc(11px * var(--cospan-chrome-scale));
   --cospan-fs-base: calc(12px * var(--cospan-type-scale));
   --cospan-fs-md: calc(12.5px * var(--cospan-type-scale));
   --cospan-fs-lg: calc(13.5px * var(--cospan-type-scale));
@@ -590,8 +591,8 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-chevron {
-  width: 14px;
-  height: 14px;
+  width: calc(14px * var(--cospan-chrome-scale));
+  height: calc(14px * var(--cospan-chrome-scale));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -602,6 +603,8 @@ body[data-ds-dark-theme] .cospan-board,
 
 .cospan-chevron svg {
   display: block;
+  width: calc(13px * var(--cospan-chrome-scale));
+  height: calc(13px * var(--cospan-chrome-scale));
 }
 
 .cospan-chevron[data-dir='down'] {
@@ -627,16 +630,19 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-status {
-  width: 15px;
-  height: 15px;
+  width: calc(15px * var(--cospan-chrome-scale));
+  height: calc(15px * var(--cospan-chrome-scale));
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
 }
 
-.cospan-status svg {
+.cospan-status svg,
+.fp-row .cospan-st {
   display: block;
+  width: calc(14px * var(--cospan-chrome-scale));
+  height: calc(14px * var(--cospan-chrome-scale));
 }
 
 /* status rings share one stroke; color carries the state, never fill */
@@ -668,6 +674,8 @@ body[data-ds-dark-theme] .cospan-board,
 .cospan-dur svg {
   display: block;
   flex: none;
+  width: calc(12px * var(--cospan-chrome-scale));
+  height: calc(12px * var(--cospan-chrome-scale));
 }
 
 .cospan-dur-icon {
@@ -678,10 +686,10 @@ body[data-ds-dark-theme] .cospan-board,
   margin-left: 2px;
 }
 
-/* pixel identity: 1 art pixel = 1 CSS pixel, always in this slot */
+/* pixel identity: 1 art pixel = 1 CSS pixel at 100%, scaling cleanly with chrome */
 .px-slot {
-  width: 22px;
-  height: 20px;
+  width: calc(22px * var(--cospan-chrome-scale));
+  height: calc(20px * var(--cospan-chrome-scale));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -695,6 +703,19 @@ body[data-ds-dark-theme] .cospan-board,
 .fp-tile svg {
   display: block;
   flex: none;
+}
+
+.px-slot svg,
+.cospan-task-icon svg,
+.cospan-cap-icon svg,
+.fp-tile svg {
+  height: calc(16px * var(--cospan-chrome-scale));
+  width: auto;
+}
+
+.cospan-cap-logo svg {
+  width: calc(17px * var(--cospan-chrome-scale));
+  height: calc(17px * var(--cospan-chrome-scale));
 }
 
 /* ───────────── brand card ───────────── */
@@ -714,11 +735,11 @@ body[data-ds-dark-theme] .cospan-board,
 .cospan-cap-toggle {
   flex: 1;
   min-width: 0;
-  min-height: 40px;
+  min-height: calc(40px * var(--cospan-chrome-scale));
   padding: 0 8px 0 10px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: calc(8px * var(--cospan-chrome-scale));
   border: 0;
   background: transparent;
   cursor: pointer;
@@ -736,7 +757,7 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-cap-title {
-  font-size: var(--cospan-fs-lg);
+  font-size: calc(13.5px * var(--cospan-chrome-scale));
   font-weight: 650;
   letter-spacing: -0.01em;
 }
@@ -780,7 +801,7 @@ body[data-ds-dark-theme] .cospan-board,
 
 .cospan-font-btn,
 .cospan-lang-btn {
-  min-height: 24px;
+  min-height: calc(24px * var(--cospan-chrome-scale));
   padding: 0 7px;
   border-radius: 7px;
   border: 1px solid var(--cospan-border);
@@ -827,7 +848,7 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-cap-item {
-  min-height: 34px;
+  min-height: calc(34px * var(--cospan-chrome-scale));
   padding: 0 6px 0 4px;
   border-radius: 7px;
   border: 1px solid var(--cospan-border);
@@ -835,7 +856,7 @@ body[data-ds-dark-theme] .cospan-board,
   box-shadow: var(--cospan-btn-shadow);
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: calc(4px * var(--cospan-chrome-scale));
   cursor: pointer;
   min-width: 0;
   text-align: left;
@@ -851,8 +872,8 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-cap-icon {
-  width: 20px;
-  height: 20px;
+  width: calc(20px * var(--cospan-chrome-scale));
+  height: calc(20px * var(--cospan-chrome-scale));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -895,7 +916,7 @@ body[data-ds-dark-theme] .cospan-board,
   .cospan-cap-grid {
     grid-template-columns: repeat(
       auto-fit,
-      minmax(min(100%, calc(124px * var(--cospan-type-scale))), 1fr)
+      minmax(min(100%, calc(124px * var(--cospan-chrome-scale))), 1fr)
     );
   }
 
@@ -929,18 +950,24 @@ body[data-ds-dark-theme] .cospan-board,
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: var(--cospan-fs-md);
+  font-size: calc(12.5px * var(--cospan-chrome-scale));
   font-weight: 650;
   white-space: nowrap;
 }
 
 .cospan-section-glyph {
-  width: 18px;
-  height: 18px;
+  width: calc(18px * var(--cospan-chrome-scale));
+  height: calc(18px * var(--cospan-chrome-scale));
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--cospan-secondary);
+}
+
+.cospan-section-glyph svg {
+  display: block;
+  width: calc(15px * var(--cospan-chrome-scale));
+  height: calc(15px * var(--cospan-chrome-scale));
 }
 
 .cospan-section-controls {
@@ -962,7 +989,7 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-seg-btn {
-  min-height: 20px;
+  min-height: calc(20px * var(--cospan-chrome-scale));
   padding: 0 7px;
   border: 0;
   border-radius: 5px;
@@ -993,8 +1020,8 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-icon-btn {
-  width: 26px;
-  min-height: 26px;
+  width: calc(26px * var(--cospan-chrome-scale));
+  min-height: calc(26px * var(--cospan-chrome-scale));
   border-radius: 7px;
   border: 1px solid var(--cospan-border);
   background: var(--cospan-surface);
@@ -1008,6 +1035,12 @@ body[data-ds-dark-theme] .cospan-board,
     background-color 120ms ease,
     border-color 120ms ease,
     color 120ms ease;
+}
+
+.cospan-icon-btn svg {
+  display: block;
+  width: calc(14px * var(--cospan-chrome-scale));
+  height: calc(14px * var(--cospan-chrome-scale));
 }
 
 .cospan-icon-btn:hover {
@@ -1184,8 +1217,8 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-repo-toggle .cospan-chevron {
-  width: 13px;
-  height: 13px;
+  width: calc(13px * var(--cospan-chrome-scale));
+  height: calc(13px * var(--cospan-chrome-scale));
   opacity: 1;
   transition: transform 120ms ease;
 }
@@ -1216,8 +1249,13 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-repo-running .cospan-status {
-  width: 12px;
-  height: 12px;
+  width: calc(12px * var(--cospan-chrome-scale));
+  height: calc(12px * var(--cospan-chrome-scale));
+}
+
+.cospan-repo-running .cospan-status svg {
+  width: 100%;
+  height: 100%;
 }
 
 .cospan-repo-total {
@@ -1277,8 +1315,8 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-temp-toggle .cospan-chevron {
-  width: 12px;
-  height: 12px;
+  width: calc(12px * var(--cospan-chrome-scale));
+  height: calc(12px * var(--cospan-chrome-scale));
   opacity: 0.85;
   transition: transform 120ms ease;
 }
@@ -1395,9 +1433,9 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-task-icon {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
+  width: calc(28px * var(--cospan-chrome-scale));
+  height: calc(28px * var(--cospan-chrome-scale));
+  border-radius: calc(7px * var(--cospan-chrome-scale));
   background: var(--cospan-surface-subtle);
   display: flex;
   align-items: center;
@@ -1618,13 +1656,19 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-qa-glyph {
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
+  width: calc(18px * var(--cospan-chrome-scale));
+  height: calc(18px * var(--cospan-chrome-scale));
+  border-radius: calc(5px * var(--cospan-chrome-scale));
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
+}
+
+.cospan-qa-glyph svg {
+  display: block;
+  width: calc(13px * var(--cospan-chrome-scale));
+  height: calc(13px * var(--cospan-chrome-scale));
 }
 
 .cospan-qa-glyph[data-kind='query'] {
@@ -1871,6 +1915,12 @@ ol.cospan-md-list {
   color: var(--cospan-muted);
 }
 
+.cospan-files-icon svg {
+  display: block;
+  width: calc(13px * var(--cospan-chrome-scale));
+  height: calc(13px * var(--cospan-chrome-scale));
+}
+
 .cospan-files-list {
   display: flex;
   flex-direction: column;
@@ -1954,7 +2004,7 @@ ol.cospan-md-list {
 .cospan-cancel-btn,
 .cospan-delete-btn,
 .cospan-continue-btn {
-  min-height: 25px;
+  min-height: calc(25px * var(--cospan-chrome-scale));
   padding: 0 10px;
   border-radius: 7px;
   font-size: var(--cospan-fs-sm);
@@ -1977,6 +2027,17 @@ ol.cospan-md-list {
     color 120ms ease,
     box-shadow 120ms ease,
     transform 80ms ease;
+}
+
+.cospan-btn svg,
+.cospan-cancel-btn svg,
+.cospan-delete-btn svg,
+.cospan-continue-btn svg,
+.fp-chip-icon svg,
+.cospan-cap-copied svg {
+  display: block;
+  width: calc(12.5px * var(--cospan-chrome-scale));
+  height: calc(12.5px * var(--cospan-chrome-scale));
 }
 
 .cospan-btn:active:not(:disabled):not([aria-disabled='true']),
@@ -2004,7 +2065,7 @@ ol.cospan-md-list {
 }
 
 .cospan-delete-btn {
-  min-width: 25px;
+  min-width: calc(25px * var(--cospan-chrome-scale));
   padding: 0 6px;
 }
 
@@ -2103,7 +2164,7 @@ ol.cospan-md-list {
 
 .fp-bar {
   flex: none;
-  min-height: 40px;
+  min-height: calc(40px * var(--cospan-chrome-scale));
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2112,7 +2173,7 @@ ol.cospan-md-list {
 }
 
 .fp-back {
-  min-height: 28px;
+  min-height: calc(28px * var(--cospan-chrome-scale));
   padding: 0 9px 0 4px;
   border: 0;
   border-radius: 7px;
@@ -2124,6 +2185,12 @@ ol.cospan-md-list {
   font-weight: 600;
   cursor: pointer;
   flex: none;
+}
+
+.fp-back svg {
+  display: block;
+  width: calc(15px * var(--cospan-chrome-scale));
+  height: calc(15px * var(--cospan-chrome-scale));
 }
 
 .fp-back:hover {
@@ -2162,9 +2229,9 @@ ol.cospan-md-list {
 }
 
 .fp-tile {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: calc(32px * var(--cospan-chrome-scale));
+  height: calc(32px * var(--cospan-chrome-scale));
+  border-radius: calc(8px * var(--cospan-chrome-scale));
   background: var(--cospan-surface-subtle);
   display: flex;
   align-items: center;
@@ -2278,6 +2345,9 @@ ol.cospan-md-list {
 
 /* stages: one spine, vector glyphs; every job is one row */
 .fp-stages {
+  --fp-glyph-size: calc(16px * var(--cospan-chrome-scale));
+  --fp-indent: calc(22px * var(--cospan-chrome-scale));
+  --fp-spine-x: calc(-1px + var(--fp-glyph-size) / 2 - 0.5px);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -2285,7 +2355,7 @@ ol.cospan-md-list {
 
 .fp-stage {
   position: relative;
-  padding: 0 0 12px 22px;
+  padding: 0 0 calc(12px * var(--cospan-chrome-scale)) var(--fp-indent);
 }
 
 .fp-stage:last-child {
@@ -2295,8 +2365,8 @@ ol.cospan-md-list {
 .fp-stage::before {
   content: '';
   position: absolute;
-  left: 6.5px;
-  top: 20px;
+  left: var(--fp-spine-x);
+  top: calc(4px + var(--fp-glyph-size));
   bottom: 1px;
   width: 1px;
   background: var(--cospan-border-strong);
@@ -2325,10 +2395,10 @@ ol.cospan-md-list {
 .fp-jobs > .fp-job::after {
   content: '';
   position: absolute;
-  left: -15.5px;
-  top: 6px;
-  width: 11px;
-  height: 8px;
+  left: calc(var(--fp-spine-x) - var(--fp-indent));
+  top: calc(4px + 2px * var(--cospan-type-scale));
+  width: calc(var(--fp-indent) - var(--fp-spine-x) - 4.5px);
+  height: calc(6px + 2px * var(--cospan-type-scale));
   border-left: 1px solid var(--cospan-border-strong);
   border-bottom: 1px solid var(--cospan-border-strong);
   border-bottom-left-radius: 7px;
@@ -2346,17 +2416,17 @@ ol.cospan-md-list {
 }
 
 .fp-jobs > .fp-job[data-open='true']::after {
-  left: -13.5px;
-  top: 10px;
-  width: 12.5px;
-  height: 8px;
+  left: calc(var(--fp-spine-x) - var(--fp-indent) + 2px);
+  top: calc(8px + 2px * var(--cospan-type-scale));
+  width: calc(var(--fp-indent) - var(--fp-spine-x) - 3px);
+  height: calc(6px + 2px * var(--cospan-type-scale));
 }
 
 /* the last stage has no spine below its glyph: each row carries its own short stem */
 .fp-stage:last-child .fp-jobs > .fp-job::before {
   content: '';
   position: absolute;
-  left: -15.5px;
+  left: calc(var(--fp-spine-x) - var(--fp-indent));
   top: -1px;
   bottom: 0;
   width: 1px;
@@ -2370,11 +2440,11 @@ ol.cospan-md-list {
 
 .fp-stage:last-child .fp-jobs > .fp-job:last-child::before {
   bottom: auto;
-  height: 8px;
+  height: calc(6px + 2px * var(--cospan-type-scale));
 }
 
 .fp-stage:last-child .fp-jobs > .fp-job:first-child:last-child::before {
-  height: 13px;
+  height: calc(11px + 2px * var(--cospan-type-scale));
 }
 
 .fp-stage.is-ghost:last-child .fp-jobs > .fp-job::before,
@@ -2383,7 +2453,7 @@ ol.cospan-md-list {
 }
 
 .fp-stage:last-child .fp-jobs > .fp-job[data-open='true']::before {
-  left: -13.5px;
+  left: calc(var(--fp-spine-x) - var(--fp-indent) + 2px);
   top: -6px;
   bottom: -7px;
 }
@@ -2405,8 +2475,8 @@ ol.cospan-md-list {
   position: absolute;
   left: -1px;
   top: 4px;
-  width: 16px;
-  height: 16px;
+  width: var(--fp-glyph-size);
+  height: var(--fp-glyph-size);
   display: flex;
 }
 
@@ -2432,13 +2502,15 @@ ol.cospan-md-list {
 
 .fp-glyph svg {
   display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .fp-shead {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 24px;
+  min-height: calc(24px * var(--cospan-chrome-scale));
   min-width: 0;
 }
 
@@ -2533,11 +2605,11 @@ ol.cospan-md-list {
   text-align: left;
   cursor: pointer;
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
+  grid-template-columns: calc(22px * var(--cospan-chrome-scale)) minmax(0, 1fr) auto;
   column-gap: 7px;
   row-gap: 0;
   align-items: center;
-  min-height: 28px;
+  min-height: calc(28px * var(--cospan-chrome-scale));
 }
 
 .fp-row:hover {
@@ -4357,7 +4429,7 @@ ol.cospan-md-list {
           },
         };
 
-        const FONT_MODES = ['auto', '100%', '112%', '125%'];
+        const FONT_MODES = ['auto', '100%', '112%', '125%', '150%'];
 
         function hostScale(container, host) {
           // Read outside the board so its own scaled font never feeds back into Auto.
@@ -6443,13 +6515,17 @@ ol.cospan-md-list {
                 ? hostScale(container, root.dataset.cospanHost)
                 : parseInt(state.font, 10) / 100;
             root.style.setProperty('--cospan-scale', String(scale));
+            this.currentScale = scale;
+            this.renderFontLabel();
           }
 
           renderFontLabel() {
             const { state, t } = this.board;
             const text = state.font === 'auto' ? t().fontAuto : state.font;
+            const pct = Math.round((this.currentScale || 1) * 100);
+            const tipMode = state.font === 'auto' ? `${text} (${pct}%)` : text;
             setText(this.fontBtn, text);
-            this.fontBtn.title = t().fontTip(text);
+            this.fontBtn.title = t().fontTip(tipMode);
             this.fontBtn.setAttribute('aria-label', this.fontBtn.title);
           }
 
@@ -6481,7 +6557,6 @@ ol.cospan-md-list {
               state.font = FONT_MODES[(FONT_MODES.indexOf(state.font) + 1) % FONT_MODES.length];
               savePreference('font', state.font);
               this.applyScale();
-              this.renderFontLabel();
             });
             capActions.append(this.fontBtn, langBtn);
             capHeader.append(capToggle, capActions);

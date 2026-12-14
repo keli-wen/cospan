@@ -75,7 +75,7 @@ function hostPage(url, token, roots, fixtures) {
     <option>16px</option><option>20px</option>
   </select></label>
 </header>
-<iframe title="Cospan sidebar"></iframe>
+<iframe title="Cospan sidebar" allow="clipboard-write"></iframe>
 <script>
   const rail=document.querySelector('iframe');
   const value=id=>document.getElementById(id).value;
@@ -110,6 +110,10 @@ const sidecar = await startSidecarServer({ port: 0, token, quiet: true, reloadAs
 const page = hostPage(sidecar.url, token, roots, fixtures);
 // Only the printed URL can obtain the iframe token. Keep the dev wrapper off the shipped server.
 const host = createServer((req, res) => {
+  if (req.method === 'GET' && req.url === '/favicon.ico') {
+    res.writeHead(204).end();
+    return;
+  }
   if (req.method !== 'GET' || req.url !== '/' + token) {
     res.writeHead(404).end();
     return;

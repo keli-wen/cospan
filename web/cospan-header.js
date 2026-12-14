@@ -19,13 +19,17 @@
           ? hostScale(container, root.dataset.cospanHost)
           : parseInt(state.font, 10) / 100;
       root.style.setProperty('--cospan-scale', String(scale));
+      this.currentScale = scale;
+      this.renderFontLabel();
     }
 
     renderFontLabel() {
       const { state, t } = this.board;
       const text = state.font === 'auto' ? t().fontAuto : state.font;
+      const pct = Math.round((this.currentScale || 1) * 100);
+      const tipMode = state.font === 'auto' ? `${text} (${pct}%)` : text;
       setText(this.fontBtn, text);
-      this.fontBtn.title = t().fontTip(text);
+      this.fontBtn.title = t().fontTip(tipMode);
       this.fontBtn.setAttribute('aria-label', this.fontBtn.title);
     }
 
@@ -57,7 +61,6 @@
         state.font = FONT_MODES[(FONT_MODES.indexOf(state.font) + 1) % FONT_MODES.length];
         savePreference('font', state.font);
         this.applyScale();
-        this.renderFontLabel();
       });
       capActions.append(this.fontBtn, langBtn);
       capHeader.append(capToggle, capActions);

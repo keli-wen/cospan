@@ -182,7 +182,7 @@
     },
   };
 
-  const FONT_MODES = ['auto', '100%', '112%', '125%'];
+  const FONT_MODES = ['auto', '100%', '112%', '125%', '150%'];
 
   function hostScale(container, host) {
     // Read outside the board so its own scaled font never feeds back into Auto.

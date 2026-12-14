@@ -1,39 +1,112 @@
-/* global window, document, fetch */
-window.__ModuleLoader__.load({
-  id: 'cospan-dsh',
-  factory: (require) => {
-    var module = { exports: {} };
-    var exports = module.exports;
-    Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
-
-    const React = require('react');
-    const h = React.createElement;
-
-    const TAB_ID = 'cospan-dsh';
-    const TAB_KIND = 'cospan';
-    const STYLE_TAG_ID = 'cospan-dsh/board.css';
-    const NO_SESSION_NOTICE = 'Open a conversation session to view workspace tasks.';
-
-    const COSPAN_BOARD_CSS = '__COSPAN_BOARD_CSS_PLACEHOLDER__';
-
-    /* __COSPAN_JS_START__ */
-    const CospanBoard = globalThis.CospanBoard;
-    /* __COSPAN_JS_END__ */
-
-    function ensureStyles() {
-      if (typeof document === 'undefined' || !document.head) return;
-      let styleEl = document.getElementById(STYLE_TAG_ID);
-      if (!styleEl) {
-        styleEl = document.createElement('style');
-        styleEl.id = STYLE_TAG_ID;
-        document.head.appendChild(styleEl);
+'use strict';
+{
+  const TAB_ID = 'cospan-dsh';
+  const TAB_KIND = 'cospan';
+  const STYLE_TAG_ID = 'cospan-dsh/board.css';
+  const NO_SESSION_NOTICE = 'Open a conversation session to view workspace tasks.';
+  function createCtlClient() {
+    let token = null;
+    return async function postCospanCtl(sessionId, payload) {
+      if (!sessionId) {
+        return { ok: false, error: 'No active DSH session' };
       }
-      if (styleEl.textContent !== COSPAN_BOARD_CSS) {
-        styleEl.textContent = COSPAN_BOARD_CSS;
+      const mutation = payload.action === 'cancel' || payload.action === 'delete';
+      if (mutation && !token) await postCospanCtl(sessionId, { action: 'repos' });
+      const headers = { 'Content-Type': 'application/json' };
+      if (mutation) headers['X-Sidecar-Token'] = token;
+      const res = await fetch('api/cospan/ctl', {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers,
+        body: JSON.stringify(Object.assign({ sessionId }, payload)),
+      });
+      let parsed = null;
+      try {
+        parsed = await res.json();
+      } catch {
+        /* ignore non-JSON response */
       }
-    }
+      if (!res.ok) {
+        const msg =
+          (parsed && typeof parsed === 'object' && (parsed.error || parsed.message)) ||
+          `Cospan API request failed (HTTP ${res.status})`;
+        throw new Error(msg);
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Unexpected non-JSON response from Cospan API');
+      }
+      token = res.headers.get('X-Sidecar-Token') || token;
+      return parsed;
+    };
+  }
 
-    function CospanEmblem(props) {
+  function createAdapter(sessionRef, inputActionsRef, listenersRef) {
+    const postCospanCtl = createCtlClient();
+    return {
+      host: 'dsh',
+      getInitialState() {
+        return { workspaceLabel: '', sessionId: sessionRef.current };
+      },
+      subscribe(onUpdate) {
+        listenersRef.current.add(onUpdate);
+        return () => listenersRef.current.delete(onUpdate);
+      },
+      prefillInput(draftText) {
+        const actions = inputActionsRef.current;
+        if (!actions) return;
+        if (typeof actions.setDraft === 'function') {
+          actions.setDraft(draftText);
+        } else if (
+          typeof actions.insertText === 'function' &&
+          typeof actions.captureInsertion === 'function'
+        ) {
+          actions.insertText(draftText, actions.captureInsertion());
+        }
+      },
+      async fetchRepos() {
+        if (!sessionRef.current) return { repos: [], session_count: 0, notice: NO_SESSION_NOTICE };
+        return postCospanCtl(sessionRef.current, { action: 'repos' });
+      },
+      async fetchBoard({ scope, repo, kind, limit, offset, focusId } = {}) {
+        if (!sessionRef.current) {
+          return {
+            workspace: '',
+            caller_session_id: null,
+            jobs: [],
+            notice: NO_SESSION_NOTICE,
+          };
+        }
+        return postCospanCtl(sessionRef.current, {
+          action: 'list',
+          scope,
+          repo,
+          kind,
+          limit,
+          offset,
+          focusId,
+        });
+      },
+      async fetchDetail(jobId, repo) {
+        if (!sessionRef.current) return { ok: false };
+        return postCospanCtl(sessionRef.current, { action: 'detail', id: jobId, repo });
+      },
+      async cancelJob(jobId, repo) {
+        if (!sessionRef.current) {
+          return { ok: false, message: 'No active DSH session.' };
+        }
+        return postCospanCtl(sessionRef.current, { action: 'cancel', id: jobId, repo });
+      },
+      async deleteJob(jobId, repo) {
+        if (!sessionRef.current) {
+          return { ok: false, message: 'No active DSH session.' };
+        }
+        return postCospanCtl(sessionRef.current, { action: 'delete', id: jobId, repo });
+      },
+    };
+  }
+  function createEmblem(h) {
+    return function CospanEmblem(props) {
       const size = (props && props.size) || 15;
       return h(
         'svg',
@@ -116,8 +189,11 @@ window.__ModuleLoader__.load({
           h('rect', { x: 7, y: 16, width: 6, height: 4 })
         )
       );
-    }
-
+    };
+  }
+  function createTabComponents(React) {
+    const h = React.createElement;
+    const CospanEmblem = createEmblem(h);
     function CospanTabTitle(props) {
       const info = props && typeof props.useTabInfo === 'function' ? props.useTabInfo() : null;
       const label = (info && info.tab && info.tab.title) || 'cospan';
@@ -168,7 +244,11 @@ window.__ModuleLoader__.load({
       };
     }
 
-    class CospanErrorBoundary extends React.Component {
+    return { CospanEmblem, CospanTabTitle, createHeaderAction };
+  }
+  function createErrorBoundary(React) {
+    const h = React.createElement;
+    return class CospanErrorBoundary extends React.Component {
       constructor(props) {
         super(props);
         this.state = { error: null };
@@ -206,218 +286,150 @@ window.__ModuleLoader__.load({
         }
         return this.props.children;
       }
+    };
+  }
+  function createSidebarBody(React, CospanBoard, ensureStyles) {
+    const h = React.createElement;
+    const CospanErrorBoundary = createErrorBoundary(React);
+    function CospanSidebarMount(props) {
+      const sessionId = (props && props.sessionId) || null;
+      const inputActions = (props && props.inputActions) || null;
+      const containerRef = React.useRef(null);
+      const sessionRef = React.useRef(sessionId);
+      const inputActionsRef = React.useRef(inputActions);
+      inputActionsRef.current = inputActions;
+      const listenersRef = React.useRef(new Set());
+
+      React.useEffect(() => {
+        ensureStyles();
+        const node = containerRef.current;
+        if (!node || !CospanBoard || typeof CospanBoard.mount !== 'function') return undefined;
+
+        const adapter = createAdapter(sessionRef, inputActionsRef, listenersRef);
+        const instance = CospanBoard.mount(node, adapter);
+        return () => instance.destroy();
+      }, []);
+
+      React.useEffect(() => {
+        if (sessionRef.current === sessionId) return;
+        sessionRef.current = sessionId;
+        for (const listener of listenersRef.current) {
+          listener({ sessionId });
+        }
+      }, [sessionId]);
+
+      return h('div', {
+        ref: containerRef,
+        style: {
+          height: '100%',
+          width: '100%',
+          minHeight: 0,
+          display: 'flex',
+          flexDirection: 'column',
+        },
+      });
     }
 
-    function createCtlClient() {
-      let token = null;
-      return async function postCospanCtl(sessionId, payload) {
-        if (!sessionId) {
-          return { ok: false, error: 'No active DSH session' };
+    return function CospanSidebarBody(props) {
+      return h(CospanErrorBoundary, null, h(CospanSidebarMount, props));
+    };
+  }
+
+  window.__ModuleLoader__.load({
+    id: 'cospan-dsh',
+    factory: (require) => {
+      var module = { exports: {} };
+      var exports = module.exports;
+      Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
+
+      const React = require('react');
+
+      const { CospanEmblem, CospanTabTitle, createHeaderAction } = createTabComponents(React);
+      const COSPAN_BOARD_CSS = '__COSPAN_BOARD_CSS_PLACEHOLDER__';
+
+      /* __COSPAN_JS_START__ */
+      const CospanBoard = globalThis.CospanBoard;
+      /* __COSPAN_JS_END__ */
+
+      function ensureStyles() {
+        if (typeof document === 'undefined' || !document.head) return;
+        let styleEl = document.getElementById(STYLE_TAG_ID);
+        if (!styleEl) {
+          styleEl = document.createElement('style');
+          styleEl.id = STYLE_TAG_ID;
+          document.head.appendChild(styleEl);
         }
-        const mutation = payload.action === 'cancel' || payload.action === 'delete';
-        if (mutation && !token) await postCospanCtl(sessionId, { action: 'repos' });
-        const headers = { 'Content-Type': 'application/json' };
-        if (mutation) headers['X-Sidecar-Token'] = token;
-        const res = await fetch('api/cospan/ctl', {
-          method: 'POST',
-          credentials: 'same-origin',
-          cache: 'no-store',
-          headers,
-          body: JSON.stringify(Object.assign({ sessionId }, payload)),
-        });
-        let parsed = null;
-        try {
-          parsed = await res.json();
-        } catch {
-          /* ignore non-JSON response */
+        if (styleEl.textContent !== COSPAN_BOARD_CSS) {
+          styleEl.textContent = COSPAN_BOARD_CSS;
         }
-        if (!res.ok) {
-          const msg =
-            (parsed && typeof parsed === 'object' && (parsed.error || parsed.message)) ||
-            `Cospan API request failed (HTTP ${res.status})`;
-          throw new Error(msg);
-        }
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          throw new Error('Unexpected non-JSON response from Cospan API');
-        }
-        token = res.headers.get('X-Sidecar-Token') || token;
-        return parsed;
-      };
-    }
-
-    function createSidebarBody() {
-      function CospanSidebarMount(props) {
-        const sessionId = (props && props.sessionId) || null;
-        const inputActions = (props && props.inputActions) || null;
-        const containerRef = React.useRef(null);
-        const sessionRef = React.useRef(sessionId);
-        const inputActionsRef = React.useRef(inputActions);
-        inputActionsRef.current = inputActions;
-        const listenersRef = React.useRef(new Set());
-
-        React.useEffect(() => {
-          ensureStyles();
-          const node = containerRef.current;
-          if (!node || !CospanBoard || typeof CospanBoard.mount !== 'function') return undefined;
-
-          const postCospanCtl = createCtlClient();
-          const adapter = {
-            host: 'dsh',
-            getInitialState() {
-              return { workspaceLabel: '', sessionId: sessionRef.current };
-            },
-            subscribe(onUpdate) {
-              listenersRef.current.add(onUpdate);
-              return () => listenersRef.current.delete(onUpdate);
-            },
-            prefillInput(draftText) {
-              const actions = inputActionsRef.current;
-              if (!actions) return;
-              if (typeof actions.setDraft === 'function') {
-                actions.setDraft(draftText);
-              } else if (
-                typeof actions.insertText === 'function' &&
-                typeof actions.captureInsertion === 'function'
-              ) {
-                actions.insertText(draftText, actions.captureInsertion());
-              }
-            },
-            async fetchRepos() {
-              if (!sessionRef.current)
-                return { repos: [], session_count: 0, notice: NO_SESSION_NOTICE };
-              return postCospanCtl(sessionRef.current, { action: 'repos' });
-            },
-            async fetchBoard({ scope, repo, kind, limit, offset, focusId } = {}) {
-              if (!sessionRef.current) {
-                return {
-                  workspace: '',
-                  caller_session_id: null,
-                  jobs: [],
-                  notice: NO_SESSION_NOTICE,
-                };
-              }
-              return postCospanCtl(sessionRef.current, {
-                action: 'list',
-                scope,
-                repo,
-                kind,
-                limit,
-                offset,
-                focusId,
-              });
-            },
-            async fetchDetail(jobId, repo) {
-              if (!sessionRef.current) return { ok: false };
-              return postCospanCtl(sessionRef.current, { action: 'detail', id: jobId, repo });
-            },
-            async cancelJob(jobId, repo) {
-              if (!sessionRef.current) {
-                return { ok: false, message: 'No active DSH session.' };
-              }
-              return postCospanCtl(sessionRef.current, { action: 'cancel', id: jobId, repo });
-            },
-            async deleteJob(jobId, repo) {
-              if (!sessionRef.current) {
-                return { ok: false, message: 'No active DSH session.' };
-              }
-              return postCospanCtl(sessionRef.current, { action: 'delete', id: jobId, repo });
-            },
-          };
-
-          const instance = CospanBoard.mount(node, adapter);
-          return () => instance.destroy();
-        }, []);
-
-        React.useEffect(() => {
-          if (sessionRef.current === sessionId) return;
-          sessionRef.current = sessionId;
-          for (const listener of listenersRef.current) {
-            listener({ sessionId });
-          }
-        }, [sessionId]);
-
-        return h('div', {
-          ref: containerRef,
-          style: {
-            height: '100%',
-            width: '100%',
-            minHeight: 0,
-            display: 'flex',
-            flexDirection: 'column',
-          },
-        });
       }
 
-      return function CospanSidebarBody(props) {
-        return h(CospanErrorBoundary, null, h(CospanSidebarMount, props));
-      };
-    }
+      const inject = ['slots', 'sidebarRightTabs', 'sidebarRight'];
 
-    const inject = ['slots', 'sidebarRightTabs', 'sidebarRight'];
+      function apply(ctx) {
+        ensureStyles();
+        const SidebarBody = createSidebarBody(React, CospanBoard, ensureStyles);
+        const HeaderAction = createHeaderAction(ctx);
 
-    function apply(ctx) {
-      ensureStyles();
-      const SidebarBody = createSidebarBody();
-      const HeaderAction = createHeaderAction(ctx);
+        ctx.effect(
+          () =>
+            ctx.sidebarRightTabs.register({
+              id: TAB_ID,
+              kind: TAB_KIND,
+              priority: 'extension',
+              title: () => 'cospan',
+              guide: [
+                {
+                  id: 'cospan',
+                  order: 26,
+                  title: () => 'cospan',
+                  description: () =>
+                    'Cross-harness delegation & workflows · agy, codex, claude, dsh, grok & flow',
+                  icon: CospanEmblem,
+                },
+              ],
+            }),
+          'cospan: sidebar tab type'
+        );
 
-      ctx.effect(
-        () =>
-          ctx.sidebarRightTabs.register({
-            id: TAB_ID,
-            kind: TAB_KIND,
-            priority: 'extension',
-            title: () => 'cospan',
-            guide: [
-              {
-                id: 'cospan',
-                order: 26,
-                title: () => 'cospan',
-                description: () =>
-                  'Cross-harness delegation & workflows · agy, codex, claude, dsh, grok & flow',
-                icon: CospanEmblem,
-              },
-            ],
-          }),
-        'cospan: sidebar tab type'
-      );
+        ctx.effect(
+          () =>
+            ctx.slots.inject('sidebar.right.pane.tab', () =>
+              ctx.slots.register({ name: 'sidebar.right.pane.tab', key: TAB_ID }, SidebarBody)
+            ),
+          'cospan: sidebar tab body'
+        );
 
-      ctx.effect(
-        () =>
-          ctx.slots.inject('sidebar.right.pane.tab', () =>
-            ctx.slots.register({ name: 'sidebar.right.pane.tab', key: TAB_ID }, SidebarBody)
-          ),
-        'cospan: sidebar tab body'
-      );
+        ctx.effect(
+          () =>
+            ctx.slots.inject('sidebar.right.pane.tab.title', () =>
+              ctx.slots.register(
+                { name: 'sidebar.right.pane.tab.title', key: TAB_ID },
+                CospanTabTitle
+              )
+            ),
+          'cospan: sidebar tab title'
+        );
 
-      ctx.effect(
-        () =>
-          ctx.slots.inject('sidebar.right.pane.tab.title', () =>
-            ctx.slots.register(
-              { name: 'sidebar.right.pane.tab.title', key: TAB_ID },
-              CospanTabTitle
-            )
-          ),
-        'cospan: sidebar tab title'
-      );
+        ctx.effect(
+          () =>
+            ctx.slots.inject('conversation.session.header.actions', () =>
+              ctx.slots.register(
+                {
+                  name: 'conversation.session.header.actions',
+                  id: 'cospan-header-action',
+                  order: 16,
+                },
+                HeaderAction
+              )
+            ),
+          'cospan: session header button'
+        );
+      }
 
-      ctx.effect(
-        () =>
-          ctx.slots.inject('conversation.session.header.actions', () =>
-            ctx.slots.register(
-              {
-                name: 'conversation.session.header.actions',
-                id: 'cospan-header-action',
-                order: 16,
-              },
-              HeaderAction
-            )
-          ),
-        'cospan: session header button'
-      );
-    }
-
-    exports.apply = apply;
-    exports.inject = inject;
-    return module.exports;
-  },
-});
+      exports.apply = apply;
+      exports.inject = inject;
+      return module.exports;
+    },
+  });
+}

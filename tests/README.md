@@ -38,6 +38,8 @@ Reuse existing helpers and fakes before writing new harnesses:
 
 ## 4. Verification Tiers, Cost & Blind Spots
 
+For sidebar UI PRs, start the live smoke check with `npm run preview:ui -- --fixtures`. Open the printed loopback URL, switch between single and multiple roots, and inspect job cards and the Flow timeline at 300px and 340px in both themes and at 13px and 16px host fonts. Refresh after editing shared assets. Use `--port 8080` to choose the wrapper port. Omitting `--fixtures` loads your local trajectories and enables real job actions. Keep the URL private and stop the preview with Ctrl+C.
+
 | Check                                             | Cost / Isolation                       | Proves                                                                                                      | Known Blind Spots                                                                                 |
 | :------------------------------------------------ | :------------------------------------- | :---------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------ |
 | `npm run lint` & `npm run format:check`           | ~2s, static                            | ESM imports, Prettier, modularity caps (`<= 600` lines, `<= 120` lines/fn, `<= 20` complexity, zero cycles) | No runtime behavior                                                                               |

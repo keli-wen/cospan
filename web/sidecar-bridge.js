@@ -1,5 +1,5 @@
-/* global window, document, fetch, URLSearchParams */
-(function () {
+'use strict';
+{
   const params = new URLSearchParams(window.location.search);
   const token = params.get('token') || '';
   let currentWorkspaces = params.getAll('workspace').filter(Boolean);
@@ -184,4 +184,4 @@
   } else {
     boot();
   }
-})();
+}

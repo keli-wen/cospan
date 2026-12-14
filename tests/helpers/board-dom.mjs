@@ -1,9 +1,10 @@
+import { BOARD_SCRIPTS } from '../../src/hosts/sidebar/ui-assets.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { ROOT_DIR } from './paths.mjs';
 
-const scripts = ['cospan-flow-view.js', 'cospan-board.js'].map((file) =>
+const scripts = BOARD_SCRIPTS.map((file) =>
   fs.readFileSync(path.join(ROOT_DIR, 'web', file), 'utf8')
 );
 

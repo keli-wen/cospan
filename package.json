@@ -87,6 +87,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "preview:ui": "node scripts/preview-ui.mjs",
     "sync:ui": "node src/hosts/install/dsh-client-sync.mjs",
     "test": "node tests/run.mjs"
   },

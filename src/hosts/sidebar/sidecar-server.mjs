@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { BOARD_CSS, SIDECAR_SCRIPTS } from './ui-assets.mjs';
 import fs from 'node:fs';
 import { PACKAGE_ROOT } from '../../runtime/targets/package-bin.mjs';
 import { createServer } from 'node:http';
@@ -16,25 +17,19 @@ const WEB_DIR = path.join(PACKAGE_ROOT, 'web');
 const BIND_HOST = '127.0.0.1';
 const MAX_JSON_BODY_BYTES = 64 * 1024;
 
+const scripts = SIDECAR_SCRIPTS.map((file) => ({
+  file,
+  route: '/' + file.replace(/^cospan-/, ''),
+}));
+
 function buildStaticFiles(webDir) {
-  return {
-    '/board.css': {
-      file: path.join(webDir, 'cospan-board.css'),
-      type: 'text/css; charset=utf-8',
-    },
-    '/flow-view.js': {
-      file: path.join(webDir, 'cospan-flow-view.js'),
-      type: 'application/javascript; charset=utf-8',
-    },
-    '/board.js': {
-      file: path.join(webDir, 'cospan-board.js'),
-      type: 'application/javascript; charset=utf-8',
-    },
-    '/sidecar-bridge.js': {
-      file: path.join(webDir, 'sidecar-bridge.js'),
-      type: 'application/javascript; charset=utf-8',
-    },
+  const files = {
+    '/board.css': { file: path.join(webDir, BOARD_CSS), type: 'text/css; charset=utf-8' },
   };
+  for (const { file, route } of scripts) {
+    files[route] = { file: path.join(webDir, file), type: 'application/javascript; charset=utf-8' };
+  }
+  return files;
 }
 
 function loadStaticAssets(staticFiles) {
@@ -56,9 +51,7 @@ const INDEX_HTML =
   '</head>\n' +
   '<body>\n' +
   '  <div id="cospan-root" style="height:100vh;width:100vw;overflow:hidden"></div>\n' +
-  '  <script src="/flow-view.js"></script>\n' +
-  '  <script src="/board.js"></script>\n' +
-  '  <script src="/sidecar-bridge.js"></script>\n' +
+  scripts.map(({ route }) => `  <script src="${route}"></script>\n`).join('') +
   '</body>\n' +
   '</html>\n';
 

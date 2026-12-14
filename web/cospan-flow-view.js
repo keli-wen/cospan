@@ -1,137 +1,7 @@
-/* global document */
-// Flow page support for cospan-board.js: a keyed DOM patcher (reuses nodes so polling never
-// rebuilds, refocuses, or re-scrolls anything) plus the pure flow view-model and its strings.
-const CospanFlowView = (function () {
-  // ───────────── keyed patcher ─────────────
-  // vnode: { tag, key, cls, attrs, data, text | html | kids | node, on }
-  // `node` mounts an existing element as-is (used for the shared job detail component).
-  function h(tag, props, ...rest) {
-    const p = props || {};
-    const flat = rest.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false);
-    const v = {
-      tag,
-      key: p.key === undefined ? null : String(p.key),
-      cls: p.class || '',
-      attrs: p.attrs || null,
-      data: p.data || null,
-      on: p.onclick || null,
-      html: p.html,
-      node: p.node || null,
-    };
-    if (v.html === undefined && !v.node) {
-      if (flat.every((k) => typeof k === 'string' || typeof k === 'number')) {
-        v.text = flat.join('');
-      } else {
-        v.kids = flat.map((k) => (typeof k === 'object' ? k : h('span', null, String(k))));
-      }
-    }
-    return v;
-  }
-
-  function setAttrs(node, next) {
-    const prev = node.__va || {};
-    const stored = {};
-    for (const [k, val] of Object.entries(next || {})) {
-      if (val === null || val === undefined || val === false) continue;
-      stored[k] = val === true ? '' : String(val);
-      if (prev[k] !== stored[k]) node.setAttribute(k, stored[k]);
-    }
-    for (const k of Object.keys(prev)) {
-      if (!(k in stored) && node.removeAttribute) node.removeAttribute(k);
-    }
-    node.__va = stored;
-  }
-
-  function setData(node, next) {
-    const prev = node.__vd || {};
-    const stored = {};
-    for (const [k, val] of Object.entries(next || {})) {
-      if (val === null || val === undefined) continue;
-      stored[k] = String(val);
-      if (prev[k] !== stored[k]) node.dataset[k] = stored[k];
-    }
-    for (const k of Object.keys(prev)) if (!(k in stored)) delete node.dataset[k];
-    node.__vd = stored;
-  }
-
-  function setContent(node, v) {
-    if (v.html !== undefined) {
-      if (node.__vhtml !== v.html) {
-        node.innerHTML = v.html;
-        node.__vhtml = v.html;
-      }
-      node.__vt = undefined;
-      return;
-    }
-    if (v.text !== undefined) {
-      if (node.__vt !== v.text) {
-        node.textContent = v.text;
-        node.__vt = v.text;
-      }
-      node.__vhtml = undefined;
-      return;
-    }
-    if (node.__vt !== undefined || node.__vhtml !== undefined) {
-      node.textContent = '';
-      node.__vt = undefined;
-      node.__vhtml = undefined;
-    }
-    patchChildren(node, v.kids || []);
-  }
-
-  function updateNode(node, v) {
-    if (node.__vc !== v.cls) {
-      node.className = v.cls;
-      node.__vc = v.cls;
-    }
-    setAttrs(node, v.attrs);
-    setData(node, v.data);
-    node.__vh = v.on;
-    setContent(node, v);
-  }
-
-  function createNode(v, key) {
-    const node = document.createElement(v.tag);
-    node.__vtag = v.tag;
-    node.__vk = key;
-    node.addEventListener('click', (ev) => {
-      if (typeof node.__vh === 'function') node.__vh(ev);
-    });
-    updateNode(node, v);
-    return node;
-  }
-
-  function patchChildren(parent, vkids) {
-    const pool = new Map();
-    for (const child of Array.from(parent.children || [])) {
-      if (child.__vk !== undefined) pool.set(child.__vk, child);
-    }
-    const keep = new Set();
-    const nodes = [];
-    vkids.forEach((v, i) => {
-      let node;
-      if (v.node) node = v.node;
-      else {
-        const key = v.key !== null ? `k:${v.key}` : `i:${i}:${v.tag}`;
-        node = pool.get(key);
-        if (!node || node.__vtag !== v.tag || keep.has(node)) node = createNode(v, key);
-        else updateNode(node, v);
-      }
-      if (!keep.has(node)) {
-        keep.add(node);
-        nodes.push(node);
-      }
-    });
-    for (const child of Array.from(parent.children || [])) {
-      if (!keep.has(child)) child.remove();
-    }
-    for (let i = 0; i < nodes.length; i += 1) {
-      const node = nodes[i];
-      const ref = (parent.children && parent.children[i]) || null;
-      if (node !== ref) parent.insertBefore(node, ref);
-    }
-  }
-
+'use strict';
+// Pure grouping, stage models and wording. Also usable without a document.
+const CospanFlowView = {};
+{
   // ───────────── strings ─────────────
   const STRINGS = {
     zh: {
@@ -625,9 +495,7 @@ const CospanFlowView = (function () {
     return { text: L.posDone(durText), dur: durText };
   }
 
-  return {
-    h,
-    patch: patchChildren,
+  Object.assign(CospanFlowView, {
     STRINGS,
     groupBoardJobs,
     buildFlowModel,
@@ -636,9 +504,8 @@ const CospanFlowView = (function () {
     jobLabel,
     whereOf,
     roundOf,
-  };
-})();
-
+  });
+}
 if (typeof globalThis !== 'undefined') {
   globalThis.CospanFlowView = CospanFlowView;
 }

@@ -1,3 +1,4 @@
+import { BOARD_CSS, BOARD_SCRIPTS } from '../../src/hosts/sidebar/ui-assets.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -181,11 +182,13 @@ test('CRLF resilience: buildDshClientBundle strips globalThis footer on CRLF inp
       path.join(ROOT_DIR, 'src', 'hosts', 'install', 'dsh-client-sync.mjs'),
       path.join(installDir, 'dsh-client-sync.mjs')
     );
-    fs.writeFileSync(
-      path.join(webDir, 'cospan-board.css'),
-      toCrlf(fs.readFileSync(path.join(ROOT_DIR, 'web', 'cospan-board.css'), 'utf8'))
+    const sidebarDir = path.join(root, 'src', 'hosts', 'sidebar');
+    fs.mkdirSync(sidebarDir);
+    fs.copyFileSync(
+      path.join(ROOT_DIR, 'src', 'hosts', 'sidebar', 'ui-assets.mjs'),
+      path.join(sidebarDir, 'ui-assets.mjs')
     );
-    for (const file of ['cospan-board.js', 'cospan-flow-view.js']) {
+    for (const file of [BOARD_CSS, ...BOARD_SCRIPTS]) {
       fs.writeFileSync(
         path.join(webDir, file),
         toCrlf(fs.readFileSync(path.join(ROOT_DIR, 'web', file), 'utf8'))

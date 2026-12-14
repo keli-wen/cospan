@@ -1,3 +1,4 @@
+import { BOARD_CSS, SIDECAR_SCRIPTS } from '../../src/hosts/sidebar/ui-assets.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -227,12 +228,7 @@ test('Sidecar caches assets at startup, supports live reload, and prompts on 404
   await withTempWorkspaces(1, async ({ home }) => {
     const webDir = path.join(home, 'web');
     fs.mkdirSync(webDir, { recursive: true });
-    for (const file of [
-      'cospan-board.css',
-      'cospan-flow-view.js',
-      'cospan-board.js',
-      'sidecar-bridge.js',
-    ]) {
+    for (const file of [BOARD_CSS, ...SIDECAR_SCRIPTS]) {
       fs.writeFileSync(path.join(webDir, file), `// v1 ${file}\n`);
     }
 

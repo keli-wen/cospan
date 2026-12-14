@@ -9,7 +9,7 @@ const RUNTIME_FORBIDDEN = [...ENTRY_LAYERS, './src/hosts'];
 
 export default [
   {
-    ignores: ['node_modules/**', '.cospan/**'],
+    ignores: ['node_modules/**', '.cospan/**', 'dsh/client.js'],
   },
   js.configs.recommended,
   {
@@ -26,10 +26,6 @@ export default [
       n: nodePlugin,
     },
     rules: {
-      'max-lines': ['error', { max: 600, skipBlankLines: true, skipComments: true }],
-      'max-lines-per-function': ['error', { max: 120, skipBlankLines: true, skipComments: true }],
-      'max-depth': ['error', 4],
-      complexity: ['error', 20],
       'import-x/no-cycle': ['error', { ignoreExternal: true }],
       'import-x/no-restricted-paths': [
         'error',
@@ -107,10 +103,18 @@ export default [
       'no-unused-vars': ['error', { argsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' }],
     },
   },
+  {
+    files: ['web/**/*.js', 'dsh/client-bridge.js'],
+    languageOptions: { sourceType: 'script', globals: globals.browser },
+  },
   prettierConfig,
   {
-    files: ['**/*.mjs'],
+    files: ['**/*.mjs', 'web/**/*.js', 'dsh/client-bridge.js'],
     rules: {
+      'max-lines': ['error', { max: 600, skipBlankLines: true, skipComments: true }],
+      'max-lines-per-function': ['error', { max: 120, skipBlankLines: true, skipComments: true }],
+      'max-depth': ['error', 4],
+      complexity: ['error', 20],
       'max-len': [
         'error',
         {

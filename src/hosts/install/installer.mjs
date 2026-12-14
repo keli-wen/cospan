@@ -175,11 +175,21 @@ function writeCodexBundleAtRoot({
   discovered,
   force,
   cospanBin,
+  cleanSkillsRoot = true,
   mcpCommand = 'node',
   mcpArgs = ['src/mcp/cospan-mcp.mjs'],
 }) {
   const skillsRoot = path.join(bundleRoot, 'skills');
-  fs.rmSync(skillsRoot, { recursive: true, force: true });
+  if (cleanSkillsRoot) {
+    fs.rmSync(skillsRoot, { recursive: true, force: true });
+  } else {
+    if (fs.lstatSync(skillsRoot, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw new Error(`Refusing to sync into symlinked skills directory: ${skillsRoot}`);
+    }
+    for (const skillId of [...MOUNTABLE_TARGET_IDS, 'flow', 'jobs']) {
+      fs.rmSync(path.join(skillsRoot, skillId), { recursive: true, force: true });
+    }
+  }
   fs.mkdirSync(skillsRoot, { recursive: true });
 
   const mountedTargets = [];
@@ -248,6 +258,21 @@ function writeCodexBundleAtRoot({
   };
   writeCleanDirFile(path.join(bundleRoot, '.mcp.json'), JSON.stringify(mcpJson, null, 2) + '\n');
   return mountedTargets;
+}
+
+/** Regenerate the checked-in Codex bundle without discovering or registering host CLIs. */
+export function syncRepositoryBundle({ packageRoot = PACKAGE_ROOT } = {}) {
+  const mountedTargets = writeCodexBundleAtRoot({
+    bundleRoot: packageRoot,
+    discovered: {},
+    force: true,
+    cospanBin: '<skill-dir>/../../bin/cospan.mjs',
+    cleanSkillsRoot: false,
+  });
+  return {
+    packageRoot,
+    skills: [...mountedTargets.map((t) => `$cospan:${t}`), '$cospan:flow', 'cospan:jobs'],
+  };
 }
 
 function copyMarketplaceMcpFiles({ packageRoot, marketPluginRoot, cospanBin, useLauncher }) {

@@ -88,6 +88,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "preview:ui": "node scripts/preview-ui.mjs",
+    "sync:bundles": "node scripts/sync-bundles.mjs",
     "sync:ui": "node src/hosts/install/dsh-client-sync.mjs",
     "test": "node tests/run.mjs"
   },

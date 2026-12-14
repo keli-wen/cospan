@@ -3,7 +3,7 @@
   const { el, svgNode, setText } = CospanUI.dom;
   const { pixelIconMarkup, VEC, CHECK_INLINE_SVG } = CospanUI.icons;
   const { kindOf } = CospanUI.format;
-  const { KINDS, savePreference } = CospanUI.preferences;
+  const { KINDS, FONT_MODES, hostScale, savePreference } = CospanUI.preferences;
   CospanUI.Header = class {
     constructor(board) {
       this.board = board;
@@ -11,6 +11,24 @@
       this.createCaps();
       this.createTabs();
     }
+
+    applyScale() {
+      const { container, root, state } = this.board;
+      const scale =
+        state.font === 'auto'
+          ? hostScale(container, root.dataset.cospanHost)
+          : parseInt(state.font, 10) / 100;
+      root.style.setProperty('--cospan-scale', String(scale));
+    }
+
+    renderFontLabel() {
+      const { state, t } = this.board;
+      const text = state.font === 'auto' ? t().fontAuto : state.font;
+      setText(this.fontBtn, text);
+      this.fontBtn.title = t().fontTip(text);
+      this.fontBtn.setAttribute('aria-label', this.fontBtn.title);
+    }
+
     createCaps() {
       const { state, scrollEl } = this.board;
       // CUJ 1: Collapsible Quick Dispatch Card
@@ -33,7 +51,15 @@
       const enOpt = el('span', 'cospan-lang-opt', 'EN');
       langBtn.append(zhOpt, el('span', 'cospan-lang-sep', '/'), enOpt);
       const capActions = el('div', 'cospan-cap-header-actions');
-      capActions.appendChild(langBtn);
+      this.fontBtn = el('button', 'cospan-font-btn');
+      this.fontBtn.type = 'button';
+      this.fontBtn.addEventListener('click', () => {
+        state.font = FONT_MODES[(FONT_MODES.indexOf(state.font) + 1) % FONT_MODES.length];
+        savePreference('font', state.font);
+        this.applyScale();
+        this.renderFontLabel();
+      });
+      capActions.append(this.fontBtn, langBtn);
       capHeader.append(capToggle, capActions);
 
       const capBody = el('div', 'cospan-cap-body');
@@ -222,6 +248,7 @@
       this.zhOpt.dataset.active = String(state.lang === 'zh');
       this.enOpt.dataset.active = String(state.lang === 'en');
       this.langBtn.title = tr.langTip;
+      this.renderFontLabel();
       this.capBody.hidden = !state.capExpanded;
 
       if (state.capExpanded) {

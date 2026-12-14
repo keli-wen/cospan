@@ -70,6 +70,8 @@
       yesterday: '昨天',
       monthDay: (m, d) => `${m}月${d}日`,
       refreshTip: '刷新委派记录',
+      fontAuto: '自动',
+      fontTip: (mode) => `字号 · ${mode}，点击切换`,
       langTip: '切换中英文',
       took: (d) => `用时 ${d}`,
       failedSnippet: '执行失败',
@@ -157,6 +159,8 @@
       yesterday: 'Yesterday',
       monthDay: (m, d) => `${months[m - 1]} ${d}`,
       refreshTip: 'Refresh tasks',
+      fontAuto: 'Auto',
+      fontTip: (mode) => `Font size · ${mode}. Click to cycle`,
       langTip: 'Switch language',
       took: (d) => `took ${d}`,
       failedSnippet: 'Failed',
@@ -178,6 +182,23 @@
     },
   };
 
+  const FONT_MODES = ['auto', '100%', '112%', '125%'];
+
+  function hostScale(container, host) {
+    // Read outside the board so its own scaled font never feeds back into Auto.
+    const style = getComputedStyle(host === 'dsh' ? container : document.documentElement);
+    const raw =
+      style.getPropertyValue('--vscode-font-size').trim() ||
+      style.getPropertyValue('--font-size').trim() ||
+      (host === 'dsh' ? style.fontSize : '');
+    const match = /^(\d+(?:\.\d+)?)(?:px)?$/i.exec(raw);
+    const px = Number(match?.[1]);
+    if (!Number.isFinite(px) || px <= 13 || px > 32) return 1;
+    if (px >= 16) return 1.25;
+    // Interpolate between 100% at 13px and 125% at 16px.
+    return (100 + Math.round(((px - 13) * 25) / 3)) / 100;
+  }
+
   function saved(key) {
     try {
       return localStorage.getItem('cospan-board-' + key);
@@ -195,13 +216,15 @@
   function readPreferences() {
     const lang = saved('lang');
     const kind = saved('kind');
+    const font = saved('font');
     const fallback =
       typeof navigator !== 'undefined' && /^zh/i.test(navigator.language || '') ? 'zh' : 'en';
     return {
       lang: lang === 'zh' || lang === 'en' ? lang : fallback,
       kind: KINDS.includes(kind) ? kind : 'all',
+      font: FONT_MODES.includes(font) ? font : 'auto',
       capExpanded: saved('cap-open') === 'true',
     };
   }
-  CospanUI.preferences = { KINDS, readPreferences, savePreference, I18N };
+  CospanUI.preferences = { KINDS, FONT_MODES, hostScale, readPreferences, savePreference, I18N };
 }

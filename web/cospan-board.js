@@ -136,6 +136,18 @@ const CospanBoard = {};
 
   function connect(board) {
     const { container, adapter, state, poll, header, actions, page, list, mdNodes } = board;
+    header.applyScale();
+    // Both hosts update CSS in place. Theme changes must never trigger a board fetch.
+    const fonts = new MutationObserver(() => {
+      if (state.font === 'auto') header.applyScale();
+    });
+    const targets =
+      adapter?.host === 'dsh'
+        ? [container, document.body, document.documentElement]
+        : [document.documentElement];
+    for (const target of targets) {
+      fonts.observe(target, { attributeFilter: ['style', 'class'] });
+    }
     const onVisibilityChange = () => poll.onVisibilityChange();
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
       document.addEventListener('visibilitychange', onVisibilityChange);
@@ -201,6 +213,7 @@ const CospanBoard = {};
         if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
           document.removeEventListener('visibilitychange', onVisibilityChange);
         }
+        fonts.disconnect();
         if (observer) observer.disconnect();
         if (typeof unsubscribe === 'function') unsubscribe();
         container.textContent = '';

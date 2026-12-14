@@ -317,3 +317,61 @@ test('Sidecar caches assets at startup, supports live reload, and prompts on 404
     });
   });
 });
+
+test('Antigravity theme changes scale text without refreshing or replacing the board', async () => {
+  await withBoardDom(async ({ window, container }) => {
+    container.id = 'cospan-root';
+    let reads = 0;
+    window.fetch = async () => {
+      reads++;
+      return Response.json({ repos: [], session_count: 0 });
+    };
+    await settle();
+    window.eval(fs.readFileSync(path.join(ROOT_DIR, 'web', 'sidecar-bridge.js'), 'utf8'));
+    await settle();
+    const root = container.querySelector('.cospan-board');
+    const scale = () => root.style.getPropertyValue('--cospan-scale');
+    assert.equal(scale(), '1');
+    async function theme(value, key = '--vscode-font-size') {
+      const payload = { cssVariables: { [key]: value } };
+      window.dispatchEvent(
+        new window.MessageEvent('message', {
+          data: { type: 'theme-change', payload },
+        })
+      );
+      await settle();
+    }
+    for (const [value, expected] of [
+      [16, '1.25'],
+      ['8px', '1'],
+      ['13px', '1'],
+      ['14px', '1.08'],
+      ['15px', '1.17'],
+      ['16px', '1.25'],
+      ['32px', '1.25'],
+      ['99px', '1'],
+      ['5px', '1'],
+      ['14em', '1'],
+      ['bad', '1'],
+      ['', '1'],
+    ]) {
+      await theme(value);
+      assert.equal(scale(), expected, String(value));
+    }
+    await theme('16px');
+    await theme('14px', '--font-size');
+    assert.equal(scale(), '1.08');
+    const toggle = root.querySelector('.cospan-cap-header-actions .cospan-font-btn');
+    assert.equal(toggle.nextElementSibling.className, 'cospan-lang-btn');
+    assert.match(toggle.title, /Font size.*Auto/);
+    assert.equal(toggle.getAttribute('aria-label'), toggle.title);
+    toggle.click();
+    await theme('16px');
+    assert.equal(scale(), '1');
+    toggle.nextElementSibling.click();
+    assert.match(toggle.title, /字号.*100%/);
+    assert.equal(toggle.getAttribute('aria-label'), toggle.title);
+    assert.equal(container.querySelector('.cospan-board'), root);
+    assert.equal(reads, 1);
+  });
+});

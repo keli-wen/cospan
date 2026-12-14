@@ -36,8 +36,15 @@
 
   function applyThemeVariables(cssVariables) {
     if (!cssVariables || typeof cssVariables !== 'object') return;
+    // A new font source replaces the previous alias even when the host switches keys.
+    const fonts = ['--vscode-font-size', '--font-size'];
+    if (fonts.some((key) => Object.hasOwn(cssVariables, key))) {
+      for (const key of fonts) document.documentElement.style.removeProperty(key);
+    }
     for (const [key, value] of Object.entries(cssVariables)) {
-      if (typeof key === 'string' && key.startsWith('--') && typeof value === 'string') {
+      if (fonts.includes(key) && Number.isFinite(value)) {
+        document.documentElement.style.setProperty(key, `${value}px`);
+      } else if (key.startsWith('--') && typeof value === 'string') {
         document.documentElement.style.setProperty(key, value);
       }
     }

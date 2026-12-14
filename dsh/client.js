@@ -416,6 +416,16 @@
 }
 
 /* ───────────── tokens: host-native surfaces, AA (>= 4.5:1) text inks ───────────── */
+.cospan-board,
+.cospan-dsh-header-btn {
+  --cospan-type-scale: clamp(1, var(--cospan-scale, 1), 1.25);
+  --cospan-fs-xs: calc(10px * var(--cospan-type-scale));
+  --cospan-fs-sm: calc(11px * var(--cospan-type-scale));
+  --cospan-fs-base: calc(12px * var(--cospan-type-scale));
+  --cospan-fs-md: calc(12.5px * var(--cospan-type-scale));
+  --cospan-fs-lg: calc(13.5px * var(--cospan-type-scale));
+}
+
 .cospan-board {
   container-type: inline-size;
   --cospan-bg: transparent;
@@ -466,7 +476,7 @@
   font-family:
     -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
     'Segoe UI', sans-serif;
-  font-size: 12.5px;
+  font-size: var(--cospan-fs-md);
   line-height: 1.45;
   overflow: hidden;
   user-select: none;
@@ -649,7 +659,7 @@ body[data-ds-dark-theme] .cospan-board,
   align-items: center;
   gap: 3px;
   flex: none;
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   color: var(--cospan-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -704,7 +714,7 @@ body[data-ds-dark-theme] .cospan-board,
 .cospan-cap-toggle {
   flex: 1;
   min-width: 0;
-  height: 40px;
+  min-height: 40px;
   padding: 0 8px 0 10px;
   display: flex;
   align-items: center;
@@ -726,13 +736,13 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-cap-title {
-  font-size: 13px;
+  font-size: var(--cospan-fs-lg);
   font-weight: 650;
   letter-spacing: -0.01em;
 }
 
 .cospan-cap-subtitle {
-  font-size: 11.5px;
+  font-size: var(--cospan-fs-sm);
   color: var(--cospan-muted);
   flex: 0 1 auto;
   min-width: 0;
@@ -756,19 +766,27 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-cap-header-actions {
+  gap: 4px;
   display: inline-flex;
   align-items: center;
   flex: none;
 }
 
+.cospan-font-btn {
+  min-width: 4em;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.cospan-font-btn,
 .cospan-lang-btn {
-  height: 24px;
+  min-height: 24px;
   padding: 0 7px;
   border-radius: 7px;
   border: 1px solid var(--cospan-border);
   background: var(--cospan-surface);
   color: var(--cospan-muted);
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   box-shadow: var(--cospan-btn-shadow);
   display: inline-flex;
   align-items: center;
@@ -780,6 +798,7 @@ body[data-ds-dark-theme] .cospan-board,
     color 120ms ease;
 }
 
+.cospan-font-btn:hover,
 .cospan-lang-btn:hover {
   background: var(--cospan-surface-hover);
   border-color: var(--cospan-border-strong);
@@ -808,7 +827,7 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-cap-item {
-  height: 34px;
+  min-height: 34px;
   padding: 0 6px 0 4px;
   border-radius: 7px;
   border: 1px solid var(--cospan-border);
@@ -843,7 +862,7 @@ body[data-ds-dark-theme] .cospan-board,
 .cospan-cap-cmd {
   min-width: 0;
   flex: 1;
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   font-weight: 550;
   display: flex;
   align-items: center;
@@ -868,15 +887,26 @@ body[data-ds-dark-theme] .cospan-board,
   flex: none;
 }
 
-@container (max-width: 325px) {
+@container (max-width: 370px) {
+  .cospan-cap-subtitle {
+    display: none;
+  }
+
+  .cospan-cap-grid {
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(min(100%, calc(124px * var(--cospan-type-scale))), 1fr)
+    );
+  }
+
   .cospan-cap-cmd {
-    font-size: 10px;
+    font-size: var(--cospan-fs-xs);
     letter-spacing: -0.02em;
   }
 }
 
 .cospan-cap-hint {
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   color: var(--cospan-muted);
 }
 
@@ -888,6 +918,7 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-section-bar {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -898,10 +929,9 @@ body[data-ds-dark-theme] .cospan-board,
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: var(--cospan-fs-md);
   font-weight: 650;
   white-space: nowrap;
-  margin-right: auto;
 }
 
 .cospan-section-glyph {
@@ -914,6 +944,7 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-section-controls {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -921,7 +952,7 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-segmented {
-  height: 26px;
+  min-height: 26px;
   padding: 2px;
   border-radius: 7px;
   border: 1px solid var(--cospan-border);
@@ -931,13 +962,13 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-seg-btn {
-  height: 20px;
+  min-height: 20px;
   padding: 0 7px;
   border: 0;
   border-radius: 5px;
   background: transparent;
   color: var(--cospan-secondary);
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   font-weight: 500;
   cursor: pointer;
   display: inline-flex;
@@ -957,13 +988,13 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-seg-count {
-  font-size: 10.5px;
+  font-size: var(--cospan-fs-xs);
   color: var(--cospan-muted);
 }
 
 .cospan-icon-btn {
   width: 26px;
-  height: 26px;
+  min-height: 26px;
   border-radius: 7px;
   border: 1px solid var(--cospan-border);
   background: var(--cospan-surface);
@@ -1007,7 +1038,7 @@ body[data-ds-dark-theme] .cospan-board,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   color: var(--cospan-muted);
 }
 
@@ -1020,13 +1051,13 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-kind-btn {
-  height: 22px;
+  min-height: 22px;
   padding: 0 8px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--cospan-muted);
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   font-weight: 500;
   display: inline-flex;
   align-items: center;
@@ -1052,7 +1083,7 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-kind-count {
-  font-size: 10.5px;
+  font-size: var(--cospan-fs-xs);
   font-weight: 500;
   color: var(--cospan-muted);
 }
@@ -1062,7 +1093,7 @@ body[data-ds-dark-theme] .cospan-board,
   border-radius: 8px;
   background: var(--cospan-red-tint);
   color: var(--cospan-red-ink);
-  font-size: 11.5px;
+  font-size: var(--cospan-fs-sm);
 }
 
 .cospan-empty-state {
@@ -1071,7 +1102,7 @@ body[data-ds-dark-theme] .cospan-board,
   padding: 26px 16px;
   text-align: center;
   color: var(--cospan-muted);
-  font-size: 12px;
+  font-size: var(--cospan-fs-base);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1084,19 +1115,19 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-empty-sub {
-  font-size: 11.5px;
+  font-size: var(--cospan-fs-sm);
   color: var(--cospan-muted);
   max-width: 34ch;
 }
 
 .cospan-action-btn {
-  height: 26px;
+  min-height: 26px;
   padding: 0 10px;
   border-radius: 7px;
   border: 1px solid var(--cospan-border);
   background: var(--cospan-surface);
   color: var(--cospan-ink);
-  font-size: 11.5px;
+  font-size: var(--cospan-fs-sm);
   font-weight: 560;
   letter-spacing: -0.005em;
   box-shadow: var(--cospan-btn-shadow);
@@ -1166,14 +1197,14 @@ body[data-ds-dark-theme] .cospan-board,
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--cospan-ink);
-  font-size: 12.5px;
+  font-size: var(--cospan-fs-md);
   font-weight: 600;
 }
 
 .cospan-repo-running,
 .cospan-repo-total {
   flex: none;
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1201,7 +1232,7 @@ body[data-ds-dark-theme] .cospan-board,
   gap: 8px;
   margin: 8px 4px 2px;
   color: var(--cospan-muted);
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
 }
 
 .cospan-repo-divider::after {
@@ -1224,7 +1255,7 @@ body[data-ds-dark-theme] .cospan-board,
   border-radius: 5px;
   background: transparent;
   color: var(--cospan-muted);
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   text-align: left;
   display: flex;
   align-items: center;
@@ -1275,7 +1306,7 @@ body[data-ds-dark-theme] .cospan-board,
 .cospan-repo-page {
   padding: 4px 8px;
   color: var(--cospan-muted);
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
 }
 
 .cospan-repo-pager {
@@ -1301,7 +1332,7 @@ body[data-ds-dark-theme] .cospan-board,
   border-radius: 4px;
   background: var(--cospan-surface-subtle);
   color: var(--cospan-secondary);
-  font-size: 10px;
+  font-size: var(--cospan-fs-xs);
 }
 
 .cospan-task-card {
@@ -1383,9 +1414,9 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-task-title {
-  font-size: 12.5px;
+  font-size: var(--cospan-fs-md);
   font-weight: 500;
-  line-height: 17px;
+  line-height: 1.36;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1396,24 +1427,22 @@ body[data-ds-dark-theme] .cospan-board,
   align-items: center;
   gap: 6px;
   min-width: 0;
-  height: 16px;
-  font-size: 11px;
+  min-height: 16px;
+  font-size: var(--cospan-fs-sm);
   color: var(--cospan-secondary);
 }
 
 .cospan-task-model {
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   color: var(--cospan-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  flex: 0 0 auto;
   max-width: 64%;
 }
 
 .cospan-task-model.is-flow {
-  flex: none;
   color: var(--cospan-flow-ink);
   font-weight: 600;
 }
@@ -1424,7 +1453,7 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-task-snippet {
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   color: var(--cospan-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1443,14 +1472,20 @@ body[data-ds-dark-theme] .cospan-board,
   font-weight: 600;
 }
 
-.cospan-task-card[data-kind='job']
-  .cospan-task-meta:has(.cospan-task-snippet.is-alert)
-  .cospan-task-model {
-  flex: 0 1 auto;
-}
-
 .cospan-task-card[data-kind='job'] .cospan-task-snippet.is-alert {
   flex: 0 0 auto;
+  max-width: 100%;
+}
+
+@container (max-width: 350px) {
+  .cospan-task-meta:has(.cospan-repo-pill:not([hidden])) {
+    flex-wrap: wrap;
+    row-gap: 1px;
+  }
+
+  .cospan-repo-pill {
+    max-width: 100%;
+  }
 }
 
 .cospan-task-right {
@@ -1462,7 +1497,7 @@ body[data-ds-dark-theme] .cospan-board,
 
 /* timers never shift their neighbours: tabular digits in a reserved width */
 .cospan-time-tag {
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   color: var(--cospan-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1500,9 +1535,9 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-meta-chip {
-  font-size: 10px;
+  font-size: var(--cospan-fs-xs);
   font-weight: 500;
-  height: 19px;
+  min-height: 19px;
   padding: 0 7px;
   border-radius: 5px;
   display: inline-flex;
@@ -1574,7 +1609,7 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-qa-badge {
-  font-size: 11.5px;
+  font-size: var(--cospan-fs-sm);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -1609,13 +1644,13 @@ body[data-ds-dark-theme] .cospan-board,
 }
 
 .cospan-link-btn {
-  height: 20px;
+  min-height: 20px;
   padding: 0 6px;
   border-radius: 5px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--cospan-muted);
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   font-weight: 500;
   display: inline-flex;
   align-items: center;
@@ -1640,7 +1675,7 @@ body[data-ds-dark-theme] .cospan-board,
 
 .cospan-qa-viewport {
   padding: 3px 10px 9px;
-  font-size: 12px;
+  font-size: var(--cospan-fs-base);
   line-height: 1.58;
   color: var(--cospan-ink);
   word-break: break-word;
@@ -1678,13 +1713,13 @@ body[data-ds-dark-theme] .cospan-board,
 
 .cospan-expand-bar {
   width: 100%;
-  height: 26px;
+  min-height: 26px;
   border: 0;
   border-top: 1px solid var(--cospan-border-subtle);
   border-radius: 0 0 10px 10px;
   background: transparent;
   color: var(--cospan-muted);
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   font-weight: 500;
   display: flex;
   align-items: center;
@@ -1714,12 +1749,12 @@ body[data-ds-dark-theme] .cospan-board,
 .cospan-step-pill {
   flex: none;
   max-width: 180px;
-  height: 20px;
+  min-height: 20px;
   padding: 0 7px;
   border-radius: 5px;
   display: inline-flex;
   align-items: center;
-  font-size: 10.5px;
+  font-size: var(--cospan-fs-xs);
   color: var(--cospan-muted);
   border: 1px solid var(--cospan-border);
 }
@@ -1749,13 +1784,13 @@ body[data-ds-dark-theme] .cospan-board,
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--cospan-fs-base);
   line-height: 1.55;
   color: var(--cospan-ink);
 }
 
 .cospan-md-h {
-  font-size: 12px;
+  font-size: var(--cospan-fs-base);
   font-weight: 650;
   margin-top: 2px;
 }
@@ -1779,7 +1814,7 @@ ol.cospan-md-list {
 
 .cospan-md-code-inline {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   padding: 0 4px;
   border-radius: 4px;
   background: var(--cospan-surface-subtle);
@@ -1793,7 +1828,7 @@ ol.cospan-md-list {
   background: var(--cospan-surface-subtle);
   border: 1px solid var(--cospan-border);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   line-height: 1.45;
   overflow-x: auto;
   white-space: pre-wrap;
@@ -1807,14 +1842,14 @@ ol.cospan-md-list {
 
 .cospan-files-toggle {
   align-self: flex-start;
-  height: 24px;
+  min-height: 24px;
   margin-left: -4px;
   padding: 0 6px 0 4px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--cospan-secondary);
-  font-size: 11.5px;
+  font-size: var(--cospan-fs-sm);
   font-weight: 500;
   display: inline-flex;
   align-items: center;
@@ -1853,8 +1888,8 @@ ol.cospan-md-list {
   display: flex;
   min-width: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11px;
-  line-height: 19px;
+  font-size: var(--cospan-fs-sm);
+  line-height: 1.7;
   user-select: text;
 }
 
@@ -1874,6 +1909,7 @@ ol.cospan-md-list {
 }
 
 .cospan-continue-bar {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1882,7 +1918,7 @@ ol.cospan-md-list {
 }
 
 .cospan-footer-meta {
-  flex: 1;
+  flex: 1 1 7em;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -1890,8 +1926,8 @@ ol.cospan-md-list {
 }
 
 .cospan-id-chip {
-  font-size: 10.5px;
-  line-height: 18px;
+  font-size: var(--cospan-fs-xs);
+  line-height: 1.8;
   padding: 0 1px;
   color: var(--cospan-muted);
   border: 0;
@@ -1905,6 +1941,9 @@ ol.cospan-md-list {
 }
 
 .cospan-footer-actions {
+  margin-left: auto;
+  max-width: 100%;
+  flex-wrap: wrap;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1915,10 +1954,10 @@ ol.cospan-md-list {
 .cospan-cancel-btn,
 .cospan-delete-btn,
 .cospan-continue-btn {
-  height: 25px;
+  min-height: 25px;
   padding: 0 10px;
   border-radius: 7px;
-  font-size: 11.5px;
+  font-size: var(--cospan-fs-sm);
   font-weight: 560;
   letter-spacing: -0.005em;
   cursor: pointer;
@@ -2052,7 +2091,7 @@ ol.cospan-md-list {
   color: inherit;
   cursor: pointer;
   padding: 0 4px;
-  font-size: 13px;
+  font-size: var(--cospan-fs-lg);
   line-height: 1;
   opacity: 0.75;
   flex: none;
@@ -2064,7 +2103,7 @@ ol.cospan-md-list {
 
 .fp-bar {
   flex: none;
-  height: 40px;
+  min-height: 40px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2073,7 +2112,7 @@ ol.cospan-md-list {
 }
 
 .fp-back {
-  height: 28px;
+  min-height: 28px;
   padding: 0 9px 0 4px;
   border: 0;
   border-radius: 7px;
@@ -2081,7 +2120,7 @@ ol.cospan-md-list {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 12.5px;
+  font-size: var(--cospan-fs-md);
   font-weight: 600;
   cursor: pointer;
   flex: none;
@@ -2099,7 +2138,7 @@ ol.cospan-md-list {
 .fp-aware {
   margin-left: auto;
   min-width: 0;
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   color: var(--cospan-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -2144,7 +2183,7 @@ ol.cospan-md-list {
 
 .fp-title {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--cospan-fs-lg);
   font-weight: 640;
   line-height: 1.42;
   letter-spacing: -0.005em;
@@ -2156,6 +2195,7 @@ ol.cospan-md-list {
 }
 
 .fp-sub {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -2169,7 +2209,9 @@ ol.cospan-md-list {
 }
 
 .fp-flow-name {
-  font-size: 11px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  font-size: var(--cospan-fs-sm);
   color: var(--cospan-flow-ink);
   font-weight: 600;
   flex: none;
@@ -2177,9 +2219,9 @@ ol.cospan-md-list {
 
 .fp-stop {
   margin-left: auto;
-  height: 24px;
+  min-height: 24px;
   padding: 0 9px 0 7px;
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
 }
 
 .fp-result {
@@ -2199,7 +2241,7 @@ ol.cospan-md-list {
 }
 
 .fp-result-label {
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   font-weight: 600;
   color: var(--cospan-secondary);
 }
@@ -2209,7 +2251,7 @@ ol.cospan-md-list {
 }
 
 .fp-result-text {
-  font-size: 12px;
+  font-size: var(--cospan-fs-base);
   line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-word;
@@ -2220,7 +2262,7 @@ ol.cospan-md-list {
   border: 0;
   background: transparent;
   padding: 2px 0;
-  font-size: 11.5px;
+  font-size: var(--cospan-fs-sm);
   font-weight: 650;
   display: inline-flex;
   align-items: center;
@@ -2401,16 +2443,16 @@ ol.cospan-md-list {
 }
 
 .fp-sname {
-  font-size: 12.5px;
+  font-size: var(--cospan-fs-md);
   font-weight: 650;
   white-space: nowrap;
-  flex: none;
+  min-width: 0;
 }
 
 .fp-ssum {
   flex: 1;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: var(--cospan-fs-sm);
   color: var(--cospan-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -2433,7 +2475,7 @@ ol.cospan-md-list {
 
 .fp-sside {
   flex: none;
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   color: var(--cospan-muted);
 }
 
@@ -2483,8 +2525,7 @@ ol.cospan-md-list {
 }
 
 .fp-row {
-  width: calc(100% + 8px);
-  margin: 0 -4px;
+  width: 100%;
   padding: 4px;
   border: 0;
   border-radius: 7px;
@@ -2504,14 +2545,23 @@ ol.cospan-md-list {
 }
 
 .fp-line1 {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 0 6px;
   min-width: 0;
 }
 
+.fp-label,
+.fp-note,
+.fp-sname {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .fp-label {
-  font-size: 12px;
+  font-size: var(--cospan-fs-base);
   font-weight: 560;
   white-space: nowrap;
   flex: none;
@@ -2519,7 +2569,7 @@ ol.cospan-md-list {
 
 .fp-model {
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   color: var(--cospan-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -2528,7 +2578,7 @@ ol.cospan-md-list {
 }
 
 .fp-note {
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   color: var(--cospan-secondary);
   white-space: nowrap;
   flex: none;
@@ -2543,8 +2593,8 @@ ol.cospan-md-list {
 
 .fp-live {
   grid-column: 2 / -1;
-  font-size: 11px;
-  line-height: 15px;
+  font-size: var(--cospan-fs-sm);
+  line-height: 1.36;
   color: var(--cospan-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -2570,7 +2620,7 @@ ol.cospan-md-list {
 }
 
 .fp-verdict {
-  font-size: 11.5px;
+  font-size: var(--cospan-fs-sm);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -2595,7 +2645,7 @@ ol.cospan-md-list {
 /* an open job stays docked to the right of the spine so the timeline stays continuous and aligned */
 .fp-job[data-open='true'] {
   z-index: 1;
-  margin: 5px -4px 7px -2px;
+  margin: 5px 0 7px -2px;
   padding: 0;
   border-radius: 10px;
   /* the surface token is translucent; layer it on the canvas for clean contrast */
@@ -2606,12 +2656,10 @@ ol.cospan-md-list {
 }
 
 .fp-par > .fp-job[data-open='true'] {
-  margin: 5px -4px 7px 0;
+  margin: 5px 0 7px 0;
 }
 
 .fp-job[data-open='true'] > .fp-row {
-  width: 100%;
-  margin: 0;
   padding: 7px 10px;
   border-radius: 10px 10px 0 0;
   background: var(--cospan-surface-subtle);
@@ -2633,12 +2681,12 @@ ol.cospan-md-list {
 }
 
 .fp-attempt {
-  height: 24px;
+  min-height: 24px;
   padding: 0 9px;
   border-radius: 6px;
   border: 1px solid var(--cospan-border);
   background: transparent;
-  font-size: 11.5px;
+  font-size: var(--cospan-fs-sm);
   color: var(--cospan-secondary);
   cursor: pointer;
   display: inline-flex;
@@ -2656,7 +2704,7 @@ ol.cospan-md-list {
 .fp-fail {
   color: var(--cospan-red-ink);
   font-weight: 600;
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
 }
 
 .fp-hops {
@@ -2664,11 +2712,11 @@ ol.cospan-md-list {
   flex-wrap: wrap;
   align-items: center;
   gap: 2px 3px;
-  font-size: 11.5px;
+  font-size: var(--cospan-fs-sm);
 }
 
 .fp-hops-label {
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   font-weight: 600;
   color: var(--cospan-secondary);
   margin-right: 4px;
@@ -2681,7 +2729,7 @@ ol.cospan-md-list {
   border-radius: 4px;
   color: var(--cospan-flow-ink);
   cursor: pointer;
-  font-size: 11.5px;
+  font-size: var(--cospan-fs-sm);
 }
 
 .fp-hop:hover {
@@ -2699,7 +2747,7 @@ ol.cospan-md-list {
 }
 
 .fp-sec-label {
-  font-size: 11px;
+  font-size: var(--cospan-fs-sm);
   font-weight: 600;
   color: var(--cospan-secondary);
   margin-bottom: 2px;
@@ -2720,7 +2768,7 @@ ol.cospan-md-list {
 .fp-spawn-text {
   flex: 1;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: var(--cospan-fs-sm);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2782,13 +2830,13 @@ ol.cospan-md-list {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
+  min-height: 28px;
   padding: 0 8px;
   border-radius: var(--dsw-radius-sm, 6px);
   border: 0.5px solid var(--dsw-alias-border-l1, rgba(128, 128, 128, 0.22));
   background: transparent;
   color: var(--dsw-alias-label-secondary, inherit);
-  font-size: 12px;
+  font-size: var(--cospan-fs-base);
   font-weight: 600;
   cursor: pointer;
 }
@@ -4197,6 +4245,8 @@ ol.cospan-md-list {
             yesterday: '昨天',
             monthDay: (m, d) => `${m}月${d}日`,
             refreshTip: '刷新委派记录',
+            fontAuto: '自动',
+            fontTip: (mode) => `字号 · ${mode}，点击切换`,
             langTip: '切换中英文',
             took: (d) => `用时 ${d}`,
             failedSnippet: '执行失败',
@@ -4284,6 +4334,8 @@ ol.cospan-md-list {
             yesterday: 'Yesterday',
             monthDay: (m, d) => `${months[m - 1]} ${d}`,
             refreshTip: 'Refresh tasks',
+            fontAuto: 'Auto',
+            fontTip: (mode) => `Font size · ${mode}. Click to cycle`,
             langTip: 'Switch language',
             took: (d) => `took ${d}`,
             failedSnippet: 'Failed',
@@ -4305,6 +4357,23 @@ ol.cospan-md-list {
           },
         };
 
+        const FONT_MODES = ['auto', '100%', '112%', '125%'];
+
+        function hostScale(container, host) {
+          // Read outside the board so its own scaled font never feeds back into Auto.
+          const style = getComputedStyle(host === 'dsh' ? container : document.documentElement);
+          const raw =
+            style.getPropertyValue('--vscode-font-size').trim() ||
+            style.getPropertyValue('--font-size').trim() ||
+            (host === 'dsh' ? style.fontSize : '');
+          const match = /^(\d+(?:\.\d+)?)(?:px)?$/i.exec(raw);
+          const px = Number(match?.[1]);
+          if (!Number.isFinite(px) || px <= 13 || px > 32) return 1;
+          if (px >= 16) return 1.25;
+          // Interpolate between 100% at 13px and 125% at 16px.
+          return (100 + Math.round(((px - 13) * 25) / 3)) / 100;
+        }
+
         function saved(key) {
           try {
             return localStorage.getItem('cospan-board-' + key);
@@ -4322,15 +4391,17 @@ ol.cospan-md-list {
         function readPreferences() {
           const lang = saved('lang');
           const kind = saved('kind');
+          const font = saved('font');
           const fallback =
             typeof navigator !== 'undefined' && /^zh/i.test(navigator.language || '') ? 'zh' : 'en';
           return {
             lang: lang === 'zh' || lang === 'en' ? lang : fallback,
             kind: KINDS.includes(kind) ? kind : 'all',
+            font: FONT_MODES.includes(font) ? font : 'auto',
             capExpanded: saved('cap-open') === 'true',
           };
         }
-        CospanUI.preferences = { KINDS, readPreferences, savePreference, I18N };
+        CospanUI.preferences = { KINDS, FONT_MODES, hostScale, readPreferences, savePreference, I18N };
       }
 
       /* global CospanUI */
@@ -6354,7 +6425,7 @@ ol.cospan-md-list {
         const { el, svgNode, setText } = CospanUI.dom;
         const { pixelIconMarkup, VEC, CHECK_INLINE_SVG } = CospanUI.icons;
         const { kindOf } = CospanUI.format;
-        const { KINDS, savePreference } = CospanUI.preferences;
+        const { KINDS, FONT_MODES, hostScale, savePreference } = CospanUI.preferences;
         CospanUI.Header = class {
           constructor(board) {
             this.board = board;
@@ -6362,6 +6433,24 @@ ol.cospan-md-list {
             this.createCaps();
             this.createTabs();
           }
+
+          applyScale() {
+            const { container, root, state } = this.board;
+            const scale =
+              state.font === 'auto'
+                ? hostScale(container, root.dataset.cospanHost)
+                : parseInt(state.font, 10) / 100;
+            root.style.setProperty('--cospan-scale', String(scale));
+          }
+
+          renderFontLabel() {
+            const { state, t } = this.board;
+            const text = state.font === 'auto' ? t().fontAuto : state.font;
+            setText(this.fontBtn, text);
+            this.fontBtn.title = t().fontTip(text);
+            this.fontBtn.setAttribute('aria-label', this.fontBtn.title);
+          }
+
           createCaps() {
             const { state, scrollEl } = this.board;
             // CUJ 1: Collapsible Quick Dispatch Card
@@ -6384,7 +6473,15 @@ ol.cospan-md-list {
             const enOpt = el('span', 'cospan-lang-opt', 'EN');
             langBtn.append(zhOpt, el('span', 'cospan-lang-sep', '/'), enOpt);
             const capActions = el('div', 'cospan-cap-header-actions');
-            capActions.appendChild(langBtn);
+            this.fontBtn = el('button', 'cospan-font-btn');
+            this.fontBtn.type = 'button';
+            this.fontBtn.addEventListener('click', () => {
+              state.font = FONT_MODES[(FONT_MODES.indexOf(state.font) + 1) % FONT_MODES.length];
+              savePreference('font', state.font);
+              this.applyScale();
+              this.renderFontLabel();
+            });
+            capActions.append(this.fontBtn, langBtn);
             capHeader.append(capToggle, capActions);
 
             const capBody = el('div', 'cospan-cap-body');
@@ -6573,6 +6670,7 @@ ol.cospan-md-list {
             this.zhOpt.dataset.active = String(state.lang === 'zh');
             this.enOpt.dataset.active = String(state.lang === 'en');
             this.langBtn.title = tr.langTip;
+            this.renderFontLabel();
             this.capBody.hidden = !state.capExpanded;
 
             if (state.capExpanded) {
@@ -7458,6 +7556,18 @@ ol.cospan-md-list {
 
         function connect(board) {
           const { container, adapter, state, poll, header, actions, page, list, mdNodes } = board;
+          header.applyScale();
+          // Both hosts update CSS in place. Theme changes must never trigger a board fetch.
+          const fonts = new MutationObserver(() => {
+            if (state.font === 'auto') header.applyScale();
+          });
+          const targets =
+            adapter?.host === 'dsh'
+              ? [container, document.body, document.documentElement]
+              : [document.documentElement];
+          for (const target of targets) {
+            fonts.observe(target, { attributeFilter: ['style', 'class'] });
+          }
           const onVisibilityChange = () => poll.onVisibilityChange();
           if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
             document.addEventListener('visibilitychange', onVisibilityChange);
@@ -7523,6 +7633,7 @@ ol.cospan-md-list {
               if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
                 document.removeEventListener('visibilitychange', onVisibilityChange);
               }
+              fonts.disconnect();
               if (observer) observer.disconnect();
               if (typeof unsubscribe === 'function') unsubscribe();
               container.textContent = '';

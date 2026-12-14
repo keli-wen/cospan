@@ -67,11 +67,13 @@ export function runCospanInHome(args, { cwd, home, env = {} }) {
   return { code: r.status ?? -1, stdout: r.stdout || '', stderr: r.stderr || '' };
 }
 
-export function loadDshClientModule(clientCode, { runEffects = false, firstRefCurrent } = {}) {
+export function loadDshClientModule(
+  clientCode,
+  { runEffects = false, firstRefCurrent, cleanups } = {}
+) {
   let loadedModule = null;
   let firstRef = true;
-  const prevWin = globalThis.window;
-  globalThis.window = {
+  const host = {
     __ModuleLoader__: {
       load(def) {
         assert.equal(def.id, 'cospan-dsh');
@@ -89,18 +91,18 @@ export function loadDshClientModule(clientCode, { runEffects = false, firstRefCu
               }
               return { current: v };
             },
-            useEffect: runEffects ? (fn) => fn() : () => {},
+            useEffect(fn) {
+              if (!runEffects) return;
+              const cleanup = fn();
+              if (cleanup) cleanups?.push(cleanup);
+            },
           };
         });
       },
     },
   };
-  try {
-    new Function(clientCode)();
-  } finally {
-    if (prevWin === undefined) delete globalThis.window;
-    else globalThis.window = prevWin;
-  }
+  const realm = firstRefCurrent?.ownerDocument?.defaultView || globalThis;
+  new realm.Function('window', clientCode)(host);
   return loadedModule;
 }
 

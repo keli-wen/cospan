@@ -211,7 +211,7 @@ test('buildSpawnCommand unwraps Node .cmd shims to their Node script', (t) => {
     return shim;
   };
   // Classic cmd-shim layout still emitted by Yarn 1.x and older npm.
-  const twoBranchShim = (name, rel) =>
+  const twoBranchShim = (name, rel, { withSetlocal = false } = {}) =>
     writeShim(
       name,
       [
@@ -219,6 +219,7 @@ test('buildSpawnCommand unwraps Node .cmd shims to their Node script', (t) => {
         'IF EXIST "%~dp0\\node.exe" (',
         `  "%~dp0\\node.exe" "%~dp0${rel}" %*`,
         ') ELSE (',
+        ...(withSetlocal ? ['  @SETLOCAL', '  @SET PATHEXT=%PATHEXT:;.JS;=;%'] : []),
         `  node "%~dp0${rel}" %*`,
         ')',
       ].join('\r\n')
@@ -267,13 +268,14 @@ test('buildSpawnCommand unwraps Node .cmd shims to their Node script', (t) => {
     expectScript(writeNpmCmdShim(binDir, `npm-${name}`, `..\\my cli\\${name}`), target);
   }
 
-  // Classic two-branch shims unwrap for both extension and shebang targets.
-  for (const [name, shebang] of [
-    ['legacy.js', ''],
-    ['legacy-noext', '#!/usr/bin/env node'],
+  // Classic two-branch shims unwrap for extension and shebang targets (incl. Yarn 1.x SETLOCAL).
+  for (const [name, shebang, opts] of [
+    ['legacy.js', '', {}],
+    ['legacy-noext', '#!/usr/bin/env node', {}],
+    ['yarn-legacy.js', '', { withSetlocal: true }],
   ]) {
     const target = script(name, shebang);
-    expectScript(twoBranchShim(`two-branch-${name}`, `\\..\\my cli\\${name}`), target);
+    expectScript(twoBranchShim(`two-branch-${name}`, `\\..\\my cli\\${name}`, opts), target);
   }
 
   // The trailing-`:find_dp0` cmd-shim v3 layout unwraps the same way.
@@ -341,6 +343,7 @@ test('buildSpawnCommand leaves non-trivial .cmd shims to cmd.exe', (t) => {
     'double-launch': `${launch}\r\n${launch}`,
     'unbalanced-prog-quote': `SET _prog=node"\r\n"%_prog%" "${dir}\\tool.js" %*`,
     'custom-env': `@SET CUSTOM_ENV=1\r\n${launch}`,
+    'pnpm-node-path': `SETLOCAL\r\nSET "NODE_PATH=%~dp0\\node_modules"\r\n${launch}`,
     'custom-dp0': `SET dp0=%CUSTOM_DIR%\r\n${launch}`,
     'custom-pathext': `SET PATHEXT=.JS&echo side effect\r\n${launch}`,
     'custom-program': `SET "_prog=%~dp0\\sub\\node.exe"\r\n"%_prog%" "${dir}\\tool.js" %*`,

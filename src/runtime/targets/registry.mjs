@@ -179,13 +179,50 @@ export function resolveTargetBinary(id) {
   return resolveTarget(id).binary;
 }
 
-// Generated `cmd-shim` layouts, matched in order against the trimmed, non-empty shim lines:
-// a partial allowlist would silently drop real batch control flow such as `CALL setup`.
+const SHIM_DP0 = String.raw`(?:%~dp0|%dp0%)[\\/]*`;
+const SHIM_NODE = String.raw`@?(?:node(?:\.exe)?|"${SHIM_DP0}node\.exe")`;
+const SHIM_SCRIPT = String.raw`"${SHIM_DP0}([^"%*\n!&|<>^:]+)"`;
+const SHIM_PATHEXT = String.raw`@?set "?pathext=%pathext:;\.js;=;%"?`;
+const SHIM_FIND_DP0 = [':find_dp0', String.raw`set[ \t]+"?dp0=%~dp0"?`, 'exit /b'];
+const SHIM_PROG_EXEC = [
+  String.raw`endlocal[ \t]*&[ \t]*goto[ \t]+#_undefined_#[ \t]+2>[ \t]*nul`,
+  String.raw`\|\|[ \t]*title[ \t]+%comspec%[ \t]*&[ \t]*"%_prog%"[ \t]+${SHIM_SCRIPT}[ \t]+%\*`,
+].join(String.raw`[ \t]*`);
+const SHIM_PROG_SETUP = [
+  '@?setlocal',
+  'call :find_dp0',
+  String.raw`@?if exist "${SHIM_DP0}node\.exe" \(`,
+  String.raw`set "_prog=${SHIM_DP0}node\.exe"`,
+  String.raw`\) else \(`,
+  'set "_prog=node"',
+  SHIM_PATHEXT,
+  String.raw`\)`,
+];
+
+const compileShimLayout = (lines) => new RegExp(`^(?:@?echo off\\n)?${lines.join('\\n')}$`, 'i');
+
+// Known `cmd-shim` layouts (single-line, legacy IF/ELSE, modern & v3.0.3 `:find_dp0`),
+// matched whole-file so custom batch flow (e.g. `CALL setup`, `NODE_PATH`) stays on cmd.exe.
 const CMD_SHIM_LAYOUTS = [
-  /^(?:@?echo off\n)?@?(?:node(?:\.exe)?|"(?:%~dp0|%dp0%)[\\/]*node\.exe")[ \t]+"(?:%~dp0|%dp0%)[\\/]*([^"%*\n!&|<>^:]+)"[ \t]+%\*(?:[ \t]*&[ \t]*@?exit[ \t]+\/b[ \t]+%errorlevel%)?$/i,
-  /^(?:@?echo off\n)?@?if exist "(?:%~dp0|%dp0%)[\\/]*node\.exe" \(\n@?(?:node(?:\.exe)?|"(?:%~dp0|%dp0%)[\\/]*node\.exe")[ \t]+"(?:%~dp0|%dp0%)[\\/]*([^"%*\n!&|<>^:]+)"[ \t]+%\*\n\) else \(\n(?:@?setlocal\n|@?set "?pathext=%pathext:;\.js;=;%"?\n)*@?(?:node(?:\.exe)?|"(?:%~dp0|%dp0%)[\\/]*node\.exe")[ \t]+"(?:%~dp0|%dp0%)[\\/]*\1"[ \t]+%\*\n\)$/i,
-  /^(?:@?echo off\n)?goto start\n:find_dp0\nset[ \t]+"?dp0=%~dp0"?\nexit \/b\n:start\n@?setlocal\ncall :find_dp0\n@?if exist "(?:%~dp0|%dp0%)[\\/]*node\.exe" \(\nset "_prog=(?:%~dp0|%dp0%)[\\/]*node\.exe"\n\) else \(\nset "_prog=node"\nset "?pathext=%pathext:;\.js;=;%"?\n\)\nendlocal[ \t]*&[ \t]*goto[ \t]+#_undefined_#[ \t]+2>[ \t]*nul[ \t]*\|\|[ \t]*title[ \t]+%comspec%[ \t]*&[ \t]*"%_prog%"[ \t]+"(?:%~dp0|%dp0%)[\\/]*([^"%*\n!&|<>^:]+)"[ \t]+%\*(?:\ngoto :eof|\nexit \/b %errorlevel%)?$/i,
-  /^(?:@?echo off\n)?@?setlocal\ncall :find_dp0\n@?if exist "(?:%~dp0|%dp0%)[\\/]*node\.exe" \(\nset "_prog=(?:%~dp0|%dp0%)[\\/]*node\.exe"\n\) else \(\nset "_prog=node"\nset "?pathext=%pathext:;\.js;=;%"?\n\)\nendlocal[ \t]*&[ \t]*goto[ \t]+#_undefined_#[ \t]+2>[ \t]*nul[ \t]*\|\|[ \t]*title[ \t]+%comspec%[ \t]*&[ \t]*"%_prog%"[ \t]+"(?:%~dp0|%dp0%)[\\/]*([^"%*\n!&|<>^:]+)"[ \t]+%\*\ngoto :eof\n:find_dp0\nset[ \t]+"?dp0=%~dp0"?\nexit \/b$/i,
+  compileShimLayout([
+    String.raw`${SHIM_NODE}[ \t]+${SHIM_SCRIPT}[ \t]+%\*` +
+      String.raw`(?:[ \t]*&[ \t]*@?exit[ \t]+/b[ \t]+%errorlevel%)?`,
+  ]),
+  compileShimLayout([
+    String.raw`@?if exist "${SHIM_DP0}node\.exe" \(`,
+    String.raw`${SHIM_NODE}[ \t]+${SHIM_SCRIPT}[ \t]+%\*`,
+    String.raw`\) else \(`,
+    String.raw`(?:@?setlocal\n|${SHIM_PATHEXT}\n)*${SHIM_NODE}[ \t]+"${SHIM_DP0}\1"[ \t]+%\*`,
+    String.raw`\)`,
+  ]),
+  compileShimLayout([
+    'goto start',
+    ...SHIM_FIND_DP0,
+    ':start',
+    ...SHIM_PROG_SETUP,
+    String.raw`${SHIM_PROG_EXEC}(?:\ngoto :eof|\nexit /b %errorlevel%)?`,
+  ]),
+  compileShimLayout([...SHIM_PROG_SETUP, SHIM_PROG_EXEC, 'goto :eof', ...SHIM_FIND_DP0]),
 ];
 
 // `allowDirect` admits pinned interpreters (`#!/usr/bin/node`) for Windows shim targets;

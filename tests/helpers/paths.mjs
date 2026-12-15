@@ -14,4 +14,5 @@ export const FAKE_FILES = {
   claude: path.join(TESTS_DIR, 'fakes', 'fake-claude.mjs'),
   dsh: path.join(TESTS_DIR, 'fakes', 'fake-dsh.mjs'),
   grok: path.join(TESTS_DIR, 'fakes', 'fake-grok.mjs'),
+  pi: path.join(TESTS_DIR, 'fakes', 'fake-pi.mjs'),
 };

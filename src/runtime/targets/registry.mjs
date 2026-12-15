@@ -93,6 +93,17 @@ const CANDIDATE_SPECS = {
       '/usr/local/bin/grok',
     ],
   },
+  pi: {
+    envVar: 'PI_BIN',
+    binName: 'pi',
+    phase: 1,
+    winProgramSubpath: ['pi', 'bin', 'pi'],
+    posixFallbacks: (home) => [
+      path.join(home, '.local', 'bin', 'pi'),
+      '/opt/homebrew/bin/pi',
+      '/usr/local/bin/pi',
+    ],
+  },
 };
 
 function isExecutableFile(filePath, { allowNodeScript = true, platform = process.platform } = {}) {

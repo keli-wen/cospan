@@ -162,7 +162,7 @@ export default async ({ prompt: taskPrompt }) => {
 
 ## Install
 
-Requires **Node.js `>= 20.6`** plus whichever coding agent CLIs you want to connect (`agy`, `claude`, `codex`, `dsh`, `grok`).
+Requires **Node.js `>= 20.6`** plus whichever coding agent CLIs you want to connect (`agy`, `claude`, `codex`, `dsh`, `grok`, `pi`).
 
 > [!TIP]
 > <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **Recommended — For agents:** Paste this into any coding agent to let it detect your environment, install Cospan, and verify CLI contracts automatically:
@@ -238,13 +238,14 @@ Claude Code and Codex cache plugins by version and require a restart after upgra
 
 ## Harnesses
 
-| Harness                      | Ecosystem                   | Invocation  | Built-in model shortcuts                                       |
-| ---------------------------- | --------------------------- | ----------- | -------------------------------------------------------------- |
-| **Antigravity** (`agy`)      | Google · Gemini & Claude    | `/cospan-*` | `neon`, `carbon`, `hydrogen`, `opus`, `sonnet`                 |
-| **Codex** (`codex`)          | OpenAI · GPT                | `$cospan:*` | `sol`, `terra`, `astra`, `luna`                                |
-| **Claude Code** (`claude`)   | Anthropic · Claude          | `/cospan:*` | `sonnet`, `opus`, `haiku`, `fable`                             |
-| **DeepSeek Harness** (`dsh`) | DeepSeek & custom providers | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` |
-| **Grok Build** (`grok`)      | xAI · Grok                  | `/cospan:*` | `build`, `fast`                                                |
+| Harness                      | Ecosystem                      | Invocation  | Built-in model shortcuts                                       |
+| ---------------------------- | ------------------------------ | ----------- | -------------------------------------------------------------- |
+| **Antigravity** (`agy`)      | Google · Gemini & Claude       | `/cospan-*` | `neon`, `carbon`, `hydrogen`, `opus`, `sonnet`                 |
+| **Codex** (`codex`)          | OpenAI · GPT                   | `$cospan:*` | `sol`, `terra`, `astra`, `luna`                                |
+| **Claude Code** (`claude`)   | Anthropic · Claude             | `/cospan:*` | `sonnet`, `opus`, `haiku`, `fable`                             |
+| **DeepSeek Harness** (`dsh`) | DeepSeek & custom providers    | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` |
+| **Grok Build** (`grok`)      | xAI · Grok                     | `/cospan:*` | `build`, `fast`                                                |
+| **Pi** (`pi`)                | Pi coding agent · any provider | worker only | none (pass `<provider>/<model>`)                               |
 
 _More harnesses are on the way—Cospan's driver layer is designed to plug in additional coding agent CLIs cleanly._
 

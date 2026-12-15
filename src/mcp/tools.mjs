@@ -2,7 +2,7 @@ import { formatTextOutcome, runCliAsync, validateToolCwd } from './exec.mjs';
 import { FLOW_MCP_TOOL, runFlowMcpTool } from './flow-tool.mjs';
 
 // Standalone copy (installer.mjs copies src/mcp/ verbatim into Codex plugins); revisit if bundled.
-const TARGET_ENUM = ['agy', 'codex', 'claude', 'dsh', 'grok'];
+const TARGET_ENUM = ['agy', 'codex', 'claude', 'dsh', 'grok', 'pi'];
 // Exact union of TARGET_EFFORTS values across all drivers (asserted in mcp-install.test.mjs).
 const EFFORT_ENUM = ['off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 const CWD_PROP = {
@@ -12,8 +12,8 @@ const CWD_PROP = {
 const MODEL_PARAM_DESC =
   'Optional model shortcut (pass verbatim, e.g. sol/terra/astra/luna, ' +
   'neon/carbon/hydrogen/opus/sonnet, haiku/fable, flash/pro/v4.1-flash/v4-pro, build/fast), ' +
-  'explicit full model ID, or <provider>/<model>. Omit when unspecified to use cospan ' +
-  'effective defaults; never guess version numbers or append effort suffixes.';
+  'explicit full model ID, or <provider>/<model> (pi has no shortcuts). Omit when unspecified ' +
+  'to use cospan effective defaults; never guess version numbers or append effort suffixes.';
 const EFFORT_PARAM_DESC =
   'Optional reasoning effort override. Pass separately instead of appending ' +
   'effort suffixes (such as -medium) to model. Supported values per target: ' +
@@ -21,7 +21,8 @@ const EFFORT_PARAM_DESC =
   'codex: none|minimal|low|medium|high|xhigh|max|ultra; ' +
   'claude: low|medium|high|xhigh|max; ' +
   'dsh: off|low|high|max; ' +
-  'grok: none|minimal|low|medium|high|xhigh|max. ' +
+  'grok: none|minimal|low|medium|high|xhigh|max; ' +
+  'pi: off|minimal|low|medium|high|xhigh|max (none is sent as off, ultra as max). ' +
   'Pass only values supported by the chosen target.';
 
 export const TOOLS = [
@@ -29,7 +30,7 @@ export const TOOLS = [
     name: 'cospan_send',
     description:
       'Launch an asynchronous background delegation job to an external headless harness ' +
-      '(`agy`, `codex`, `claude`, `dsh`, or `grok`). Returns immediately with `job_id`; ' +
+      '(`agy`, `codex`, `claude`, `dsh`, `grok`, or `pi`). Returns immediately with `job_id`; ' +
       'call `cospan_wait` next to collect its output.',
     inputSchema: {
       type: 'object',
@@ -114,7 +115,7 @@ export const TOOLS = [
     name: 'cospan_continue',
     description:
       'Continue a previous job in its native target conversation/thread (`--conversation` in ' +
-      'agy, `exec resume` in codex, `--resume` in claude/grok, `--session-id` in dsh). Pass ' +
+      'agy, `exec resume` in codex, `--resume` in claude/grok, `--session-id` in dsh/pi). Pass ' +
       'either `id` or `last: true`. Returns a new linked `job_id`; collect it with `cospan_wait`.',
     inputSchema: {
       type: 'object',
@@ -183,7 +184,7 @@ export const TOOLS = [
     name: 'cospan_ask',
     description:
       'Run a fast, synchronous, read-only foreground Q&A check against ' +
-      '`agy`, `codex`, `claude`, `dsh`, or `grok`.',
+      '`agy`, `codex`, `claude`, `dsh`, `grok`, or `pi`.',
     inputSchema: {
       type: 'object',
       properties: {

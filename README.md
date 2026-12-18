@@ -276,7 +276,7 @@ No. Cospan runs locally as a pure ESM Node.js CLI, native plugin, and MCP server
 
 Desktop apps and terminals can have different `PATH` settings. Unless you set an override or pin a CLI, Cospan uses the first match on the host’s `PATH`. It won’t switch to a newer desktop copy automatically, since that copy may use a different account or configuration.
 
-Run `cospan doctor --check` in the affected environment to see the selected path, version, and source. For Codex, compare it with `command -v codex` on macOS/Linux or `where.exe codex` on Windows. Set `CODEX_BIN` to the full path you want, or [pin it in `targets.json`](docs/INSTALL_FOR_AGENTS.md#3-verification--optional-smoke-test). If a model is unavailable, update the selected CLI and check that the signed-in account has access.
+Run `cospan doctor --check` in the affected environment to see the selected path, version, and source. For Codex, compare it with `command -v codex` on macOS/Linux or `where.exe codex` on Windows. Set `CODEX_BIN` to the full path you want, or [pin it in `targets.json`](docs/CONFIG.md#wrong-cli-or-unavailable-model). If a model is unavailable, update the selected CLI and check that the signed-in account has access.
 
 ### How does Cospan avoid bloating my main context window?
 

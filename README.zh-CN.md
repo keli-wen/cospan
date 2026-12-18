@@ -275,7 +275,7 @@ _更详细的架构取舍对比可参考深度介绍文中的 [Appendix：与常
 
 桌面应用和终端的 `PATH` 可能不同。除非你用 `*_BIN` 指定了 CLI 或固定了路径，Cospan 会优先使用宿主 `PATH` 中第一个匹配的 CLI。桌面应用自带的版本可能使用不同的账号或配置，所以即使它的版本更高，Cospan 也不会自动切换过去。
 
-在出现问题的环境里运行 `cospan doctor --check`，查看选中的路径、版本和来源。以 Codex 为例，macOS/Linux 上可用 `command -v codex`、Windows 上可用 `where.exe codex` 对照终端里的路径。要指定 CLI，可将 `CODEX_BIN` 设为完整路径，或[在 `targets.json` 中固定路径](docs/INSTALL_FOR_AGENTS.md#3-verification--optional-smoke-test)。如果模型仍不可用，请更新选中的 CLI，并确认当前登录的账号有权使用该模型。
+在出现问题的环境里运行 `cospan doctor --check`，查看选中的路径、版本和来源。以 Codex 为例，macOS/Linux 上可用 `command -v codex`、Windows 上可用 `where.exe codex` 对照终端里的路径。要指定 CLI，可将 `CODEX_BIN` 设为完整路径，或[在 `targets.json` 中固定路径](docs/CONFIG.md#wrong-cli-or-unavailable-model)。如果模型仍不可用，请更新选中的 CLI，并确认当前登录的账号有权使用该模型。
 
 ### 后台同时跑多个 Agent 会不会撑爆主对话上下文？
 

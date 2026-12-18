@@ -120,33 +120,39 @@ test('failed relaunch keeps the original spec, result, status and checkpoint int
   ];
   const snapshot = () => files.map((file) => fs.readFileSync(file, 'utf8'));
   const original = snapshot();
-  // A directory in place of the worker log fails even when running as an administrator.
-  fs.renameSync(job.log_file, job.log_file + '.saved');
-  fs.mkdirSync(job.log_file);
-  const failure = f.resume(1, '--json', '--prompt', 'retry', '--timeout', '30s');
-  assert.match(failure.stderr, /EISDIR|EPERM|EACCES/);
-  assert.deepEqual(f.flow(), job);
-  assert.deepEqual(snapshot(), original);
-  assert.match(f.run(5, 'result', f.id).stdout, /Need sign-off/);
-
-  // Fail the final state write after the mutator has staged the new spec.
-  const preload = path.join(f.cwd, 'block-write.mjs');
-  const state = path.join(path.dirname(job.spec_file), '..', 'state.json');
+  // Windows can open a directory for append. Inject the two I/O failures in the CLI
+  // process so every platform exercises the same rollback paths.
+  const preload = path.join(f.cwd, 'fail-relaunch.mjs');
   fs.writeFileSync(
     preload,
     `
     import fs from 'node:fs';
-    fs.mkdirSync(${JSON.stringify(state)} + '.tmp-' + process.pid);
+    import path from 'node:path';
+    const state = process.argv.includes('--foreground');
+    const method = state ? 'writeFileSync' : 'openSync';
+    const target = state ? 'state.json.tmp-' + process.pid : '${job.id}.log';
+    const original = fs[method];
+    fs[method] = (file, ...args) => {
+      if (typeof file === 'string' && path.basename(file) === target) {
+        throw new Error('Injected failure in ' + method);
+      }
+      return original(file, ...args);
+    };
   `
   );
-  const blocked = runFlowCospan(['flow', 'continue', f.id, '--foreground', '--prompt', 'again'], {
-    cwd: f.cwd,
-    env: { ...f.env, NODE_OPTIONS: '--import=' + pathToFileURL(preload).href },
-  });
-  assert.equal(blocked.code, 1);
-  assert.match(blocked.stderr, /state\.json\.tmp-/);
-  assert.deepEqual(f.flow(), job);
-  assert.deepEqual(snapshot(), original);
+  const env = { ...f.env, NODE_OPTIONS: '--import=' + pathToFileURL(preload).href };
+  for (const [flag, method] of [
+    ['--json', 'openSync'],
+    ['--foreground', 'writeFileSync'],
+  ]) {
+    const args = ['flow', 'continue', f.id, flag, '--prompt', 'retry', '--timeout', '30s'];
+    const failure = runFlowCospan(args, { cwd: f.cwd, env });
+    assert.equal(failure.code, 1, failure.stdout + failure.stderr);
+    assert.ok(failure.stderr.includes('Injected failure in ' + method), failure.stderr);
+    assert.deepEqual(f.flow(), job);
+    assert.deepEqual(snapshot(), original);
+    assert.match(f.run(5, 'result', f.id).stdout, /Need sign-off/);
+  }
   assert.ok(
     !fs.readdirSync(path.dirname(job.spec_file)).some((name) => name.includes('.previous-'))
   );

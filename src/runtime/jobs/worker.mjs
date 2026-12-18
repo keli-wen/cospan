@@ -15,6 +15,7 @@ import { buildSpawnCommand, resolveTargetBinary } from '../targets/registry.mjs'
 import { buildTargetEnv } from '../targets/spawn-env.mjs';
 import {
   loadEffectiveConfig,
+  loadGlobalTargetEnv,
   resolveEffectivePermissions,
   resolveJobModelAndEffort,
 } from '../targets/config.mjs';
@@ -216,7 +217,7 @@ function buildWorkerTargetEnv(spec) {
     ? { COSPAN_FLOW_ID: spec.flow_id, COSPAN_PARENT_JOB_ID: spec.id }
     : null;
   const overrides = flowEnv || spec.env ? { ...flowEnv, ...spec.env } : null;
-  return buildTargetEnv(process.env, overrides);
+  return buildTargetEnv(process.env, overrides, process.platform, loadGlobalTargetEnv(spec.target));
 }
 
 export async function cmdWorker(jobId) {

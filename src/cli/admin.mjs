@@ -15,6 +15,7 @@ import {
   cospanHomeDir,
   globalConfigFilePath,
   loadEffectiveConfig,
+  loadGlobalTargetEnv,
   resolveEffectivePermissions,
   trajectoryConfigFilePath,
   workspaceTrajectoryDir,
@@ -45,11 +46,30 @@ function pingTarget(targetId, binary, config) {
     permissions,
   });
   const spawnCmd = buildSpawnCommand(binary, inv.args);
+  const envOptions = loadGlobalTargetEnv(targetId);
+  const values = Object.values(envOptions)
+    .flatMap((vars) => Object.values(vars || {}))
+    .filter((value) => value?.length >= 4);
+  // A target may log either a literal value or its JSON string representation.
+  const forms = new Set(values.flatMap((value) => [value, JSON.stringify(value).slice(1, -1)]));
+  const matches = [...forms].sort((a, b) => b.length - a.length);
+  function redact(text) {
+    // Inspect optional and nested JSON escapes before a shorter literal (e.g. the proxy host)
+    // can break the match for the full credential-bearing URL.
+    if (matches.length && /\\(?:\/|u[0-9a-fA-F]{4}|\\["\\/bfnrtu])/.test(text)) {
+      const decoded = text.replace(/\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4})/g, (escape) =>
+        JSON.parse(`"${escape}"`)
+      );
+      if (matches.some((value) => decoded.includes(value))) return '[REDACTED]';
+    }
+    for (const value of matches) text = text.replaceAll(value, '[REDACTED]');
+    return text;
+  }
   const t0 = Date.now();
   return new Promise((resolve) => {
     const child = spawn(spawnCmd.cmd, spawnCmd.args, {
       cwd: inv.cwd || workspace,
-      env: buildTargetEnv(process.env),
+      env: buildTargetEnv(process.env, null, process.platform, envOptions),
       windowsHide: true,
       windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
       stdio: [inv.stdinText !== null ? 'pipe' : 'ignore', 'pipe', 'pipe'],
@@ -66,28 +86,44 @@ function pingTarget(targetId, binary, config) {
       child.stdin.on('error', () => {});
       child.stdin.end(inv.stdinText, 'utf8');
     }
-    child.stdout.on('data', (c) => {
-      stdout += c.toString('utf8');
+    child.stdout.setEncoding('utf8').on('data', (chunk) => {
+      stdout += chunk;
     });
-    child.stderr.on('data', (c) => {
-      stderr += c.toString('utf8');
+    child.stderr.setEncoding('utf8').on('data', (chunk) => {
+      stderr += chunk;
     });
     child.once('error', (err) => {
       clearTimeout(timer);
-      resolve({ ok: false, latency_ms: Date.now() - t0, error: err.message });
+      resolve({
+        ok: false,
+        latency_ms: Date.now() - t0,
+        error: excerpt(redact(err.message), 240).text,
+      });
     });
     child.once('close', (code) => {
       clearTimeout(timer);
+      const result = { latency_ms: Date.now() - t0, exit_code: code };
+      // Scrub before a driver can truncate stderr. Keep stdout intact for protocol parsing.
+      const safeStderr = redact(stderr);
       try {
-        const out = driver.parseForegroundOutput({ stdout, stderr, exitCode: code ?? 1 });
+        const out = driver.parseForegroundOutput({
+          stdout,
+          stderr: safeStderr,
+          exitCode: code ?? 1,
+        });
         resolve({
           ok: true,
-          latency_ms: Date.now() - t0,
+          ...result,
           model: resolvedCfg.model,
-          reply: excerpt((out.response || '').trim(), 80).text,
+          reply: excerpt(redact(out.response || '').trim(), 80).text,
         });
       } catch (err) {
-        resolve({ ok: false, latency_ms: Date.now() - t0, error: excerpt(err.message, 240).text });
+        // Progress events can accompany a stderr-only failure. A shortened stdout
+        // diagnostic cannot be scrubbed reliably, so prefer the sanitized stderr then.
+        const complete = !values.length || !stdout || stdout.includes(JSON.stringify(err.message));
+        const detail = complete ? redact(err.message) : safeStderr.trim();
+        const error = excerpt(detail || 'Ping failed', 240).text;
+        resolve({ ok: false, ...result, error });
       }
     });
   });
@@ -115,9 +151,11 @@ function printDoctorTargetBlock(id, info, contractReport, pingReport) {
     process.stdout.write(`           contract: ${formatContractLine(contractReport)}\n`);
   if (pingReport) {
     const model = pingReport.model || 'default';
+    const code = pingReport.exit_code;
+    const exit = code && !pingReport.error?.includes(`code ${code}`) ? `exit code ${code}: ` : '';
     const msg = pingReport.ok
       ? `OK in ${pingReport.latency_ms}ms [${model}] -> "${pingReport.reply}"`
-      : `FAILED (${pingReport.error})`;
+      : `FAILED (${exit}${pingReport.error})`;
     process.stdout.write(`           ping: ${msg}\n`);
   }
 }
@@ -138,14 +176,36 @@ function printStaleOverridesWarning(staleOverrides) {
   );
 }
 
+function printConfigWarnings(warnings) {
+  for (const { message, source } of warnings) {
+    process.stdout.write(`Warning: ${message} (${source})\n`);
+  }
+}
+
+function inspectTargetProxies() {
+  const reports = listActiveTargetIds().map((id) =>
+    inspectProxyEnv(process.env, process.platform, loadGlobalTargetEnv(id))
+  );
+  const missingLoopback = LOOPBACK_NO_PROXY_HOSTS.filter((host) =>
+    reports.some((report) => report.missingLoopback.includes(host))
+  );
+  return {
+    activeProxy: reports.some((report) => report.activeProxy),
+    missingLoopback,
+    optedOut: reports.every((report) => report.optedOut),
+    needsHint: reports.some((report) => report.needsHint),
+  };
+}
+
 export async function cmdDoctor(opts) {
-  const proxyInfo = inspectProxyEnv(process.env);
   const discovered = discoverAllTargets();
-  const { config, overrides } = loadEffectiveConfig({
+  const { config, overrides, warnings } = loadEffectiveConfig({
     workspaceRoot: repoRoot(),
     explicitConfigPath: opts.config,
   });
   const staleOverrides = detectStaleConfigOverrides(overrides);
+  const proxyInfo = inspectTargetProxies();
+  const envKeys = Object.keys(overrides).filter((key) => /^(defaultEnv|env)\./.test(key));
   const contractCheck = opts.check ? checkAllInstalledContracts(discovered) : null;
   if (contractCheck && !contractCheck.allOk) process.exitCode = 1;
 
@@ -169,6 +229,8 @@ export async function cmdDoctor(opts) {
       installation,
       targets: discovered,
       proxy_env: proxyInfo,
+      env_keys: envKeys,
+      warnings,
       update: updateInfo,
       stale_overrides: staleOverrides,
       ...(contractCheck
@@ -188,6 +250,8 @@ export async function cmdDoctor(opts) {
     printDoctorTargetBlock(id, info, contractCheck?.contracts?.[id], pings[id]);
   }
   process.stdout.write(`\n  update   ${formatUpdateStatusLine(updateInfo)}\n`);
+  if (envKeys.length) process.stdout.write(`  target env keys: ${envKeys.join(', ')}\n`);
+  printConfigWarnings(warnings);
   if (proxyInfo.needsHint) {
     process.stdout.write(
       `\nProxy variables set. NO_PROXY is missing ${proxyInfo.missingLoopback.join(', ')}.\n` +
@@ -241,7 +305,7 @@ export function cmdConfig(opts) {
     return;
   }
 
-  const { config, loadedFiles, sources, overrides } = loadEffectiveConfig({
+  const { config, loadedFiles, sources, overrides, warnings } = loadEffectiveConfig({
     workspaceRoot: root,
     explicitConfigPath: opts.config,
   });
@@ -253,6 +317,7 @@ export function cmdConfig(opts) {
     sources,
     overrides,
     stale_overrides: staleOverrides,
+    warnings,
     effective_config: config,
   };
   if (opts.json) {
@@ -263,6 +328,7 @@ export function cmdConfig(opts) {
   process.stdout.write(`trajectory dir:    ${payload.trajectory_dir}\n`);
   const loadedLabel = loadedFiles.length ? loadedFiles.join(' -> ') : '(built-in defaults only)';
   process.stdout.write(`loaded configs:    ${loadedLabel}\n`);
+  printConfigWarnings(warnings);
   printConfigOverridesSummary(overrides);
   printStaleOverridesWarning(staleOverrides);
   process.stdout.write(

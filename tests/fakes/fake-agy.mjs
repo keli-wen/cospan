@@ -3,6 +3,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const argv = process.argv.slice(2);
+if (process.env.FAKE_AGY_ENV_LOG) {
+  const probe = argv.find((arg) => arg === '--version' || arg === '--help');
+  const entry = {
+    probe,
+    tokenStorage: process.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE,
+    tag: process.env.FAKE_AGY_TAG,
+    removed: process.env.FAKE_AGY_REMOVE,
+    noProxy: process.env.NO_PROXY,
+    flow: process.env.COSPAN_FLOW_ID,
+    parent: process.env.COSPAN_PARENT_JOB_ID,
+  };
+  fs.appendFileSync(process.env.FAKE_AGY_ENV_LOG, JSON.stringify(entry) + '\n');
+}
 if (argv.includes('--version')) {
   process.stdout.write('agy version 1.5.5-fake\n');
   process.exit(0);
@@ -73,10 +86,26 @@ if (process.env.FAKE_AGY_TOUCH_FILE) {
 
 if (format === 'json') {
   if (delayMs > 0) await sleep(delayMs);
-  if (process.env.FAKE_AGY_FAIL === '1') {
+  const failure = process.env.FAKE_AGY_FAIL;
+  if (['stderr', 'progress', 'escaped', 'unicode', 'slash', 'nested'].includes(failure)) {
+    if (failure === 'progress') fs.writeSync(1, '{"event":"progress"}\n');
+    const error = `Rejected tag: ${process.env.FAKE_AGY_TAG}`;
+    let detail = failure === 'escaped' || failure === 'unicode' ? JSON.stringify({ error }) : error;
+    if (failure === 'unicode') detail = detail.replace('prefix', '\\u0070refix');
+    if (failure === 'nested') detail = JSON.stringify({ message: JSON.stringify({ error }) });
+    if (failure === 'slash') {
+      detail = JSON.stringify({ proxy: process.env.HTTPS_PROXY }).replaceAll('/', '\\/');
+    }
+    fs.writeSync(2, detail + '\n');
+    process.exit(17);
+  }
+  if (failure === '1') {
     process.stderr.write('AGY_ERROR: {"status":"INTERNAL","error_code":500,"retryable":false}\n');
     process.stdout.write(
-      JSON.stringify({ status: 'ERROR', error: 'Simulated agy failure' }) + '\n'
+      JSON.stringify({
+        status: 'ERROR',
+        error: process.env.FAKE_AGY_REPLY || 'Simulated agy failure',
+      }) + '\n'
     );
     process.exit(1);
   }
@@ -85,8 +114,9 @@ if (format === 'json') {
       status: 'OK',
       conversation_id: convId,
       response:
+        process.env.FAKE_AGY_REPLY ||
         `AGY_ASK_OK model=${model} mode=${mode} skip_perms=${skipPerms} ` +
-        `sandbox=${sandbox} prompt_len=${prompt.length}`,
+          `sandbox=${sandbox} prompt_len=${prompt.length}`,
       stats: { input_tokens: 12, output_tokens: 8 },
     }) + '\n'
   );

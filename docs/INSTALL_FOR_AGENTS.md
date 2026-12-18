@@ -193,6 +193,30 @@ Restart Grok Build afterwards so the bundled `skills/` and `cospan` MCP server l
 - **Windows DSH sandbox.** With `--restricted`, the DSH ACL sandbox can fail with `0xC0000142` when a child process has no inherited console. Check for a newer DSH build. For trusted tasks, retry with the default `--unrestricted` mode.
 - **Proxies.** When a proxy is configured, Cospan adds missing loopback entries (`localhost`, `127.0.0.1`, `::1`) to `NO_PROXY` for child CLIs. Set `COSPAN_LOOPBACK_NO_PROXY=0` to opt out.
 
+### Target environment on Linux SSH and Codex MCP
+
+If `agy` works in an SSH shell but fails through Codex MCP, the host may have dropped the SSH or proxy variables. On headless Linux, this can make `agy` try an unavailable system keyring or report an unrecognized model when it cannot fetch the model list. Merge this example into **`~/.cospan/config.json`**. Replace the proxy URL with your own or omit it if unnecessary. File token storage is appropriate only if you want `agy` to store credentials on disk.
+
+```json
+{
+  "defaultEnv": {
+    "targets": {
+      "agy": {
+        "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+        "HTTPS_PROXY": "http://127.0.0.1:7890"
+      }
+    }
+  }
+}
+```
+
+- Use `defaultEnv.shared` for all targets and `defaultEnv.targets.<target>` for a more specific fallback. Only missing variables get defaults. An inherited empty string counts as set. On POSIX, either uppercase or lowercase spelling blocks defaults for `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY`. Windows matches all keys case-insensitively.
+- Use `env` to override individual inherited keys. For example, `"env": { "shared": { "LANG": "C.UTF-8" }, "targets": { "agy": { "UNWANTED_VAR": null } } }` sets `LANG` for every target and removes `UNWANTED_VAR` only for `agy`. All other keys carry through. Within either block, target settings win over shared settings.
+- Values are literal strings, including `${VAR}`. Only `env` accepts `null`. Keys must be nonempty and cannot contain `=` or begin with `COSPAN_` in any case. NUL bytes are invalid in keys and values.
+- Flow metadata and then explicit step `env` take precedence. Cospan adds loopback exemptions to `NO_PROXY` last when a proxy is active. Set `COSPAN_LOOPBACK_NO_PROXY=0` in the host environment to disable this.
+- Cospan reads these blocks afresh for `ask`, `send`, `continue`, `restart`, flow targets and `doctor --ping`. Leave cached plugin `.mcp.json` files alone. Discovery and `--help` probes receive the host environment. Keep the global file private and avoid printing secrets from targets. Cospan does not copy these blocks into job specs or state.
+- Run `cospan config` to check key names, redacted values and sources, then `cospan doctor --check --offline` to check proxy hints without invoking a model. Both warn about ignored environment blocks in legacy global, trajectory, workspace and explicit (`--config` or `COSPAN_CONFIG`) files.
+
 ## 5. Report Back
 
 Summarize cleanly in the user's language:

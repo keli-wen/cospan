@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { applyEnvConfig, resolveGlobalTargetEnv } from './env-config.mjs';
 
 export const MAX_RETAINED_JOBS = 200;
 
@@ -178,6 +179,10 @@ function retentionOverride(layer, scope) {
   return Number.isSafeInteger(limit) && limit >= 0 ? limit : undefined;
 }
 
+export function loadGlobalTargetEnv(target) {
+  return resolveGlobalTargetEnv(readJsonIfExists(globalConfigFilePath()) || {}, target);
+}
+
 function mergeGroupWithProvenance({
   targetGroup,
   incomingGroup,
@@ -264,6 +269,7 @@ export function loadJobRetentionLimit(trajectoryDir) {
 /**
  * Load effective configuration across:
  * built-in -> legacy global -> global -> trajectory -> workspace -> explicit `--config`.
+ * Environment values are always redacted here. Use loadGlobalTargetEnv at spawn time.
  */
 export function loadEffectiveConfig({
   workspaceRoot = process.cwd(),
@@ -273,10 +279,18 @@ export function loadEffectiveConfig({
   const loadedFiles = [];
   const sources = [];
   const overrides = {};
+  const warnings = [];
 
   const applyLayer = (scope, filePath, data) => {
     const res = mergeConfigLayer(merged, data, { filePath, scope, overrides });
     merged = res.merged;
+    applyEnvConfig(merged, data, {
+      scope,
+      filePath,
+      warnings,
+      overrides,
+      keys: res.keys,
+    });
     loadedFiles.push(filePath);
     sources.push({ scope, path: filePath, keys: res.keys });
   };
@@ -303,7 +317,7 @@ export function loadEffectiveConfig({
     applyLayer('explicit', resolved, data);
   }
 
-  return { config: merged, loadedFiles, sources, overrides };
+  return { config: merged, loadedFiles, sources, overrides, warnings };
 }
 
 export function resolveEffectivePermissions(

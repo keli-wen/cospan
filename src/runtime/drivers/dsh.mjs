@@ -183,8 +183,8 @@ export const dshDriver = {
     return replayForegroundNdjson({ ...options, driver: dshDriver, cleanStderr: cleanDshStderr });
   },
 
-  createStreamSession({ onConversation } = {}) {
-    const tracker = createActivityTracker();
+  createStreamSession({ onConversation, onActivity } = {}) {
+    const tracker = createActivityTracker(onActivity);
     const toolNames = new Map();
     const session = createSessionCapturer(onConversation);
     const outcome = createStreamOutcome({

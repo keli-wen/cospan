@@ -158,7 +158,7 @@ function buildUpdatedLatestText(current, { key, stepIndex, text, delta, status, 
 }
 
 /** Shared bounded activity/text tracker used by target drivers (`agy`, `codex`, etc.). */
-export function createActivityTracker() {
+export function createActivityTracker(onActivity) {
   const data = {
     phase: 'starting',
     last_event_at: null,
@@ -204,6 +204,8 @@ export function createActivityTracker() {
       if (data.recent_activities.length > 5) data.recent_activities.shift();
     }
     populateActivityItem(item, { tool, status, input, output, now });
+    // A single event can contain more tool calls than the five-item status window.
+    onActivity?.(item);
     data.phase = inferPhaseFromTool(item.tool, item.input_preview);
     if (item.status === 'error') warn('Tool reported an explicit error; see raw output.');
   };
@@ -230,10 +232,9 @@ export function createActivityTracker() {
     }
   };
 
-  const snapshot = ({ includeKeys = false } = {}) => {
+  const snapshot = () => {
     const out = structuredClone(data);
-    // In-process transcript consumers correlate starts and results across snapshots.
-    if (!includeKeys) out.recent_activities.forEach((item) => delete item.key);
+    out.recent_activities.forEach((item) => delete item.key);
     if (out.latest_text) delete out.latest_text.key;
     return out;
   };

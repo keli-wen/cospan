@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import omp from '../../src/hosts/omp/index.mjs';
-import { lookupJob } from '../../src/runtime/jobs/store.mjs';
+import { lookupJob, updateJob } from '../../src/runtime/jobs/store.mjs';
 import { callTool } from '../../src/mcp/tools.mjs';
 import { COSPAN_BIN, FAKE_FILES } from '../helpers/paths.mjs';
 import { runCospanInHome, withTempWorkspace } from '../helpers/sidebar.mjs';
@@ -12,12 +12,13 @@ import { runCospanInHome, withTempWorkspace } from '../helpers/sidebar.mjs';
 // Exercise the actual detached CLI, job files and drivers, without an omp/model dependency.
 function harness(cwd, entries = [], session = 'session-a') {
   const agents = [],
+    notices = [],
     hooks = {},
     commands = {};
   const ctx = {
     cwd,
     sessionManager: { getSessionId: () => session, getBranch: () => entries },
-    ui: { notify() {} },
+    ui: { notify: (message) => notices.push(message) },
     async startAgent(spec, run) {
       const messages = [],
         activity = [];
@@ -56,6 +57,8 @@ function harness(cwd, entries = [], session = 'session-a') {
   });
   return {
     agents,
+    notices,
+    ctx,
     entries,
     emit: (name, event = {}) => hooks[name](event, ctx),
     command: (args) => commands.cospan(args, ctx),
@@ -74,6 +77,15 @@ function harness(cwd, entries = [], session = 'session-a') {
 const fakeBins = Object.fromEntries(
   Object.entries(FAKE_FILES).map(([id, file]) => [`${id.toUpperCase()}_BIN`, file])
 );
+
+function receiptForJob(id) {
+  return JSON.stringify({
+    job_id: id,
+    target: id.split('-')[0],
+    status: 'running',
+    permissions: 'restricted',
+  });
+}
 
 function send(repo, home, target, env = {}) {
   const result = runCospanInHome(
@@ -122,7 +134,7 @@ test('a receipt attaches once; Skills collect text and Hub resumes the same work
       assert.equal(next.continued_from, id);
       assert.equal(next.caller_session_id, 'session-a');
       assert.equal(next.caller_host, 'omp');
-      await ui.receive(JSON.stringify({ job_id: next.id }), 'cospan continue --json');
+      await ui.receive(receiptForJob(next.id), 'cospan continue --json');
       assert.equal(ui.agents.length, 1);
     } finally {
       if (old === undefined) delete process.env.AGY_BIN;
@@ -138,7 +150,12 @@ test('MCP tool receipts mirror the requested workspace and never copy a read too
     for (const target of ['codex', 'claude', 'dsh', 'grok']) {
       const input = { cwd: repo, to: target, prompt: 'Inspect README', raw: true };
       const result = await callTool(COSPAN_BIN, 'cospan_send', input, {
-        env: { ...fakeBins, COSPAN_CONFIG_DIR: home, COSPAN_CALLER_SESSION_ID: '' },
+        env: {
+          ...fakeBins,
+          COSPAN_CONFIG_DIR: home,
+          COSPAN_CALLER_SESSION_ID: '',
+          ANTIGRAVITY_CONVERSATION_ID: '',
+        },
       });
       assert.ok(!result.isError, result.content[0].text);
       const event = { toolName: 'mcp__cospan_cospan_send', input, ...result };
@@ -167,7 +184,7 @@ test('shutdown detaches, a different session cannot adopt, user stop cancels the
       COSPAN_CALLER_SESSION_ID: 'session-a',
     });
     try {
-      const receipt = JSON.stringify({ job_id: id, target: 'agy' });
+      const receipt = receiptForJob(id);
       await ui.receive(receipt, 'cospan wait previous');
       assert.equal(ui.agents.length, 0);
       await ui.receive(receipt);
@@ -216,12 +233,12 @@ test('a detached flow is one non-resumable card with stage outcomes', () =>
       return 'Reviewed';
     };`
     );
-    const launch = runCospanInHome(['flow', 'run', '--prompt', 'Check', file], {
+    const launch = runCospanInHome(['flow', file, '--prompt', 'Check'], {
       cwd: repo,
       home,
     });
     assert.equal(launch.code, 0, launch.stderr);
-    await ui.receive(launch.stdout, 'cospan flow run review.mjs');
+    await ui.receive(launch.stdout, 'cospan flow review.mjs --prompt Check');
     const [flow] = ui.agents;
     assert.equal(flow.spec.onFollowUp, undefined);
     await flow.result;
@@ -233,7 +250,7 @@ test('Bash-hosted MCP picks up every launch once and ignores unrelated JSON outp
   withTempWorkspace(async ({ repo, home }) => {
     const ui = harness(repo);
     const ids = [send(repo, home, 'agy'), send(repo, home, 'codex')];
-    const receipts = ids.map((id) => JSON.stringify({ job_id: id, target: id.split('-')[0] }));
+    const receipts = ids.map(receiptForJob);
     const output = receipts.join('\n');
     await ui.receive(output, 'cat captured-output');
     assert.equal(ui.agents.length, 0);
@@ -255,18 +272,18 @@ test('Skill dispatch uses the Cospan receipt and cwd from a mixed omp Bash call'
     const id = send(repo, home, 'agy');
     const unrelated = send(repo, home, 'codex');
     runCospanInHome(['wait', unrelated, '--timeout', '8s'], { cwd: repo, home });
-    const command = (tool, job, target) => ({
+    const command = (tool, job) => ({
       tool: `mcp__${tool}`,
       args: { cwd: repo },
       exitCode: 0,
       inner: {
         mcpToolName: tool,
+        rawContent: [{ type: 'text', text: receiptForJob(job) }],
         isError: false,
-        rawContent: [{ type: 'text', text: JSON.stringify({ job_id: job, target }) }],
       },
     });
-    const search = command('memory_search', unrelated, 'codex');
-    const launch = command('cospan_send', id, 'agy');
+    const search = command('memory_search', unrelated);
+    const launch = command('cospan_send', id);
     await ui.emit('tool_result', {
       toolName: 'bash',
       input: { command: 'mcp__memory_search fastfetch; mcp__cospan_send . agy fastfetch' },
@@ -282,4 +299,139 @@ test('Skill dispatch uses the Cospan receipt and cwd from a mixed omp Bash call'
     await local.receive(launch.inner.rawContent[0].text, 'mcp__cospan_send . agy fastfetch');
     assert.equal(local.agents.length, 1);
     await local.agents[0].result;
+  }));
+
+test('mixed Bash output adopts successful launches, not observation packets', () =>
+  withTempWorkspace(async ({ repo, home }) => {
+    const ui = harness(home);
+    const prior = send(repo, home, 'agy');
+    runCospanInHome(['wait', prior, '--timeout', '8s'], { cwd: repo, home });
+    const seen = runCospanInHome(['observe', prior], { cwd: repo, home });
+    const first = send(repo, home, 'agy');
+    const second = send(repo, home, 'codex');
+    const mixed = `${seen.stdout}\n${receiptForJob(first)}\n${receiptForJob(second)}`;
+    await ui.emit('tool_result', {
+      toolName: 'bash',
+      input: { command: `cd "${repo}" && cospan observe ${prior}; cospan send --json; false` },
+      isError: true,
+      details: {
+        toolCommands: [
+          {
+            args: { cwd: repo },
+            inner: {
+              mcpToolName: 'cospan_send',
+              rawContent: [{ type: 'text', text: receiptForJob(first) }],
+            },
+          },
+        ],
+      },
+      content: [{ type: 'text', text: mixed }],
+    });
+    const results = await Promise.all(ui.agents.map((agent) => agent.result));
+    assert.deepEqual(
+      results.map((result) => result.split(' ')[1]),
+      [`${first}:`, `${second}:`]
+    );
+  }));
+
+test('a failed worker reports its error without persisting read results or diagnostics', () =>
+  withTempWorkspace(async ({ repo, home }) => {
+    const ui = harness(repo);
+    const id = send(repo, home, 'claude', { FAKE_CLAUDE_FAIL: '1' });
+    await ui.command(`attach ${id}`);
+    const [agent] = ui.agents;
+    await assert.rejects(agent.result, /error/);
+    assert.match(agent.messages.at(-1).content[0].text, /Simulated claude stream failure/);
+    assert.doesNotMatch(JSON.stringify(agent.messages), /# temp repo|last_snapshot/);
+  }));
+
+test('a failed stop stays recoverable and shows the cancellation reason', () =>
+  withTempWorkspace(async ({ repo, home }) => {
+    const ui = harness(repo);
+    const id = send(repo, home, 'agy', { FAKE_AGY_DELAY_MS: '15000' });
+    const { job, root } = lookupJob(id, repo);
+    try {
+      await ui.command(`attach ${id}`);
+      await until(() => ui.agents[0].messages.length > 0);
+      updateJob(id, { spec_file: null }, root);
+      ui.agents[0].abort(false);
+      await assert.rejects(ui.agents[0].result, /cancellation channel/);
+      assert.match(ui.notices.at(-1), /cancellation channel/);
+      updateJob(id, { spec_file: job.spec_file }, root);
+      await ui.command(`attach ${id}`);
+      assert.equal(ui.agents.length, 2);
+      ui.agents[1].abort(false);
+      await assert.rejects(ui.agents[1].result, { name: 'AbortError' });
+      assert.equal(lookupJob(id, repo).job.status, 'canceled');
+    } finally {
+      updateJob(id, { spec_file: job.spec_file }, root);
+      runCospanInHome(['cancel', id], { cwd: repo, home });
+    }
+  }));
+
+test('failed Hub registration names the already launched job and allows reattachment', () =>
+  withTempWorkspace(async ({ repo, home }) => {
+    const ui = harness(repo);
+    const start = ui.ctx.startAgent;
+    const id = send(repo, home, 'agy');
+    runCospanInHome(['wait', id, '--timeout', '8s'], { cwd: repo, home });
+    ui.ctx.startAgent = async () => {
+      throw new Error('Hub full');
+    };
+    await assert.rejects(ui.command(`attach ${id}`), (error) => {
+      assert.match(error.message, /Hub full/);
+      assert.ok(error.message.includes(`/cospan attach ${id}`));
+      return true;
+    });
+    ui.ctx.startAgent = start;
+    await ui.command(`attach ${id}`);
+    assert.match(await ui.agents[0].result, /resumed=false/);
+  }));
+
+test('replaying batched Claude tools retains every call beyond the five-item snapshot', () =>
+  withTempWorkspace(async ({ repo, home }) => {
+    const ui = harness(repo);
+    const id = send(repo, home, 'claude');
+    runCospanInHome(['wait', id, '--timeout', '8s'], { cwd: repo, home });
+    const paths = Array.from({ length: 6 }, (_, i) => `file-${i}`);
+    const batch = [
+      {
+        type: 'assistant',
+        message: {
+          content: paths.map((name) => ({
+            type: 'tool_use',
+            id: name,
+            name: 'Read',
+            input: { file_path: name },
+          })),
+        },
+      },
+      {
+        type: 'user',
+        message: {
+          content: paths.map((name) => ({
+            type: 'tool_result',
+            tool_use_id: name,
+            content: 'private file',
+          })),
+        },
+      },
+    ];
+    fs.writeFileSync(
+      lookupJob(id, repo).job.events_file,
+      batch.map((e) => JSON.stringify(e)).join('\n')
+    );
+    await ui.command(`attach ${id}`);
+    const [agent] = ui.agents;
+    await agent.result;
+    const calls = agent.messages.filter((m) => m.content[0].type === 'toolCall');
+    assert.deepEqual(
+      calls.map((m) => m.content[0].arguments.path),
+      paths
+    );
+    const results = agent.messages.filter((m) => m.role === 'toolResult');
+    assert.deepEqual(
+      results.map((m) => m.toolCallId),
+      calls.map((m) => m.content[0].id)
+    );
   }));

@@ -34,7 +34,10 @@ export async function dispatch(cwd, session, args, text) {
 
 function reportFor(job, status) {
   try {
-    return readTextRetry(job.result_file).trimEnd();
+    const body = readTextRetry(job.result_file).trimEnd();
+    // recordWorkerFailure appends a diagnostic JSON packet containing raw tool previews.
+    // Keep the human-readable error, not a second copy of the private snapshot.
+    return status === 'done' || job.reason === 'blocked' ? body : body.split(/\n\n\{/u, 1)[0];
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
     if (status === 'done') {
@@ -44,7 +47,7 @@ function reportFor(job, status) {
   }
 }
 
-async function observe(turn, { job, root }, mirrored) {
+async function observe(turn, { job, root }, mirrored, onSettled) {
   const dir = workspaceTrajectoryDir(root);
   const view = transcript(turn, job, root);
   try {
@@ -54,9 +57,11 @@ async function observe(turn, { job, root }, mirrored) {
       if (!current) throw new Error(`Cospan job ${job.id} is no longer available`);
       const status = liveJobStatus(current);
       await view.drain(status !== 'running');
+      turn.signal.throwIfAborted();
       if (status !== 'running') {
         const text = reportFor(current, status);
         appendReport(turn, current, text);
+        onSettled();
         const summary = `Cospan ${job.id}: ${status}`;
         if (status !== 'done')
           throw new Error(`${summary}. ${current.reason || text.slice(0, 240)}`);
@@ -65,14 +70,6 @@ async function observe(turn, { job, root }, mirrored) {
       }
       await delay(200, undefined, { signal: turn.signal });
     }
-  } catch (error) {
-    if (turn.signal.aborted && !turn.isShutdown()) {
-      const outcome = await cancelBoardJob(root, job.id, { includeFlowRepos: true });
-      if (!outcome.ok) {
-        throw new Error(outcome.error || `Could not stop ${job.id}`, { cause: error });
-      }
-    }
-    throw error;
   } finally {
     view.close();
   }
@@ -91,7 +88,7 @@ function agentSpec(job) {
   };
 }
 
-export function startAgent(ctx, initial, session, { mirrored, track, settle }) {
+export function startAgent(ctx, initial, session, { mirrored, track, settle, release }) {
   let current = initial;
   const spec = agentSpec(initial.job);
   if (initial.job.target !== 'flow') {
@@ -113,10 +110,33 @@ export function startAgent(ctx, initial, session, { mirrored, track, settle }) {
     };
   }
   async function run(turn, passive) {
+    const entry = current;
+    let settled = false;
+    const finish = () => {
+      settled = true;
+      settle(entry);
+    };
     try {
-      return await observe(turn, current, passive);
-    } finally {
-      if (!turn.isShutdown()) settle(current);
+      return await observe(turn, entry, passive, finish);
+    } catch (error) {
+      if (settled || turn.isShutdown()) throw error;
+      const { job, root } = entry;
+      if (turn.signal.aborted) {
+        const result = await cancelBoardJob(root, job.id, { includeFlowRepos: true });
+        if (result.ok) {
+          finish();
+          throw error;
+        }
+        // omp may have discarded the aborted turn already. Keep the job recoverable.
+        ctx.ui.notify(
+          `Cospan ${job.id}: ${result.message} Retry /cospan attach ${job.id}`,
+          'error'
+        );
+        release(entry);
+        throw new Error(result.message, { cause: error });
+      }
+      release(entry);
+      throw error;
     }
   }
   return ctx.startAgent(spec, (turn) => run(turn, mirrored));

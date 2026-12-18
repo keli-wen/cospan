@@ -188,8 +188,8 @@ export const codexDriver = {
     });
   },
 
-  createStreamSession({ onConversation } = {}) {
-    const tracker = createActivityTracker();
+  createStreamSession({ onConversation, onActivity } = {}) {
+    const tracker = createActivityTracker(onActivity);
     const session = createSessionCapturer(onConversation);
     const outcome = createStreamOutcome({
       target: 'codex',

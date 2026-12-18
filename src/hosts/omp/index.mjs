@@ -2,16 +2,19 @@ import path from 'node:path';
 import { listActiveTargetIds } from '../../runtime/drivers/index.mjs';
 import { lookupJob, repoRoot } from '../../runtime/jobs/store.mjs';
 import { dispatch, startAgent } from './agents.mjs';
+import { callerSessionFor } from '../sidebar/board-spec.mjs';
 
 const ENTRY = 'cospan:job';
-const LAUNCH = /\bcospan(?:\.mjs)?["']?\s+(?:send|continue|restart|flow\s+run)\b/u;
+const LAUNCH = /\bcospan(?:\.mjs)?["']?\s+(?:send|continue|restart|flow(?!\s+(?:list|trace)\b))\b/u;
 const MCP = /^(?:mcp__(?:[\w-]+_)?)?cospan_(?:send|continue|flow)$/u;
 
 function receipt(line) {
   if (line.startsWith('{') && line.includes('"job_id"')) {
     try {
       const data = JSON.parse(line);
-      if (data.target && typeof data.job_id === 'string') return data.job_id;
+      // `observe` also returns a target and job_id, but is not a dispatch receipt.
+      if (data.status !== 'running' || !data.permissions || !data.target) return;
+      if (typeof data.job_id === 'string' && data.job_id) return data.job_id;
     } catch {
       // Other output may share the shell invocation.
     }
@@ -32,24 +35,45 @@ function* receipts(content, cwd) {
   }
 }
 
+function launchDirectory(command) {
+  // Recognize a leading literal `cd DIR && ...` without evaluating shell expressions.
+  const match = /^\s*cd\s+(?:"([^"$`]+)"|'([^']+)'|([^\s;&|$`]+))\s*&&/u.exec(command);
+  return match && (match[1] || match[2] || match[3]);
+}
+
+function isLaunchResult(args, isError) {
+  return !isError && !args.list && !args.trace;
+}
+
 function* launches({ toolName, input, details, content, isError }) {
-  if (toolName === 'bash') {
-    // omp can multiplex MCP calls in one shell result. Match each original MCP name
-    // to its own cwd and raw receipt, not the combined (possibly truncated) output.
-    let structured = false;
-    for (const { inner, args } of details?.toolCommands ?? []) {
-      if (!MCP.test(inner?.mcpToolName) || !inner.rawContent) continue;
-      structured = true;
-      if (!inner.isError && !args.list && !args.trace) {
-        yield* receipts(inner.rawContent, args.cwd);
-      }
+  if (toolName !== 'bash') {
+    if (MCP.test(toolName) && isLaunchResult(input, isError)) {
+      yield* receipts(content, input.cwd);
     }
-    if (structured || isError) return;
-    const command = input.command;
-    if (!command.includes('cospan')) return;
-    if (!LAUNCH.test(command) && !command.split(/\s+/u).some((word) => MCP.test(word))) return;
-  } else if (isError || !MCP.test(toolName) || input.list || input.trace) return;
-  yield* receipts(content, input.cwd);
+    return;
+  }
+
+  // Read original MCP results before scanning stdout: it may mix multiple workspaces,
+  // ordinary CLI launches and unrelated commands, even ones that fail afterwards.
+  const seen = new Set();
+  let structured = false;
+  for (const { inner, args } of details?.toolCommands ?? []) {
+    if (!MCP.test(inner?.mcpToolName) || !inner.rawContent) continue;
+    structured = true;
+    if (!isLaunchResult(args, inner.isError)) continue;
+    for (const launch of receipts(inner.rawContent, args.cwd)) {
+      seen.add(launch.id);
+      yield launch;
+    }
+  }
+  const command = input.command;
+  if (!command.includes('cospan')) return;
+  if (!LAUNCH.test(command) && (structured || !command.split(/\s+/u).some((w) => MCP.test(w)))) {
+    return;
+  }
+  for (const launch of receipts(content, input.cwd || launchDirectory(command))) {
+    if (!seen.has(launch.id)) yield launch;
+  }
 }
 
 function pendingEntries(ctx, session) {
@@ -79,13 +103,22 @@ function createHub(pi, session) {
         handles.set(next.job.id, handle);
         remember(next, false);
       },
+      release(entry) {
+        handles.delete(entry.job.id);
+      },
       settle(entry) {
         pi.appendEntry(ENTRY, { session, id: entry.job.id, finished: true });
       },
+    }).catch((error) => {
+      handles.delete(id);
+      throw new Error(
+        `${error.message}. Job ${id} already exists. Retry /cospan attach ${id} ` +
+          `or stop it with cospan cancel ${id}.`,
+        { cause: error }
+      );
     });
     handles.set(id, handle);
     if (!restoring) remember(found, mirrored);
-    handle.catch(() => handles.delete(id));
     return handle;
   }
   return { attach };
@@ -126,12 +159,12 @@ export default function cospan(pi) {
     for (const { id, cwd } of launches(event)) {
       try {
         const found = lookupJob(id, repoRoot(path.resolve(ctx.cwd, cwd || '')));
-        if (!found || (found.job.caller_session_id && found.job.caller_session_id !== session)) {
-          continue;
-        }
+        if (!found) continue;
+        const caller = callerSessionFor(found.job);
+        if (caller && caller !== session) continue;
         await hub(session).attach(ctx, found, true);
       } catch (error) {
-        ctx.ui.notify(`Cospan ${id}: ${error.message}. Retry /cospan attach ${id}`, 'warning');
+        ctx.ui.notify(`Cospan ${id}: ${error.message}`, 'warning');
       }
     }
   });
@@ -140,8 +173,12 @@ export default function cospan(pi) {
     if (!ctx.startAgent) return;
     const session = ctx.sessionManager.getSessionId();
     for (const item of pendingEntries(ctx, session)) {
-      const found = lookupJob(item.id, item.root);
-      if (found) await hub(session).attach(ctx, found, item.mirrored, true);
+      try {
+        const found = lookupJob(item.id, item.root);
+        if (found) await hub(session).attach(ctx, found, item.mirrored, true);
+      } catch (error) {
+        ctx.ui.notify(`Cospan ${item.id}: ${error.message}`, 'warning');
+      }
     }
   }
   pi.on('session_start', restore);

@@ -130,23 +130,12 @@ function flowProgress(turn, job, root) {
 // through the same five drivers, including for jobs already complete at attachment time.
 export function transcript(turn, job, root) {
   if (job.target === 'flow') return flowProgress(turn, job, root);
-  const session = getDriver(job.target).createStreamSession();
-  const record = toolRecorder(turn, job);
-  let current = job.id,
-    shown,
-    fd;
+  const session = getDriver(job.target).createStreamSession({
+    onActivity: toolRecorder(turn, job),
+  });
+  let shown, fd;
   const buffer = Buffer.allocUnsafe(64 * 1024);
-  const parser = createParser((event) => {
-    session.acceptEvent(event);
-    const snapshot = session.snapshot({ includeKeys: true });
-    for (const item of snapshot.recent_activities) record(item);
-    const latest = snapshot.recent_activities.at(-1);
-    if (snapshot.phase === 'responding' && snapshot.latest_text) {
-      current = preview(snapshot.latest_text.text.slice(-140));
-    } else if (latest) {
-      current = latest.tool;
-    }
-  }, session.warn);
+  const parser = createParser((event) => session.acceptEvent(event), session.warn);
   return {
     async drain(finished) {
       if (fd === undefined) {
@@ -158,13 +147,21 @@ export function transcript(turn, job, root) {
         }
       }
       let size;
+      let changed = false;
       while ((size = fs.readSync(fd, buffer, 0, buffer.length, null))) {
+        changed = true;
         parser.write(buffer.subarray(0, size));
         if (size === buffer.length) await yieldToHost();
         turn.signal.throwIfAborted();
       }
-      if (finished) parser.end();
-      else if (current !== shown) {
+      if (finished) return parser.end();
+      if (!changed) return;
+      const { phase, latest_text: latest, recent_activities: activities } = session.snapshot();
+      const current =
+        phase === 'responding' && latest
+          ? preview(latest.text.slice(-140))
+          : activities.at(-1)?.tool || job.id;
+      if (current !== shown) {
         shown = current;
         turn.setActivity(current);
       }

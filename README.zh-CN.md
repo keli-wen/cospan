@@ -101,22 +101,13 @@ Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端�
 
 各家主力编程模型，往往都是在与它协同调教的原生客户端（Harness）里发挥得最好——自带顺手的工具循环、代码检索、沙箱执行与浏览器操控能力，所以真正该被编排的最小单位不是裸模型 API，而是完整的 **`Model × Harness`**。不同生态也各有长板：有的擅长长链路架构设计与规划，有的适合交叉挑刺做深层代码 Review 或直接操作浏览器实测 GUI，有的写前端界面和交互细节很稳，有的适合低成本快速扫库（各端内置的模型简写见[支持的工具与模型](#支持的工具与模型)）。把它们配合起来收益很大；但以前只能靠人在不同终端窗口之间来回复制粘贴“传话”，这些跨端派活与多轮协同本来就该交给 Agent 自己完成。
 
-沿用了 [`agy-staff`](https://github.com/keli-wen/agy-staff) 验证过的思路，Cospan 把跨客户端派活做成了**默认丢到后台跑、结果按需看**的模式：主对话把任务发出去之后不会卡住，也不会被对方翻文件、跑命令的过程刷屏，平时只收回总结好的结论，真要盯进度或查完整执行记录时再拉取即可。临时找帮手用 `/cospan-<工具>` 一句话派活；经常重复的多步闭环，直接用 [`cospan-flow`](#cospan-flow) 沉淀成不挑宿主的跨客户端工作流反复调用。
+正如 <a href="https://claude.dev/blog/unhobbling-agent-harnesses/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/ref-unhobbling-dark.svg"><img src="assets/badges/ref-unhobbling-light.svg" height="20" align="absmiddle" alt="Unhobbling agent harnesses"></picture></a> 所讨论的，随着模型与官方客户端持续演进，替单个 Agent 叠重壳很容易变成过时的包袱——因此 Cospan **不做任何单 Harness 层的改造或优化**（工具循环、编辑原语与提示词调优都属于各家官方 CLI 的 upstream 职责）。沿用 [`agy-staff`](https://github.com/keli-wen/agy-staff) 验证过的思路，Cospan 只专注做好 **`Model × Harness` 之间的异步委派与渐进式披露**：主对话把任务发出去之后不会卡住，也不会被对方翻文件、跑命令的过程刷屏，平时只收回总结好的结论，真要盯进度或查完整执行记录时再拉取即可。临时找帮手用 `/cospan-<工具>` 一句话派活；经常重复的多步闭环，直接用 [`cospan-flow`](#cospan-flow) 沉淀成不挑宿主的跨客户端工作流反复调用。
 
 ![Why Cospan 极简线条插画：从人肉传话（You are the router）变成让 AI 之间直接互相派活（Agents orchestrate peers）](assets/why.png)
 
 ## 常见用法
 
-### 一句话派活，剩下全自动
-
-直接用 `/cospan-<工具>`（Claude Code 里是 `/cospan:<工具>`，Codex 里是 `$cospan:<工具>`），在指令里写清楚想用的**模型**、**思考深度（effort）**和**超时时间**就行：
-
-```text
-/cospan-codex 用 sol（high effort，20m 超时）审查 src/webhook/ 的改动，找出可能漏掉的边界问题。
-```
-
-> [!TIP]
-> **背后的流程不用你操心：** 收到指令后，你当前使用的 AI 会自动整理任务（文字太长会自动写成临时文件）、丢到后台启动（`send`）、在后台安安静静等结果（`wait`）或按需瞄一眼进度快照（`observe`），拿到报告后还能在同一段会话里接着追问（`continue`）。
+直接用 `/cospan-<工具>`（Claude Code 与 Grok Build 里是 `/cospan:<工具>`，Codex 里是 `$cospan:<工具>`）并在指令里写明想要的**模型**、**思考深度（effort）**或**超时时间**，当前宿主会自动在后台完成派发（`send`）、非阻塞等待（`wait` / 限长 `observe`）与同会话追问（`continue`）。
 
 ### 统一任务侧边栏（`agy` 和 `dsh`）
 
@@ -166,7 +157,7 @@ _想替主力旗舰模型省上下文和额度？也可以一句话把扫库和�
 
 ## <img src="assets/icons/cospan-flow.svg" width="22" height="22" alt=""> cospan-flow：工作流与自动化
 
-各家客户端内置的工作流一般只能调自家模型；`cospan-flow` 不绑定特定宿主或私有 DSL，默认把仓库级工作流写在 `<workspace>/.cospan/flows/<name>/flow.mjs` 随项目进 Git（全局 `~/.cospan/flows/` 仅用于跨仓库的个人通用工具；纯 `.mjs` 零运行时依赖，同目录 `.md` 可直接 `import`），写好后就能从任意客户端发起。`cospan/flow` 提供的四个原语直接对应 [_Building Effective Agents_](https://www.anthropic.com/research/building-effective-agents) 里的几类基础工作流模式：
+各家客户端内置的工作流一般只能调自家模型；`cospan-flow` 不绑定特定宿主或私有 DSL，默认把仓库级工作流写在 `<workspace>/.cospan/flows/<name>/flow.mjs` 随项目进 Git（全局 `~/.cospan/flows/` 仅用于跨仓库的个人通用工具；纯 `.mjs` 零运行时依赖，同目录 `.md` 可直接 `import`），写好后就能从任意客户端或定时任务（`cospan flow <name>`）发起。`cospan/flow` 提供的四个原语直接对应 [_Building Effective Agents_](https://www.anthropic.com/research/building-effective-agents) 里的几类基础工作流模式：
 
 | 原语                            | 说明                                                                                                                                                                                                                                                                                                   |
 | :------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -228,19 +219,6 @@ export default async ({ prompt: taskPrompt }) => {
 ```
 
 </details>
-
-### 增强现有定时任务与 Automation
-
-各家客户端自带的定时能力（**Antigravity Automations**、**Codex Automations**、**Claude Scheduled Tasks**）以及 **GitHub Actions**、**`cron` / `launchd`** 解决的是**“什么时候触发（When to run）”**——但默认往往只是定时跑一段单模型自然语言 Prompt，仓库没变化时照样白烧额度，无人盯守时也缺少跨模型交叉校验。
-
-把任意现成触发器的执行动作指向 `cospan flow <name> --wait --prompt "..."`，就能让 `cospan-flow` 接管**“怎么可靠执行（How to execute）”**：流程随仓库进 Git 统一维护，前面用零 Token 的确定性 JS 检查挡住空转，后面用跨 `Model × Harness` 盲审和 `refine` 闭环兜住质量：
-
-| 自动化场景                   | 触发来源                       | 跨客户端 `cospan-flow` 执行方式                                                                                      |
-| :--------------------------- | :----------------------------- | :------------------------------------------------------------------------------------------------------------------- |
-| **零 Token PR / Issue 巡检** | 每小时定时 / Sidecar           | JS 先查 GitHub `ETag`（命中 `304` 零额度退出）；仅在出现外部新 PR / Issue 时唤醒只读 `Neon` 或 `Carbon` 聚类拆解因果 |
-| **夜间跨家族 Diff 盲审**     | Codex / Antigravity Automation | `git log --since` 门禁 → `synthesize()` 并行跑 `Sol` 正确性排查与 `Neon` 复杂度 / 死代码审视                         |
-| **定时 UI 交互冒烟回归**     | 部署后 / 每日巡检              | `Terra` 打开真实浏览器走完桌面与移动端关键流程，`Sol` 或 `Sonnet` 对照报错定位布局遮挡或接口回归                     |
-| **有界技术债清理与门禁校验** | 每周例行维护                   | `orchestrate()` 定界重构 → `refine()` 跨模型家族独立审查与单测门禁通过后输出可审阅变更                               |
 
 ## 支持的工具与模型
 
@@ -307,6 +285,7 @@ _更详细的架构取舍对比可参考深度介绍文中的 [Appendix：与常
 
 - [ ] **零配置跨端动态组队（`cospan-swarm`）** — 面向开放式复杂目标（`/cospan-swarm`），无需预设固定流程图，让不同 `Model × Harness` 角色随任务排查进展动态加入，通过共享任务与消息板自主协同收敛。
 - [ ] **基于 SSH 的跨机对等委派** — 通过短连接 SSH（局域网 / Tailscale）将任务异步投递给另一台机器闭环执行并按需取回结果，无需挂长连接，远端凭据与敏感环境留在本地。
+- [ ] **跨客户端编排实测基准（Orchestration Benchmark）** — 构建可复现的实测基准，量化不同 `Model × Harness` 编排拓扑（`synthesize`、`orchestrate`、`refine` 与跨模型家族协作）相比单客户端基线在质量、耗时与成本上的真实收益（延续 [`agy-staff` Bench v1](https://lastwhisper.dev/zen-of-harness-engineering/agy-staff-bench-v1/)）。
 
 ## 参考与许可
 

@@ -102,7 +102,7 @@ Claude Code and Codex cache plugins by version and require a restart after upgra
 
 Frontier coding models perform best inside the native harnesses they were co-trained with—their own tool loops, repo search, sandboxes, and browser/GUI runtimes—making **`Model × Harness`** the real unit of orchestration rather than a raw API endpoint. No single ecosystem wins every job: different pairs excel at long-horizon architecture and planning, adversarial bug-hunting review, live browser computer use, frontend craft, or fast low-cost repo exploration ([Harnesses](#harnesses)). Combining them compounds leverage; humans can bridge terminal tabs manually with handoff prompts, but orchestration belongs to the agents themselves.
 
-Inspired and battle-tested by [`agy-staff`](https://github.com/keli-wen/agy-staff), Cospan turns cross-harness delegation into an **async, progressively disclosed protocol** behind one unified adapter: your host dispatches peer `Model × Harness` units in the background, stays unblocked with a clean context window, and pulls live status or full execution traces only when needed. Reach for `/cospan-<harness>` for ad-hoc dispatches, or codify recurring multi-step loops into reusable, host-agnostic workflows with [`cospan-flow`](#cospan-flow).
+Inspired by <a href="https://claude.dev/blog/unhobbling-agent-harnesses/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/ref-unhobbling-dark.svg"><img src="assets/badges/ref-unhobbling-light.svg" height="20" align="absmiddle" alt="Unhobbling agent harnesses"></picture></a>, Cospan deliberately does **zero single-harness optimization**—tool loops, editing primitives, and prompt tuning age fast as models advance and belong upstream inside each native CLI. Building on [`agy-staff`](https://github.com/keli-wen/agy-staff), Cospan focuses strictly on **async, progressively disclosed coordination across `Model × Harness` peers**: your host dispatches peers in the background, stays unblocked with a clean context window, and pulls live status or full execution traces only when needed. Reach for `/cospan-<harness>` for ad-hoc dispatches, or codify recurring multi-step loops into reusable, host-agnostic workflows with [`cospan-flow`](#cospan-flow).
 
 ![Why Cospan minimalist line-art diagram: moving from manual handoff ("You are the router") to Cospan ("Agents orchestrate peers") across Model × Harness units with async progressive disclosure](assets/why.png)
 
@@ -110,16 +110,7 @@ Inspired and battle-tested by [`agy-staff`](https://github.com/keli-wen/agy-staf
 
 ## Usage
 
-### Basic dispatch: one command, zero plumbing
-
-Invoke `/cospan-<harness>` (or `/cospan:<harness>` in Claude Code, `$cospan:<harness>` in Codex) and specify any target **model**, **reasoning effort**, or **timeout** right in your prompt:
-
-```text
-/cospan-codex Use sol (high effort, 20m timeout) to review src/webhook/ and flag real edge cases.
-```
-
-> [!TIP]
-> **Handled automatically under the hood (no need to manage this yourself):** Your host agent autonomously frames context (inline text or `--prompt-file`), launches a detached background session (`send`), monitors progress non-blockingly (`wait` / bounded `observe`, inspecting full trajectory logs only if needed), and collects the result—or resumes the same session (`continue`) for follow-up turns.
+Invoke `/cospan-<harness>` (`/cospan:<harness>` in Claude Code and Grok Build, `$cospan:<harness>` in Codex) with any target **model**, **reasoning effort**, or **timeout**—your host agent launches detached background sessions (`send` / `wait` / bounded `observe`) and resumes follow-up turns (`continue`) automatically.
 
 ### Unified live sidebar (`agy` & `dsh`)
 
@@ -169,7 +160,7 @@ _Need fast, low-cost scouts to protect flagship quota? Fan out repo scans and ra
 
 ## <img src="assets/icons/cospan-flow.svg" width="22" height="22" alt=""> cospan-flow: Workflows &amp; Automation
 
-Unlike vendor-locked workflows tied to a single coding app or proprietary DSL, `cospan-flow` is an open, cross-harness workflow layer: write a routine once in `<workspace>/.cospan/flows/<name>/flow.mjs` (default for repo-scoped workflows so prompts and pipelines live in git; global `~/.cospan/flows/` is reserved for personal repo-agnostic utilities, plain `.mjs` with native `.md` prompt imports and zero runtime dependencies), trigger it from any host, and compose across any `Model × Harness` using four primitives mapped to foundational [effective agent workflow patterns](https://www.anthropic.com/research/building-effective-agents):
+Unlike vendor-locked workflows tied to a single coding app or proprietary DSL, `cospan-flow` is an open, cross-harness workflow layer: write a routine once in `<workspace>/.cospan/flows/<name>/flow.mjs` (default for repo-scoped workflows so prompts and pipelines live in git; global `~/.cospan/flows/` is reserved for personal repo-agnostic utilities, plain `.mjs` with native `.md` prompt imports and zero runtime dependencies), trigger it from any host or schedule (`cospan flow <name>`), and compose across any `Model × Harness` using four primitives mapped to foundational [effective agent workflow patterns](https://www.anthropic.com/research/building-effective-agents):
 
 | Primitive                       | What it does                                                                                                                                                                                                                                                                   |
 | :------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -231,19 +222,6 @@ export default async ({ prompt: taskPrompt }) => {
 ```
 
 </details>
-
-### Supercharge existing automations with `cospan-flow`
-
-Built-in harness schedulers (**Antigravity Automations**, **Codex Automations**, **Claude Scheduled Tasks**), **GitHub Actions**, and **`cron` / `launchd`** handle **_when_ to trigger**—but typically fire a single-model natural-language prompt, burning quota on idle ticks and leaving unattended runs without cross-model verification.
-
-Point any existing trigger at `cospan flow <name> --wait --prompt "..."` and let `cospan-flow` govern **_how_ it executes**: version the pipeline once in `.cospan/flows/`, gate LLM execution behind zero-token deterministic JavaScript checks, and verify outputs across independent `Model × Harness` families:
-
-| Automation recipe                    | Trigger                        | Cross-harness `cospan-flow` execution                                                                                                   |
-| :----------------------------------- | :----------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------- |
-| **Zero-token PR &amp; Issue radar**  | Hourly schedule / Sidecar      | JS `ETag` (`304`) check exits at `0` tokens when idle; on new external PRs/Issues, wakes a read-only `Neon` or `Carbon` triage pass     |
-| **Nightly cross-family diff audit**  | Codex / Antigravity Automation | `git log --since` gate → unanchored `synthesize()` pairing `Sol` correctness review with `Neon` complexity &amp; dead-code audit        |
-| **Scheduled UI smoke regression**    | Post-deploy / Nightly          | `Terra` walks critical browser CUJs across desktop &amp; mobile viewports while `Sol` or `Sonnet` pinpoints layout or API regressions   |
-| **Bounded debt cleanup &amp; check** | Weekly maintenance             | `orchestrate()` scoped refactor followed by `refine()` cross-family audit and test-suite verification before surfacing reviewable diffs |
 
 ## Harnesses
 
@@ -308,6 +286,7 @@ Detached background workers write raw event streams out-of-tree under `~/.cospan
 
 - [ ] **Adaptive cross-harness teams (`cospan-swarm`)** — Zero-config multi-agent collaboration (`/cospan-swarm`) where specialist `Model × Harness` roles emerge dynamically from an open-ended goal and coordinate over a shared task and message board.
 - [ ] **Cross-machine peer delegation over SSH** — Fire-and-collect async task handoff across machines (LAN / Tailscale) via short-lived SSH, keeping remote credentials and execution isolated without long-lived connections.
+- [ ] **Empirical orchestration benchmark** — Reproducible evaluation suite measuring where cross-harness orchestration (`synthesize`, `orchestrate`, `refine`, and cross-family pairings) delivers real quality, latency, and cost gains over single-harness baselines, building on [`agy-staff` Bench v1](https://lastwhisper.dev/en/zen-of-harness-engineering/agy-staff-bench-v1/).
 
 ## References and License
 

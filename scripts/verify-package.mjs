@@ -39,7 +39,7 @@ function packageReadme() {
   const raw = `https://raw.githubusercontent.com/keli-wen/cospan/v${version}/assets/`;
   const repo = 'https://github.com/keli-wen/cospan';
   // Inline Markdown links/images and quoted HTML attributes in the repository README.
-  const links = /(\]\(\s*|\b(?:href|src)\s*=\s*["'])([^\s"')]+)/gi;
+  const links = /(\]\(\s*|\b(?:href|src|srcset)\s*=\s*["'])([^\s"')]+)/gi;
   const body = fs
     .readFileSync('README.md', 'utf8')
     .replace(links, (match, prefix, url) => {
@@ -62,6 +62,8 @@ function packageReadme() {
     'logo/cospan.svg',
     'badges/npm-cospan.svg',
     'badges/cuj-automation.svg',
+    'badges/ref-unhobbling-light.svg',
+    'badges/ref-unhobbling-dark.svg',
     'cuj-carbon-sol.svg',
     'cuj-astra-carbon.svg',
     'cuj-flow-automation.svg',

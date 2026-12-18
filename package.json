@@ -71,7 +71,7 @@
   ],
   "omp": {
     "extensions": [
-      "./src/hosts/omp/index.mjs"
+      "./src/hosts/adapters/omp/index.mjs"
     ]
   },
   "dsh": {

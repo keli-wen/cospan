@@ -197,15 +197,20 @@ export function createActivityTracker(onActivity) {
     const now = touch();
     for (const f of touchedFiles) recordTouchedFile(f);
     let item = data.recent_activities.find((a) => a.key === key);
+    // Late steps still belong in the host stream, not in the bounded observe window.
+    const stale = !item && isStaleActivityStep(data.recent_activities, stepIndex);
+    if (stale && !onActivity) return;
     if (!item) {
-      if (isStaleActivityStep(data.recent_activities, stepIndex)) return;
       item = { key, ...(stepIndex !== null ? { step_index: stepIndex } : {}), started_at: now };
-      data.recent_activities.push(item);
-      if (data.recent_activities.length > 5) data.recent_activities.shift();
+      if (!stale) {
+        data.recent_activities.push(item);
+        if (data.recent_activities.length > 5) data.recent_activities.shift();
+      }
     }
     populateActivityItem(item, { tool, status, input, output, now });
     // A single event can contain more tool calls than the five-item status window.
     onActivity?.(item);
+    if (stale) return;
     data.phase = inferPhaseFromTool(item.tool, item.input_preview);
     if (item.status === 'error') warn('Tool reported an explicit error; see raw output.');
   };

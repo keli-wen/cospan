@@ -1,8 +1,11 @@
 import path from 'node:path';
-import { listActiveTargetIds } from '../../runtime/drivers/index.mjs';
-import { lookupJob, repoRoot } from '../../runtime/jobs/store.mjs';
-import { dispatch, startAgent } from './agents.mjs';
-import { callerSessionFor } from '../sidebar/board-spec.mjs';
+import {
+  callerSessionFor,
+  dispatchHostJob,
+  listHostTargets,
+  lookupHostJob,
+} from '../../job-stream.mjs';
+import { startAgent } from './agents.mjs';
 
 const ENTRY = 'cospan:job';
 const LAUNCH = /\bcospan(?:\.mjs)?["']?\s+(?:send|continue|restart|flow(?!\s+(?:list|trace)\b))\b/u;
@@ -127,11 +130,11 @@ function createHub(pi, session) {
 async function commandJob(cwd, session, args) {
   const [, target, rest] = /^(\S*)\s*([\s\S]*)$/u.exec(args.trim());
   if (target === 'attach' && rest) {
-    const found = lookupJob(rest, repoRoot(cwd));
+    const found = lookupHostJob(rest, cwd);
     if (!found) throw new Error(`No Cospan job ${rest} in this workspace`);
     return found;
   }
-  const flags = ['send', '--to', target];
+  const flags = [];
   let text = rest;
   while (text.startsWith('--')) {
     const match = /^(--readonly|--restricted|--raw|--)\s+([\s\S]*)$/u.exec(text);
@@ -140,10 +143,10 @@ async function commandJob(cwd, session, args) {
     if (match[1] === '--') break;
     flags.push(match[1]);
   }
-  if (!listActiveTargetIds().includes(target) || !text) {
+  if (!listHostTargets().includes(target) || !text) {
     throw new Error('Usage: /cospan <target> [--readonly] [--restricted] <task> or attach <id>');
   }
-  return dispatch(cwd, session, flags, text);
+  return dispatchHostJob(target, text, { cwd, host: 'omp', session, flags });
 }
 
 export default function cospan(pi) {
@@ -158,7 +161,7 @@ export default function cospan(pi) {
     const session = ctx.sessionManager.getSessionId();
     for (const { id, cwd } of launches(event)) {
       try {
-        const found = lookupJob(id, repoRoot(path.resolve(ctx.cwd, cwd || '')));
+        const found = lookupHostJob(id, path.resolve(ctx.cwd, cwd || ''));
         if (!found) continue;
         const caller = callerSessionFor(found.job);
         if (caller && caller !== session) continue;
@@ -174,7 +177,7 @@ export default function cospan(pi) {
     const session = ctx.sessionManager.getSessionId();
     for (const item of pendingEntries(ctx, session)) {
       try {
-        const found = lookupJob(item.id, item.root);
+        const found = lookupHostJob(item.id, item.root);
         if (found) await hub(session).attach(ctx, found, item.mirrored, true);
       } catch (error) {
         ctx.ui.notify(`Cospan ${item.id}: ${error.message}`, 'warning');
@@ -187,7 +190,7 @@ export default function cospan(pi) {
     hubs.delete(ctx.sessionManager.getSessionId());
   });
   pi.registerCommand('cospan', {
-    description: 'Agent Hub: /cospan <agy|codex|claude|dsh|grok> <task> or /cospan attach <job-id>',
+    description: `/cospan <${listHostTargets().join('|')}> <task> or /cospan attach <job-id>`,
     async handler(args, ctx) {
       if (!ctx.startAgent) throw new Error('This omp session has no Agent Hub');
       const session = ctx.sessionManager.getSessionId();

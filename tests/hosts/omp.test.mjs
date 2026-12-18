@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import omp from '../../src/hosts/omp/index.mjs';
+import omp from '../../src/hosts/adapters/omp/index.mjs';
 import { lookupJob, updateJob } from '../../src/runtime/jobs/store.mjs';
 import { callTool } from '../../src/mcp/tools.mjs';
 import { COSPAN_BIN, FAKE_FILES } from '../helpers/paths.mjs';

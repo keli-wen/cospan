@@ -65,7 +65,7 @@ export function pidAlive(pid) {
   }
 }
 
-function readFinalStatusMeta(job) {
+export function readFinalStatusMeta(job) {
   if (!job?.result_file) return null;
   try {
     return JSON.parse(readTextRetry(job.result_file + '.status.json'));

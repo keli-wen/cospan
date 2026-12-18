@@ -36,21 +36,20 @@ export function mergeSpawnedFlowJobs(flowId, steps, root) {
   } catch {
     return steps;
   }
-  const recordedIds = new Set(steps.map((s) => s.jobId).filter(Boolean));
-  const groupByJobId = new Map(
-    steps.filter((s) => s.jobId && s.groupId).map((s) => [s.jobId, s.groupId])
-  );
+  const byJob = new Map(steps.filter((s) => s.jobId).map((s) => [s.jobId, s]));
   const spawned = [];
   for (const { job } of descendants) {
     if (job.flow_id !== flowId || !job.parent_job_id || job.parent_job_id === flowId) continue;
-    if (recordedIds.has(job.id)) continue;
+    if (byJob.has(job.id)) continue;
+    const parent = byJob.get(job.parent_job_id);
     const status = liveJobStatus(job);
     const stageBase = job.flow_stage || 'orchestrate';
     const role = job.flow_role || job.target || 'worker';
     spawned.push(
       normalizeStep({
         stage: `${stageBase}:${role}`,
-        groupId: groupByJobId.get(job.parent_job_id) || null,
+        groupId: parent?.groupId || null,
+        checkpointIndex: parent?.checkpointIndex,
         role,
         target: job.target,
         model: job.model || null,
@@ -79,8 +78,19 @@ export function createFlowTrace({
   startedAt = new Date().toISOString(),
   traceFile = null,
   root = null,
+  resume = null,
 }) {
-  const steps = [];
+  const previous = resume && fs.existsSync(traceFile) ? JSON.parse(readTextRetry(traceFile)) : null;
+  const steps = previous?.steps || [];
+  const resumedAt = startedAt;
+  if (previous) {
+    startedAt = previous.startedAt;
+    // Never collapse a resumed stage into an earlier attempt in the profile.
+    for (const step of steps) {
+      const seq = Number(step.groupId?.split('#').at(-1));
+      if (Number.isSafeInteger(seq)) nextStageGroupSeq = Math.max(nextStageGroupSeq, seq);
+    }
+  }
   let finishedAt = null;
   const rawPayload = () => ({
     version: 1,
@@ -132,6 +142,21 @@ export function createFlowTrace({
       return renderTraceFooter(api.toJSON());
     },
   };
+  if (resume) {
+    const stage = resume.prompt ? 'override' : 'resume';
+    const extra = resume.extraRounds ? ` (+${resume.extraRounds} rounds)` : '';
+    api.record({
+      stage,
+      role: 'host',
+      target: 'host',
+      resumeStage: resume.stage || 'flow',
+      checkpointIndex: resume.index,
+      discardSuffix: Boolean(resume.from || resume.extend),
+      startedAt: resumedAt,
+      finishedAt: resumedAt,
+      summary: `Host ${stage} at ${resume.stage || 'flow'}${extra}`,
+    });
+  }
   return api;
 }
 

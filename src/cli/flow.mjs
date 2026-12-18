@@ -39,6 +39,8 @@ import {
 } from '../runtime/jobs/worker-shared.mjs';
 import { cancelFlowDescendants, settleFlowDescendants } from '../runtime/jobs/tree.mjs';
 import { waitForSingleJob } from './lifecycle.mjs';
+import { continueFlow } from './flow-continue.mjs';
+import { createCheckpoint } from '../runtime/flow/checkpoint.mjs';
 
 const WAIT_TEARDOWN_GRACE_MS = 30_000;
 
@@ -152,6 +154,7 @@ function createFlowJobRecord({
 async function executeFlowInProcess({ flowJobId, job, spec, root, signal, trace, rosterFiles }) {
   const flowAbort = new AbortController();
   const ctx = {
+    checkpoint: createCheckpoint(spec),
     flowId: flowJobId,
     flowName: spec.flow_name,
     cwd: spec.cwd,
@@ -199,7 +202,15 @@ async function executeFlowInProcess({ flowJobId, job, spec, root, signal, trace,
     publishFlowStage(ctx, { phase: `flow:${spec.flow_name}`, status: 'running' });
     const execPromise = runWithFlowContext(ctx, async () => {
       const runner = await loadFlowRunner(spec.flow_file);
-      return await runner({ prompt: spec.prompt, cwd: spec.cwd, root, flowId: flowJobId, trace });
+      const result = await runner({
+        prompt: spec.prompt,
+        cwd: spec.cwd,
+        root,
+        flowId: flowJobId,
+        trace,
+      });
+      ctx.checkpoint.finish();
+      return result;
     });
     execPromise.catch(() => {});
     return await Promise.race([execPromise, abortPromise]);
@@ -225,6 +236,7 @@ export async function cmdFlowWorker(flowJobId) {
         flowName: spec.flow_name,
         startedAt: job.started_at || new Date().toISOString(),
         traceFile: savedTraceFile,
+        resume: spec.resume,
         root,
       });
       const output = await executeFlowInProcess({
@@ -425,20 +437,7 @@ function cmdFlowSpawn(opts, workerName) {
   );
 }
 
-// --- `cospan flow` CLI entrypoint ---
-
-export async function cmdFlow(opts) {
-  const first = opts._[0] || '';
-  if (first === 'list') return cmdFlowList(opts);
-  if (first === 'trace') return runFlowTraceCommand(opts, opts._[1]);
-  if (first === 'spawn') return cmdFlowSpawn(opts, opts._[1]);
-
-  if (opts.readonly) {
-    die('`flow` access is configured per-agent via `agent(..., { readonly: true })`');
-  }
-  if (opts.wait && opts.json) die('cannot combine `--wait` and `--json`');
-  if (opts.wait && opts.foreground) die('cannot combine `--wait` and `--foreground`');
-  validatePermissionsFlags(opts);
+function startFlow(opts, first) {
   const specifier = first === 'run' || first === 'start' ? opts._[1] : first;
   if (!specifier) {
     die('`flow` requires `<flow-name-or-path.mjs>`, `list`, `trace [<id>]`, or `spawn <worker>`');
@@ -469,23 +468,51 @@ export async function cmdFlow(opts) {
     pid: opts.foreground ? process.pid : null,
   });
 
-  if (opts.foreground) {
-    updateState((state) => {
-      state.jobs.push(created.record);
-    }, root);
-    await cmdFlowWorker(created.id);
-    return renderJobResponse(created.record);
+  if (!opts.foreground) {
+    const child = spawnDetachedWorkerProcess(
+      created.id,
+      cwd,
+      created.paths.log_file,
+      '_flow_worker'
+    );
+    created.record.pid = child.pid;
   }
-
-  const child = spawnDetachedWorkerProcess(created.id, cwd, created.paths.log_file, '_flow_worker');
-  created.record.pid = child.pid;
   updateState((state) => {
     state.jobs.push(created.record);
   }, root);
+  return created;
+}
+
+// --- `cospan flow` CLI entrypoint ---
+
+export async function cmdFlow(opts) {
+  const first = opts._[0] || '';
+  if (first === 'list') return cmdFlowList(opts);
+  if (first === 'trace') return runFlowTraceCommand(opts, opts._[1]);
+  if (first === 'spawn') return cmdFlowSpawn(opts, opts._[1]);
+
+  if (opts.readonly) {
+    die('`flow` access is configured per-agent via `agent(..., { readonly: true })`');
+  }
+  if (opts.wait && opts.json) die('cannot combine `--wait` and `--json`');
+  if (opts.wait && opts.foreground) die('cannot combine `--wait` and `--foreground`');
+  validatePermissionsFlags(opts);
+  const created = first === 'continue' ? continueFlow(opts) : startFlow(opts, first);
+  const { root, cwd, timeout, flow_name: name, flow_file: file } = created.spec;
+  if (opts.foreground) {
+    const previous = process.cwd();
+    try {
+      process.chdir(cwd);
+      await cmdFlowWorker(created.id);
+      return renderJobResponse(created.record, { root });
+    } finally {
+      process.chdir(previous);
+    }
+  }
 
   if (opts.wait) {
     process.stderr.write(
-      `[cospan] flow ${created.id} started (flow=${resolved.name}, timeout=${timeout})\n`
+      `[cospan] flow ${created.id} started (flow=${name}, timeout=${timeout})\n`
     );
     const budget = durationToMs(timeout) + WAIT_TEARDOWN_GRACE_MS;
     return waitForSingleJob(created.id, { root, budget, cancelOnSignal: true });
@@ -496,8 +523,8 @@ export async function cmdFlow(opts) {
       JSON.stringify({
         job_id: created.id,
         flow_id: created.id,
-        flow: resolved.name,
-        flow_file: resolved.filePath,
+        flow: name,
+        flow_file: file,
         target: 'flow',
         status: 'running',
         permissions: created.record.permissions,
@@ -508,7 +535,7 @@ export async function cmdFlow(opts) {
     return;
   }
   process.stdout.write(
-    `Flow ${created.id} started (flow=${resolved.name}, timeout=${timeout}).\n` +
+    `Flow ${created.id} started (flow=${name}, timeout=${timeout}).\n` +
       `Collect with: cospan wait ${created.id}\n`
   );
 }

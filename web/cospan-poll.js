@@ -100,7 +100,8 @@
         if (
           !state.details.has(id) ||
           job.status === 'running' ||
-          prev !== job.status ||
+          prev?.status !== job.status ||
+          prev?.started_at !== job.started_at ||
           state.detailQueued.has(id)
         ) {
           state.detailQueued.delete(id);
@@ -315,7 +316,7 @@
       state.pollTimer = null;
       state.inFlight = true;
       let version = this.board.generation;
-      const prevStatuses = new Map(state.jobs.map((j) => [j.id, j.status]));
+      const prevStatuses = new Map(state.jobs.map((j) => [j.id, j]));
       let stage = 'repos';
       try {
         const index = await adapter.fetchRepos();

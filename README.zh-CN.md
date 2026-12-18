@@ -164,13 +164,19 @@ _想替主力旗舰模型省上下文和额度？也可以一句话把扫库和�
 | **`agent(spec, opts)`**         | **Prompt Chaining / Routing / Sectioning**：声明无状态的 `Model × Harness` 单元（支持 `effort`、`readonly`、JSON `schema` 校验重试与 `{ cwd }`）。`.run()` 返回可续接的 `Session`（含 `.continue()`、`.touches()`、`.diff`），直接配合 JS 原生 `await`、`if`、`Promise.all` 串联、分支或并行拆分任务。 |
 | **`synthesize(prompt, opts)`**  | **Parallelization (Voting)**：让多个 `agents` 在 `readonly` 下各自独立分析同一问题、互不锚定，再由 `synthesizer` 汇总共识与取舍。                                                                                                                                                                      |
 | **`orchestrate(prompt, opts)`** | **Orchestrator-Workers**：由 `lead` 在运行时按需拆解复杂任务，从 `workers` 名册动态并发派发 `0..N` 个子任务，执行完返回 `lead` 自身可继续追问的 `Session`。                                                                                                                                            |
-| **`refine(session, opts)`**     | **Evaluator-Optimizer**：由 `evaluator`（独立评审模型或 JS 校验函数）基于轻量 L0 Git 变更清单做审查，未通过时通过 `.continue()` 把修改意见带回原 `session` 迭代修复，直到 `pass` 或遇到真正的 P0 `blocked` 停下。                                                                                      |
+| **`refine(session, opts)`**     | **Evaluator-Optimizer**：由 `evaluator`（独立评审模型或 JS 校验函数）基于轻量 L0 Git 变更清单做审查，未通过时通过 `.continue()` 把修改意见带回原 `session` 迭代修复，直到通过、用完修复轮次或需要外部协助。                                                                                            |
 
 > `/cospan-flow` _“运行 `ship` 修复重试锁边界问题（#20）。”_
 
 ![cospan-flow 跨客户端工作流演示：左侧定义一次 ship.mjs 三阶段流水线，Cospan Flow 自动通过 orchestrate() 并行调度 Claude (sonnet)、Antigravity (neon)、DeepSeek (flash) 与 Grok (build)，经 Codex (sol) refine() 审查修复闭环后输出已验证结果](assets/cuj-cospan-flow.svg)
 
 宿主会在后台独立进程跑完整个流程（也可以直接让 AI 帮你写好工作流脚本），不占主对话上下文，跑完自动附带阶段耗时与瓶颈画像（支持通过 `trace.upsertIn(prBody)` 将 Mermaid 执行图直接写入 PR 描述）。Cospan 日常迭代自身的工作流见 [`.cospan/flows/`](.cospan/flows/)。
+
+**继续暂停的流程**时，运行 `cospan flow continue <flow-id> --prompt "保留现有 API" --wait`，编码者与评审者都会收到这项决定。评审用完修复轮次后，即使已成功交付，也可以只用 `--prompt` 追加一轮修复，或用 `--extra-rounds 2` 追加两轮。若某一步执行失败，可直接运行 `cospan flow continue <flow-id> --wait` 重试。
+
+脚本会带着原始任务重新执行，已完成的步骤会在同一流程 ID 下复用保存的会话。请确保其他 JavaScript 操作可安全重复执行。修改入口文件后，使用 `--from <stage>` 指定首个变动阶段的**原名称**，只复用该阶段之前的步骤。给评审追加轮次也会重新执行后续步骤，包括已完成的交付。用 `cospan flow trace <flow-id>` 查看完整记录。
+
+`refine()` 对所有可以修复的缺陷均使用 `revise`，包括 P0 安全漏洞和数据丢失问题。只有缺少授权、等待人工决策等外部问题才会触发 `blocked`。设置 `allowBlocked: false` 后，只接受 `pass` 和 `revise`。
 
 <details>
 <summary>完整示例：串起全部 4 个原语的端到端开发工作流（<code>.cospan/flows/ship/flow.mjs</code>）</summary>
@@ -209,7 +215,7 @@ export default async ({ prompt: taskPrompt }) => {
     maxRounds: 2,
     stage: 'review',
   });
-  if (leadSession.blocked) return leadSession; // 仅在真正 P0 阻塞时提前停下
+  if (leadSession.blocked) return leadSession; // 需要外部决策或资源时暂停
 
   // 4. Prompt Chaining：在同一会话里跑完验证门禁并输出总结
   return await leadSession.continue('Run full test gates and summarize the changes.', {

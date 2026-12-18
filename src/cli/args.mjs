@@ -17,6 +17,8 @@ const VALUE_FLAGS = new Set([
   '--timeout',
   '--prompt',
   '--prompt-file',
+  '--extra-rounds',
+  '--from',
   '--host',
   '--config',
 ]);
@@ -60,6 +62,7 @@ const BOOL_FLAG_ALIASES = {
 
 const VALUE_FLAG_ALIASES = {
   '--prompt-file': 'promptFile',
+  '--extra-rounds': 'extraRounds',
   '--job': 'id',
 };
 
@@ -114,6 +117,12 @@ export function parseCliArgs(argv) {
     }
     opts._.push(token);
     i += 1;
+  }
+  if (
+    (opts.extraRounds !== undefined || opts.from !== undefined) &&
+    (subcmd !== 'flow' || opts._[0] !== 'continue')
+  ) {
+    die('--extra-rounds and --from are only available on flow continue');
   }
   return { subcmd, opts };
 }
@@ -213,6 +222,9 @@ export function printHelp() {
     '  cospan flow <name|path> [--wait] [--foreground] [--restricted|--unrestricted]',
     '    [--timeout <dur>] [--config <path>] [--json] (--prompt <t> | --prompt-file <p> | --stdin)',
     '    (`--restricted` propagates restricted target permissions across child harness turns)',
+    '  cospan flow continue <flow-id> [--from <stage>] [--extra-rounds <n>] [--timeout <dur>]',
+    '    [--prompt <guidance> | --prompt-file <path> | --stdin] [--wait | --foreground | --json]',
+    '    (reuse completed steps, or rerun from the named stage after flow source changes)',
     '  cospan flow list [--json] | trace [<id>] [--markdown|--json]',
     '  cospan flow spawn <worker> [--timeout <dur>] [--json]',
     '    (--prompt <t> | --prompt-file <p> | --stdin)',

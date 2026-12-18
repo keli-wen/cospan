@@ -121,6 +121,8 @@
         } else if (statusKey(job.status) === 'attention') {
           snippet = tr.attentionSnippet;
           alert = true;
+        } else if (job.origin_flow_id) {
+          snippet = `${L().origin} · ${job.origin_flow_id}`;
         }
       }
       const showDur = done && !snippet && Number(job.elapsed_ms) > 0;

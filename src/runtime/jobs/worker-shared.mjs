@@ -99,7 +99,12 @@ export function recordWorkerFailure(jobId, error, root) {
 
 export async function waitForJobRecord(jobId, root, timeoutMs = 10000) {
   const deadline = Date.now() + timeoutMs;
-  const readRecord = () => (loadState(root).jobs || []).find((j) => j.id === jobId) || null;
+  // Continuation reuses a flow ID. Wait for this launch to commit before reading its spec.
+  const readRecord = () =>
+    (loadState(root).jobs || []).find(
+      (j) =>
+        j.id === jobId && (j.target !== 'flow' || (j.pid === process.pid && j.status === 'running'))
+    );
   let job = readRecord();
   while (!job && Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 20));

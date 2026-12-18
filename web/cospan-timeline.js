@@ -116,6 +116,7 @@
     }
 
     rowKeyFor(model, job) {
+      if (job.traceOnly) return null;
       for (const tier of model.tiers) {
         for (const st of tier.stages) {
           const row = st.rows.find((r) => r.attempts.some((a) => a.id === job.id));
@@ -187,6 +188,19 @@
       const lx = L();
       const flowId = model.flow.id;
       const j = row.job;
+      if (j.traceOnly) {
+        return hv(
+          'div',
+          { key: j.id, class: 'fp-job', attrs: { title: j.summary } },
+          hv(
+            'div',
+            { class: 'fp-line1' },
+            hv('span', { class: 'fp-label' }, FV.jobLabel(j, lx)),
+            j.event ? null : this.noteV(lx.verdict[j.verdict] || lx.state[j.status]),
+            j.event ? null : this.statusV(this.rowStatus(j))
+          )
+        );
+      }
       const open = this.board.page.expSet(flowId).has(row.key);
       const shown =
         row.attempts.find((x) => x.id === state.attemptSel.get(`${flowId}|${row.key}`)) || j;
@@ -291,7 +305,7 @@
 
       const lx = L();
       const roster = st.roster || [];
-      const leadRow = st.rows.find((r) => r.job.role === 'lead');
+      const leadRow = st.rows.findLast((r) => r.job.role === 'lead');
       const order = (r) => {
         const i = roster.findIndex((w) => w.name === r.job.role);
         return i < 0 ? roster.length : i;
@@ -327,7 +341,7 @@
 
       const lx = L();
       const analystRows = st.rows.filter((r) => r.job.role !== 'synthesizer');
-      const synthRow = st.rows.find((r) => r.job.role === 'synthesizer');
+      const synthRow = st.rows.findLast((r) => r.job.role === 'synthesizer');
       const planned = st.analysts || [];
       const analysts = analystRows.map((r, i) =>
         this.jobRowV(model, r, { label: lx.analystN(i + 1) })
@@ -367,6 +381,9 @@
       const { L } = this.board;
 
       const lx = L();
+      if (st.rows.some((row) => row.job.event)) {
+        return st.rows.map((row) => this.jobRowV(model, row));
+      }
       if (st.kind === 'refine') {
         return st.rows.length
           ? [...st.rows.map((r) => this.jobRowV(model, r)), this.nextRoundV(model, st)]

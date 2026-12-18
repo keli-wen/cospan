@@ -4,7 +4,8 @@ export const FLOW_MCP_TOOL = {
     'Launch a detached `cospan-flow` programmable multi-agent `.mjs` workflow ' +
     '(`<workspace>/.cospan/flows/<name>/flow.mjs`, `~/.cospan/flows/<name>/flow.mjs`, ' +
     'single-file `<name>.mjs`, or explicit `.mjs`/directory path), list flows (`list: true`), ' +
-    'or inspect a run trace (`trace: "<flow-id>"`). Returns `job_id` (`flow-xxxx`); ' +
+    'resume under the same ID (`continue: "<flow-id>"`), or inspect a run trace ' +
+    '(`trace: "<flow-id>"`). Returns `job_id` (`flow-xxxx`); ' +
     'collect with `cospan_wait`, peek with `cospan_observe`, or abort with `cospan_cancel`.',
   inputSchema: {
     type: 'object',
@@ -17,9 +18,22 @@ export const FLOW_MCP_TOOL = {
         type: 'string',
         description: 'Flow preset name (e.g. "dev") or path to a `.mjs` flow file or directory.',
       },
+      continue: {
+        type: 'string',
+        description: 'Resume a halted or failed flow by ID, reusing completed steps.',
+      },
+      from: {
+        type: 'string',
+        description: 'With continue, rerun from this stage. Required after flow source changes.',
+      },
+      extra_rounds: {
+        type: 'integer',
+        minimum: 1,
+        description: 'With continue, grant this many additional refinement rounds.',
+      },
       prompt: {
         type: 'string',
-        description: 'Task instructions passed as `prompt` to the flow entry function.',
+        description: 'Task instructions, or optional adjudication for a resumed step.',
       },
       list: {
         type: 'boolean',
@@ -61,7 +75,39 @@ function hasValidFlowLaunchId(stdout) {
   }
 }
 
+function continuationArgs(args) {
+  const id = String(args.continue || '').trim();
+  if (!id || args.flow || args.list || args.trace || args.restricted !== undefined) return null;
+  const cliArgs = ['flow', 'continue', '--json'];
+  if (args.prompt !== undefined) cliArgs.push('--stdin');
+  if (args.timeout !== undefined) cliArgs.push('--timeout', String(args.timeout));
+  if (args.from !== undefined) cliArgs.push('--from', String(args.from));
+  if (args.extra_rounds !== undefined) cliArgs.push('--extra-rounds', String(args.extra_rounds));
+  return [...cliArgs, '--', id];
+}
+
+function flowError(text) {
+  return { isError: true, content: [{ type: 'text', text }] };
+}
+
 export async function runFlowMcpTool(runCliAsync, formatTextOutcome, cospanBin, args, cwd, env) {
+  const launch = async (cliArgs) => {
+    const res = await runCliAsync(cospanBin, cliArgs, {
+      cwd,
+      env,
+      stdinText: String(args.prompt ?? ''),
+    });
+    return formatTextOutcome(res, res.exitCode !== 0 || !hasValidFlowLaunchId(res.stdout));
+  };
+  if (args.continue !== undefined) {
+    const cliArgs = continuationArgs(args);
+    if (!cliArgs)
+      return flowError('Pass continue with only prompt, from, extra_rounds or timeout.');
+    return launch(cliArgs);
+  }
+  if (args.from !== undefined || args.extra_rounds !== undefined) {
+    return flowError('from and extra_rounds require continue.');
+  }
   if (args.list) {
     const res = await runCliAsync(cospanBin, ['flow', 'list', '--json'], { cwd, env });
     return formatTextOutcome(res, res.exitCode !== 0);
@@ -75,29 +121,12 @@ export async function runFlowMcpTool(runCliAsync, formatTextOutcome, cospanBin, 
     return formatTextOutcome(res, res.exitCode !== 0);
   }
   const flowSpec = String(args.flow || '').trim();
-  if (!flowSpec) {
-    return {
-      isError: true,
-      content: [
-        { type: 'text', text: 'cospan_flow requires `flow` (or `list: true` / `trace: "<id>"`).' },
-      ],
-    };
-  }
-  if (flowSpec.startsWith('-')) {
-    return {
-      isError: true,
-      content: [{ type: 'text', text: `cospan_flow: invalid flow specifier "${flowSpec}".` }],
-    };
-  }
+  if (!flowSpec) return flowError('cospan_flow requires `flow`, `continue`, `list` or `trace`.');
+  if (flowSpec.startsWith('-'))
+    return flowError(`cospan_flow: invalid flow specifier "${flowSpec}".`);
   const cliArgs = ['flow', 'run', '--stdin', '--json'];
   if (args.restricted === true) cliArgs.push('--restricted');
   else if (args.restricted === false) cliArgs.push('--unrestricted');
   if (args.timeout) cliArgs.push('--timeout', String(args.timeout));
-  cliArgs.push('--', flowSpec);
-  const res = await runCliAsync(cospanBin, cliArgs, {
-    cwd,
-    stdinText: String(args.prompt ?? ''),
-    env,
-  });
-  return formatTextOutcome(res, res.exitCode !== 0 || !hasValidFlowLaunchId(res.stdout));
+  return launch([...cliArgs, '--', flowSpec]);
 }

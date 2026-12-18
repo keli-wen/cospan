@@ -136,7 +136,7 @@ function findJobInFamily(roots, jobId) {
   return null;
 }
 
-const FLOW_SUMMARY_KEYS = ['flow_id', 'parent_job_id', 'flow_stage', 'flow_role'];
+const FLOW_SUMMARY_KEYS = ['flow_id', 'origin_flow_id', 'parent_job_id', 'flow_stage', 'flow_role'];
 
 function extractFlowSummary(job, familyEntry) {
   const out = {

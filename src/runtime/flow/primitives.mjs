@@ -8,6 +8,7 @@ import { workspaceStateDir } from '../jobs/store.mjs';
 import { excerpt } from '../observation.mjs';
 import { processIdentity } from '../jobs/process-tree.mjs';
 import { collectGitManifest } from './git-delta.mjs';
+import { beginRefinement, finishRefinement, REFINE_TURN, refineTurn } from './checkpoint.mjs';
 import {
   assertFlowAdmissionOpen,
   ensureFlowContext,
@@ -23,7 +24,8 @@ const WORKER_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$/u;
 const ROSTER_ID_CHARS = 8;
 const PROPOSAL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const REFINABLE_SESSION_KINDS = new Set(['agent', 'orchestrate', 'refine']);
-const VALID_VERDICTS = new Set(['pass', 'revise', 'blocked']);
+const verdicts = (allowBlocked) =>
+  allowBlocked ? ['pass', 'revise', 'blocked'] : ['pass', 'revise'];
 const MAX_AUTHOR_SUMMARY_BYTES = 4 * 1024;
 const MAX_FALLBACK_SUMMARY_BYTES = 160;
 const ERROR_PREVIEW_CHARS = 120;
@@ -48,15 +50,15 @@ const ISOLATION_PROMPT_SUGGESTIONS = {
     'the current branch, and remove temporary worktrees before finishing.',
 };
 
-const REFINE_VERDICT_SCHEMA = {
+const verdictSchema = (allowBlocked) => ({
   type: 'object',
   required: ['verdict', 'summary'],
   properties: {
-    verdict: { type: 'string', enum: ['pass', 'revise', 'blocked'] },
+    verdict: { type: 'string', enum: verdicts(allowBlocked) },
     summary: { type: 'string' },
     feedback: { type: 'string' },
   },
-};
+});
 
 export function isAgentPreset(candidate) {
   return typeof candidate === 'function' && candidate.isCospanAgent === true;
@@ -382,7 +384,7 @@ function validateRefineInputs(session, evaluator, maxRounds) {
   }
 }
 
-function normalizeEvalVerdict(raw) {
+function normalizeEvalVerdict(raw, allowBlocked) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error(
       'refine() evaluator must return { pass, summary?, feedback? } or ' +
@@ -391,16 +393,14 @@ function normalizeEvalVerdict(raw) {
   }
   let verdict;
   if (typeof raw.verdict === 'string') {
-    if (!VALID_VERDICTS.has(raw.verdict)) {
+    if (!verdicts(allowBlocked).includes(raw.verdict)) {
       throw new Error(`refine() evaluator returned invalid verdict "${raw.verdict}".`);
     }
     verdict = raw.verdict;
   } else if (typeof raw.pass === 'boolean') {
     verdict = raw.pass ? 'pass' : 'revise';
   } else {
-    throw new Error(
-      'refine() evaluator must include boolean `pass` or `verdict` ("pass"|"revise"|"blocked").'
-    );
+    throw new Error('refine() evaluator must include boolean `pass` or a valid `verdict`.');
   }
   const feedback = typeof raw.feedback === 'string' ? raw.feedback.trim() : '';
   const explicitSummary = typeof raw.summary === 'string' ? raw.summary.trim() : '';
@@ -449,29 +449,30 @@ function buildLlmEvalPrompt({
   maxRounds,
   canResumeEval,
   priorEval,
+  allowBlocked,
+  guidance,
 }) {
   const cleanCriteria = String(criteria || '').trim();
-  const criteriaBlock = cleanCriteria ? `\n\n## Criteria\n${cleanCriteria}` : '';
   const isConfirm = round > 0;
-  let header;
-  if (!isConfirm) {
-    header =
-      `[Refine Evaluation — Initial Check (up to ${maxRounds} fix round(s) available)]\n` +
-      `Evaluate the work below against the criteria.\n` +
-      `Return \`verdict: "pass"\` if ready, \`"revise"\` with concise actionable \`feedback\` ` +
-      `if concrete defects remain, or \`"blocked"\` ONLY for true P0 blockers (broken core ` +
-      `invariant, security/data-loss hazard, or missing human decision/credentials) that must ` +
-      `halt the pipeline.${criteriaBlock}`;
-  } else {
-    const priorBlock = !canResumeEval
-      ? `${criteriaBlock}\n\n## Prior Findings\n${priorEval.feedback || priorEval.summary}`
-      : '';
-    header =
-      `[Refine Evaluation — Confirmation Check ${round}/${maxRounds}]\n` +
-      `Verify whether prior findings were resolved without introducing regressions.\n` +
-      `Return \`"pass"\`, \`"revise"\` (only for remaining or new concrete issues), ` +
-      `or \`"blocked"\` (true P0 blockers only).${priorBlock}`;
+  let header = isConfirm
+    ? `[Refine Evaluation — Confirmation Check ${round}/${maxRounds}]\n` +
+      'Verify whether prior findings were resolved without introducing regressions.'
+    : `[Refine Evaluation — Initial Check (up to ${maxRounds} fix round(s) available)]\n` +
+      'Evaluate the work below against the criteria.';
+  header +=
+    '\nReturn `"pass"` if ready. Return `"revise"` with actionable `feedback` for ALL code or ' +
+    'test defects the coder can fix, including P0, BLOCKER, security and data-loss bugs.';
+  if (allowBlocked) {
+    header +=
+      ' Return `"blocked"` ONLY for external halts the coder cannot fix in code, such as ' +
+      'a missing human decision, missing credentials or authorization, a contradictory spec, ' +
+      'or an unreachable environment.';
   }
+  if (!canResumeEval && cleanCriteria) header += `\n\n## Criteria\n${cleanCriteria}`;
+  if (!canResumeEval && priorEval) {
+    header += `\n\n## Prior Findings\n${priorEval.feedback || priorEval.summary}`;
+  }
+  if (guidance) header += `\n\n## Host adjudication\n${guidance}`;
 
   const hasFiles = manifest.files.length > 0 || (session.touchedFiles?.length ?? 0) > 0;
   if (!hasFiles) {
@@ -484,12 +485,13 @@ function buildLlmEvalPrompt({
 async function runLlmEvaluation(params) {
   const { evaluator, evalState, round, stage, groupId, workCwd, originBaseline } = params;
   const canResumeEval = round > 0 && Boolean(evalState.turn?.sessionId);
-  const manifest = collectGitManifest(workCwd, originBaseline);
+  const manifest = params.turn?.done ? { files: [] } : collectGitManifest(workCwd, originBaseline);
   const prompt = buildLlmEvalPrompt({ ...params, manifest, canResumeEval });
   const turnOpts = {
     cwd: workCwd,
     readonly: true,
-    schema: REFINE_VERDICT_SCHEMA,
+    schema: verdictSchema(params.allowBlocked),
+    [REFINE_TURN]: params.turn,
     stage: evalStageName(stage, round),
     groupId,
     role: 'evaluator',
@@ -500,12 +502,14 @@ async function runLlmEvaluation(params) {
   evalState.turn = nextTurn;
   return {
     round,
-    ...normalizeEvalVerdict(nextTurn.data),
+    ...normalizeEvalVerdict(nextTurn.data, params.allowBlocked),
     ...(nextTurn.jobId ? { jobId: nextTurn.jobId } : {}),
   };
 }
 
-async function runJsEvaluation({ evaluator, session, round, stage, groupId, criteria }) {
+async function runJsEvaluation(params) {
+  const { evaluator, session, round, stage, groupId, criteria, turn, guidance } = params;
+  if (turn?.evaluation) return turn.evaluation;
   const ctx = ensureFlowContext();
   assertFlowAdmissionOpen(ctx);
   const evalStage = evalStageName(stage, round);
@@ -513,43 +517,47 @@ async function runJsEvaluation({ evaluator, session, round, stage, groupId, crit
   publishFlowStage(ctx, { phase: evalStage, stepLabel, status: 'running' });
   const startedAt = new Date().toISOString();
   const t0 = Date.now();
-  let normalized;
-  try {
-    normalized = normalizeEvalVerdict(await evaluator(session, { round, stage, criteria }));
-  } catch (err) {
+  const record = (fields) =>
     recordTraceStep(ctx, {
       stage: evalStage,
       groupId,
       role: 'evaluator',
       target: 'js',
+      checkpointIndex: turn?.index,
       model: 'fn',
-      status: 'error',
       startedAt,
       finishedAt: new Date().toISOString(),
       durationMs: Date.now() - t0,
+      ...fields,
+    });
+  let normalized;
+  try {
+    const options = { round, stage, criteria, ...(guidance ? { guidance } : {}) };
+    normalized = normalizeEvalVerdict(await evaluator(session, options), params.allowBlocked);
+  } catch (err) {
+    record({
+      status: 'error',
       summary: excerpt(err.message || 'JS evaluator failed', ERROR_PREVIEW_CHARS).text,
     });
     throw err;
   }
-  recordTraceStep(ctx, {
-    stage: evalStage,
-    groupId,
-    role: 'evaluator',
-    target: 'js',
-    model: 'fn',
-    startedAt,
-    finishedAt: new Date().toISOString(),
-    durationMs: Date.now() - t0,
-    verdict: normalized.verdict,
-    summary: normalized.summary,
-  });
+  record({ verdict: normalized.verdict, summary: normalized.summary });
   publishFlowStage(ctx, {
     phase: evalStage,
     stepLabel,
     status: 'done',
     text: `${normalized.verdict}: ${normalized.summary}`,
   });
-  return { round, ...normalized };
+  const evaluation = { round, ...normalized };
+  if (turn && !ctx.closed) {
+    turn.evaluation = evaluation;
+    ctx.checkpoint.save();
+  }
+  return evaluation;
+}
+
+function stopRefining(verdict, round, step) {
+  return verdict === 'pass' || (verdict === 'blocked' && round > (step?.overrideThrough ?? -1));
 }
 
 function buildRefineResult(finalSession, finalEval, rounds, evaluations) {
@@ -570,22 +578,28 @@ export async function refine(session, opts = {}) {
   if (!opts || typeof opts !== 'object' || Array.isArray(opts)) {
     throw new Error('refine(session, options) expects an options object as the second argument.');
   }
-  const { evaluator, criteria = '', maxRounds = 2, stage = 'refine' } = opts;
-  validateRefineInputs(session, evaluator, maxRounds);
-
+  const {
+    evaluator,
+    criteria = '',
+    maxRounds: limit = 2,
+    stage = 'refine',
+    allowBlocked = true,
+  } = opts;
+  if (typeof allowBlocked !== 'boolean') throw new Error('refine() allowBlocked must be boolean.');
+  validateRefineInputs(session, evaluator, limit);
+  const ctx = ensureFlowContext();
+  assertFlowAdmissionOpen(ctx);
+  const { step, maxRounds, guidance } = beginRefinement(ctx, stage, session, evaluator, limit);
   let currentSession = session;
   const groupId = createStageGroupId(stage);
-  const workCwd = currentSession.cwd || ensureFlowContext().cwd;
-  const isLlm = isAgentPreset(evaluator);
+  const workCwd = session.cwd || ctx.cwd;
+  const evaluate = isAgentPreset(evaluator) ? runLlmEvaluation : runJsEvaluation;
   const evalState = { turn: null };
   const evaluations = [];
-  const originBaseline = currentSession.baseBaseline || {
-    head: currentSession.baseHead,
-    statusMap: null,
-  };
-
-  const runEval = (round, priorEval) =>
-    (isLlm ? runLlmEvaluation : runJsEvaluation)({
+  const originBaseline = session.baseBaseline || { head: session.baseHead, statusMap: null };
+  let priorEval = null;
+  for (let round = 0; ; round++) {
+    const lastEval = await evaluate({
       evaluator,
       session: currentSession,
       evalState,
@@ -597,29 +611,27 @@ export async function refine(session, opts = {}) {
       workCwd,
       originBaseline,
       priorEval,
+      allowBlocked,
+      guidance,
+      turn: refineTurn(step, evalStageName(stage, round)),
     });
-
-  let lastEval = await runEval(0, null);
-  evaluations.push(lastEval);
-  if (lastEval.verdict === 'pass' || lastEval.verdict === 'blocked' || maxRounds === 0) {
-    return buildRefineResult(currentSession, lastEval, 0, evaluations);
-  }
-
-  for (let round = 1; round <= maxRounds; round++) {
+    evaluations.push(lastEval);
+    if (stopRefining(lastEval.verdict, round, step) || round >= maxRounds) {
+      const result = buildRefineResult(currentSession, lastEval, round, evaluations);
+      return finishRefinement(ctx, step, result);
+    }
     const reworkPrompt =
-      `[Refine Round ${round}/${maxRounds} — Revision Requested]\n` +
+      `[Refine Round ${round + 1}/${maxRounds} — Revision Requested]\n` +
       `Summary: ${lastEval.summary}\n\n` +
       `Address the following evaluation feedback, verify locally, and report what changed:\n` +
-      `${lastEval.feedback || lastEval.summary}`;
+      (lastEval.feedback || lastEval.summary) +
+      (guidance ? `\n\n## Host adjudication\n${guidance}` : '');
+    const fixStage = fixStageName(stage, round + 1);
     currentSession = await currentSession.continue(reworkPrompt, {
-      stage: fixStageName(stage, round),
+      stage: fixStage,
       groupId,
+      [REFINE_TURN]: refineTurn(step, fixStage),
     });
-    lastEval = await runEval(round, lastEval);
-    evaluations.push(lastEval);
-    if (lastEval.verdict === 'pass' || lastEval.verdict === 'blocked') {
-      return buildRefineResult(currentSession, lastEval, round, evaluations);
-    }
+    priorEval = lastEval;
   }
-  return buildRefineResult(currentSession, lastEval, maxRounds, evaluations);
 }

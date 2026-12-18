@@ -175,6 +175,7 @@ export function unlinkJobArtifacts(old) {
     old.result_file,
     old.result_file ? `${old.result_file}.status.json` : null,
     old.spec_file ? old.spec_file.replace(/\.spec\.json$/u, '.trace.json') : null,
+    old.spec_file ? old.spec_file.replace(/\.spec\.json$/u, '.checkpoint.json') : null,
     old.log_file,
   ];
   for (const f of artifacts) {
@@ -230,7 +231,7 @@ function pruneOldJobs(state, limit) {
   return evictable;
 }
 
-export function updateTrajectoryState(trajDir, mutator) {
+export function updateTrajectoryState(trajDir, mutator, onRollback) {
   fs.mkdirSync(path.join(trajDir, 'jobs'), { recursive: true });
   const lock = path.join(trajDir, 'state.lock');
   const file = path.join(trajDir, 'state.json');
@@ -247,18 +248,26 @@ export function updateTrajectoryState(trajDir, mutator) {
     }
     state.jobs ||= [];
     state.sessions ||= {};
-    const result = mutator(state);
-    const evicted = pruneOldJobs(state, loadJobRetentionLimit(trajDir));
-    const tmp = `${file}.tmp-${process.pid}`;
-    fs.writeFileSync(tmp, JSON.stringify(state, null, 2) + '\n');
-    replaceFile(tmp, file);
+    let result;
+    let evicted;
+    try {
+      result = mutator(state);
+      evicted = pruneOldJobs(state, loadJobRetentionLimit(trajDir));
+      const tmp = `${file}.tmp-${process.pid}`;
+      fs.writeFileSync(tmp, JSON.stringify(state, null, 2) + '\n');
+      replaceFile(tmp, file);
+    } catch (error) {
+      // Restore staged artifacts before releasing the lock to another launcher.
+      onRollback?.();
+      throw error;
+    }
     for (const job of evicted) unlinkJobArtifacts(job);
     return result;
   });
 }
 
-export function updateState(mutator, root = repoRoot()) {
-  const result = updateTrajectoryState(workspaceStateDir(root), mutator);
+export function updateState(mutator, root = repoRoot(), onRollback) {
+  const result = updateTrajectoryState(workspaceStateDir(root), mutator, onRollback);
   try {
     registerRepoTrajectory(root);
   } catch {}

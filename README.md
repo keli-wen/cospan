@@ -120,6 +120,14 @@ Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the u
   <img src="assets/sidebar-extension.png" width="780" alt="Unified Cospan sidebar panel inside Antigravity (agy) and DeepSeek Harness (dsh): unified Tasks list on the left and live cospan-flow stage topology with refine loops on the right">
 </p>
 
+### Oh My Pi (omp) Agent Hub
+
+From a checkout, run `omp plugin link "$PWD"` and start a new omp session (19.4.9+). Try `/cospan agy --restricted --readonly Summarize the project` and open `/subagents`. The command accepts any Cospan target; `--raw` skips the prompt envelope. Without flags the normal Cospan defaults apply (writable, unrestricted unless configured otherwise).
+
+The extension also mirrors detached CLI and MCP launches seen in this session's tool results. Keep using the original Skills and `cospan wait` to collect those reports; the Hub sends only a completion notice back to the parent. Skills are optional. Use `/cospan attach <job-id>` in the workspace to open a retained job or one started elsewhere.
+
+Inspect tool previews and the final report in the Hub. Reply to an idle worker to continue its native conversation on the same card. A flow has one card with stage outcomes, not a chat session. Stop cancels the Cospan job; closing omp leaves the worker running. Resuming a saved session reconnects unfinished jobs. Prompts and reports persist in the omp transcript; do not put secrets in them.
+
 ### Cross-ecosystem workflows
 
 - <img src="assets/badges/cuj-parallel-review.svg" height="18" alt="Parallel Review"> **Parallel slice review without blocking your host** _(Antigravity → 2× Codex)_ — Fan out independent `codex` (`sol`) harness sessions across modules while `agy` (`carbon`) keeps running local tests; staggered async findings merge cleanly on wakeup:

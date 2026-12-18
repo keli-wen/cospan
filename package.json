@@ -69,6 +69,11 @@
     "README.md",
     "LICENSE"
   ],
+  "omp": {
+    "extensions": [
+      "./src/hosts/omp/index.mjs"
+    ]
+  },
   "dsh": {
     "manifestVersion": 1,
     "bundle": {

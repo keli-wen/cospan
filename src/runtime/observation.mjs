@@ -230,9 +230,10 @@ export function createActivityTracker() {
     }
   };
 
-  const snapshot = () => {
+  const snapshot = ({ includeKeys = false } = {}) => {
     const out = structuredClone(data);
-    out.recent_activities.forEach((item) => delete item.key);
+    // In-process transcript consumers correlate starts and results across snapshots.
+    if (!includeKeys) out.recent_activities.forEach((item) => delete item.key);
     if (out.latest_text) delete out.latest_text.key;
     return out;
   };

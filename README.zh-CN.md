@@ -117,6 +117,14 @@ Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端�
   <img src="assets/sidebar-extension.png" width="780" alt="Antigravity (agy) 与 DeepSeek Harness (dsh) 中的 Cospan 统一侧边栏面板截图：左侧为五家任务的统一列表，右侧为 cospan-flow 实时阶段拓扑与 refine 轮次详情页">
 </p>
 
+### Oh My Pi（omp）原生 Agent Hub
+
+在源码目录执行 `omp plugin link "$PWD"`，新开一个 omp 会话（19.4.9+）。输入 `/cospan agy --restricted --readonly 概括项目结构`，再用 `/subagents` 查看。命令支持五个目标，`--raw` 可跳过提示词包装。不带参数时沿用 Cospan 配置，默认可写且不启用沙箱。
+
+扩展也会从当前会话的工具结果中识别 CLI 和 MCP 后台派发。原版 Skills 可独立安装，仍用 `cospan wait` 回收这些任务的报告，Agent Hub 只向主会话发送完成通知。要打开历史任务或外部终端启动的任务，请在对应工作区执行 `/cospan attach <任务 ID>`。
+
+在 Agent Hub 中查看工具摘要与最终报告，向空闲的子代理发消息即可在同一张卡片续聊。Flow 用一张卡片展示各阶段结果，不支持续聊。主动停止会取消 Cospan 任务；关闭 omp 则保留后台进程，恢复已保存的会话时重新关联未完成的任务。任务和报告会写入 omp 会话记录，请勿放入密钥。
+
 ### 跨工具配合的几个常见场景
 
 - <img src="assets/badges/cuj-parallel-review.svg" height="18" alt="Parallel Review"> **后台并发拆单查代码，主窗口照常干活** _（Antigravity → 2× Codex）_ — 把 `webhook/` 和 `retry/` 两个模块分别派给两个独立的 `codex`（`sol`）后台会话并行深挖，主窗口里的 `agy`（`carbon`）照常跑单测改代码，两边查完自动合并唤醒：

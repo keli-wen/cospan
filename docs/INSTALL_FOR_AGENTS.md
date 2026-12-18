@@ -195,23 +195,44 @@ Restart Grok Build afterwards so the bundled `skills/` and `cospan` MCP server l
 
 ### Target environment on Linux SSH and Codex MCP
 
-If `agy` works in an SSH shell but fails through Codex MCP, the host may have dropped the SSH or proxy variables. On headless Linux, this can make `agy` try an unavailable system keyring or report an unrecognized model when it cannot fetch the model list. Merge this example into **`~/.cospan/config.json`**. Replace the proxy URL with your own or omit it if unnecessary. File token storage is appropriate only if you want `agy` to store credentials on disk.
+If `agy` works in an SSH shell but fails through Codex MCP, the host may have dropped the SSH or proxy variables. On headless Linux, this can make `agy` try an unavailable system keyring or report an unrecognized model when it cannot fetch the model list. Leave `~/.cospan/config.json` sparse (`{}`) by default; when needed, merge **`defaultEnv`** into **`~/.cospan/config.json`** to fill missing variables without overriding a shell or host that already sets them:
 
 ```json
 {
   "defaultEnv": {
+    "shared": {
+      "HTTPS_PROXY": "http://127.0.0.1:7890"
+    },
     "targets": {
       "agy": {
-        "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
-        "HTTPS_PROXY": "http://127.0.0.1:7890"
+        "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1"
       }
     }
   }
 }
 ```
 
-- Use `defaultEnv.shared` for all targets and `defaultEnv.targets.<target>` for a more specific fallback. Only missing variables get defaults. An inherited empty string counts as set. On POSIX, either uppercase or lowercase spelling blocks defaults for `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY`. Windows matches all keys case-insensitively.
-- Use `env` to override individual inherited keys. For example, `"env": { "shared": { "LANG": "C.UTF-8" }, "targets": { "agy": { "UNWANTED_VAR": null } } }` sets `LANG` for every target and removes `UNWANTED_VAR` only for `agy`. All other keys carry through. Within either block, target settings win over shared settings.
+Replace the proxy URL with your own or omit `shared` if unnecessary. File token storage is appropriate only if you want `agy` to store credentials on disk.
+
+If you explicitly want to **override or remove** inherited host variables (instead of fallback-only defaults), use the optional **`env`** block (`string` overrides that key; `null` unsets it; all other inherited keys stay intact):
+
+```json
+{
+  "env": {
+    "shared": {
+      "HTTPS_PROXY": "http://127.0.0.1:7890"
+    },
+    "targets": {
+      "agy": {
+        "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+        "UNWANTED_VAR": null
+      }
+    }
+  }
+}
+```
+
+- Within either `defaultEnv` or `env`, `targets.<target>` wins over `shared`. For `defaultEnv`, an inherited empty string counts as set; on POSIX, either uppercase or lowercase spelling blocks defaults for `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY`; Windows matches all keys case-insensitively.
 - Values are literal strings, including `${VAR}`. Only `env` accepts `null`. Keys must be nonempty and cannot contain `=` or begin with `COSPAN_` in any case. NUL bytes are invalid in keys and values.
 - Flow metadata and then explicit step `env` take precedence. Cospan adds loopback exemptions to `NO_PROXY` last when a proxy is active. Set `COSPAN_LOOPBACK_NO_PROXY=0` in the host environment to disable this.
 - Cospan reads these blocks afresh for `ask`, `send`, `continue`, `restart`, flow targets and `doctor --ping`. Leave cached plugin `.mcp.json` files alone. Discovery and `--help` probes receive the host environment. Keep the global file private and avoid printing secrets from targets. Cospan does not copy these blocks into job specs or state.

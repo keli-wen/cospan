@@ -426,3 +426,83 @@ test('direct deletion protects live workers but releases a reused PID without ca
     assert.equal(deleteBoardJob(owner, job.id).ok, true);
     assert.equal(fs.existsSync(spec), false);
   }));
+
+test('manual continuation links to a flow with the old block and new confirmation', async () => {
+  await withTempWorkspace(async ({ repo }) => {
+    const root = fs.realpathSync.native(repo);
+    const dir = path.join(workspaceTrajectoryDir(root), 'jobs');
+    fs.mkdirSync(dir, { recursive: true });
+    const spec = path.join(dir, 'flow.spec.json');
+    const at = (n) => new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString();
+    fs.writeFileSync(spec, JSON.stringify({ flow_name: 'ship', prompt: 'Ship this' }));
+    fs.writeFileSync(
+      path.join(dir, 'flow.trace.json'),
+      JSON.stringify({
+        steps: [
+          { stage: 'review:eval0', jobId: 'old', verdict: 'blocked' },
+          {
+            stage: 'override',
+            role: 'host',
+            target: 'host',
+            resumeStage: 'review',
+            startedAt: at(2),
+          },
+          { stage: 'review:fix1', jobId: 'fix' },
+          { stage: 'review:eval1', jobId: 'new', verdict: 'pass' },
+        ],
+      })
+    );
+    const member = (id, stage, n) => ({
+      ...child,
+      id,
+      flow_stage: stage,
+      parent_job_id: flow.id,
+      started_at: at(n),
+      cwd: root,
+    });
+    seedTrajectory(root, [
+      { ...flow, spec_file: spec, cwd: root, started_at: at(2) },
+      member('old', 'review:eval0', 1),
+      member('fix', 'review:fix1', 3),
+      member('new', 'review:eval1', 4),
+      {
+        id: 'manual',
+        cwd: root,
+        started_at: at(5),
+        target: 'codex',
+        status: 'done',
+        continued_from: 'fix',
+        origin_flow_id: flow.id,
+      },
+    ]);
+    const jobs = listWorkspaceBoard(root).jobs;
+    assert.equal(jobs.find((j) => j.id === 'manual').origin_flow_id, flow.id);
+    await withBoardDom(async ({ CospanBoard, container }) => {
+      const board = CospanBoard.mount(container, {
+        host: 'agy',
+        fetchRepos: async () => listGlobalRepos([root]),
+        fetchBoard: async () => ({ jobs }),
+        fetchDetail: async (id) => readBoardJobDetail(root, id),
+      });
+      try {
+        await settle();
+        const cards = container.querySelectorAll('.cospan-task-summary');
+        assert.equal(cards.length, 2);
+        assert.match(cards[0].textContent, /Origin flow|来源流程/);
+        cards[0].click();
+        await settle();
+        container.querySelector('button.cospan-meta-chip').click();
+        await settle();
+        const stage = container.querySelector('.fp-stage');
+        assert.equal(stage.dataset.state, 'done');
+        assert.match(
+          stage.textContent,
+          /Blocked.*Host override.*Fix 1.*Pass|阻塞.*人工裁决.*修复 1.*通过/
+        );
+        assert.equal(container.querySelector('.fp-result.is-blocked'), null);
+      } finally {
+        board.destroy();
+      }
+    });
+  });
+});

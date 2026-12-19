@@ -120,7 +120,10 @@ export function normalizeStep(raw) {
   const stage = String(raw.stage || 'step');
   return {
     stage,
-    group: stageGroupName(stage),
+    group: raw.resumeStage ? `${stage} → ${raw.resumeStage}` : stageGroupName(stage),
+    ...(raw.resumeStage ? { resumeStage: raw.resumeStage } : {}),
+    ...(raw.discardSuffix ? { discardSuffix: true } : {}),
+    ...(Number.isInteger(raw.checkpointIndex) ? { checkpointIndex: raw.checkpointIndex } : {}),
     groupId: raw.groupId ? String(raw.groupId) : null,
     role: raw.role || null,
     target: raw.target || null,
@@ -199,7 +202,43 @@ function groupContiguousSteps(steps) {
   return buckets.map((b) => buildGroupStats(b.name, b.steps));
 }
 
-function buildConclusion(groups, stepCount, totalFixes) {
+// A retry can reuse completed siblings on either side of the failed checkpoint.
+// Only --from and refinement extensions discard the entire suffix.
+function activeTraceSteps(steps) {
+  let active = [];
+  for (const [index, step] of steps.entries()) {
+    if (!step.resumeStage) {
+      active.push(step);
+      continue;
+    }
+    const rerun = new Set();
+    for (let i = index + 1; i < steps.length && !steps[i].resumeStage; i++) {
+      rerun.add(steps[i].checkpointIndex);
+    }
+    active = active.filter((prior) => {
+      if (prior.checkpointIndex === undefined || step.checkpointIndex === undefined) {
+        return prior.group !== step.resumeStage;
+      }
+      return step.discardSuffix
+        ? prior.checkpointIndex < step.checkpointIndex
+        : !rerun.has(prior.checkpointIndex);
+    });
+  }
+  return active;
+}
+
+// Filter before grouping because adjacent agent calls can share a stage name.
+function unresolvedGroups(steps, groups) {
+  if (steps.some((step) => step.resumeStage)) {
+    groups = groupContiguousSteps(activeTraceSteps(steps));
+  }
+  return groups.filter(
+    (g) => g.finalVerdict === 'blocked' || g.finalVerdict === 'revise' || g.failed
+  );
+}
+
+function buildConclusion(groups, steps, totalFixes) {
+  const stepCount = steps.length;
   if (!groups.length) return 'No recorded flow steps.';
   const [top, second = null] = [...groups].sort((a, b) => b.durationMs - a.durationMs);
   const topSpan = `${formatDuration(top.durationMs)} (${top.sharePct}%)`;
@@ -219,9 +258,7 @@ function buildConclusion(groups, stepCount, totalFixes) {
     totalFixes > 0 ? `, ${totalFixes} fix ${totalFixes === 1 ? 'loop' : 'loops'}` : '';
   line += `. Total: ${stepCount} ${stepUnit}${loopNote}.`;
 
-  const flagged = groups.filter(
-    (g) => g.finalVerdict === 'blocked' || g.finalVerdict === 'revise' || g.failed
-  );
+  const flagged = unresolvedGroups(steps, groups);
   if (flagged.length) {
     const tags = flagged.map(
       (g) => `${g.name} (${g.finalVerdict ? g.finalVerdict.toUpperCase() : 'FAILED'})`
@@ -252,7 +289,7 @@ export function summarizeTrace(traceData) {
     totalFixes,
     groups,
     steps,
-    conclusion: buildConclusion(groups, steps.length, totalFixes),
+    conclusion: buildConclusion(groups, steps, totalFixes),
   };
 }
 

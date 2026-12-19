@@ -425,6 +425,7 @@ export async function cmdContinue(opts) {
     timeout,
     conversationId: prev.conversation_id,
     continuedFrom: prev.id,
+    originFlowId: prev.flow_id || prev.origin_flow_id,
     cwd: targetCwd,
   });
 
@@ -438,6 +439,7 @@ export async function cmdContinue(opts) {
       JSON.stringify({
         job_id: record.id,
         continued_from: prev.id,
+        ...(record.origin_flow_id ? { origin_flow_id: record.origin_flow_id } : {}),
         conversation_id: record.conversation_id,
         target: record.target,
         status: record.status,

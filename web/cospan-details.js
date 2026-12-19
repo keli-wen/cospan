@@ -282,7 +282,9 @@
       const { state, t } = this.board;
 
       const tr = t();
-      const sig = JSON.stringify([job.readonly, job.worktree_name, state.lang]);
+      const origin = job.origin_flow_id;
+      const linked = origin && this.board.actions.topItem(origin)?.target === 'flow';
+      const sig = JSON.stringify([job.readonly, job.worktree_name, state.lang, origin, linked]);
       if (detailRec.chipsSig === sig) return;
       detailRec.chipsSig = sig;
       detailRec.chips.textContent = '';
@@ -293,6 +295,16 @@
         wt.title = job.workspace_root || job.worktree_name;
         wt.append(svgNode(VEC.branch), el('span', '', job.worktree_name));
         detailRec.chips.appendChild(wt);
+      }
+      if (origin) {
+        const label = `${this.board.L().origin} · ${origin}`;
+        const chip = el(linked ? 'button' : 'span', 'cospan-meta-chip is-session', label);
+        chip.title = label;
+        if (linked) {
+          chip.type = 'button';
+          chip.addEventListener('click', () => this.board.page.openPage(origin));
+        }
+        detailRec.chips.appendChild(chip);
       }
       detailRec.chips.hidden = detailRec.chips.children.length === 0;
     }

@@ -23,6 +23,7 @@ import {
   validateSchemaDefinition,
 } from './schema.mjs';
 import { recordTraceStep } from './trace.mjs';
+import { REFINE_TURN, hydrateSession, saveTurn } from './checkpoint.mjs';
 
 const POLL_INTERVAL_MS = 80;
 const STEP_FAILURE_PREVIEW_BYTES = 600;
@@ -348,6 +349,7 @@ function recordTurnError(ctx, preset, resolved, err, startedAt, durationMs) {
   recordTraceStep(ctx, {
     stage: resolved.stage,
     groupId: resolved.groupId,
+    checkpointIndex: resolved.checkpointIndex,
     role: resolved.role,
     target: preset.target,
     model: preset.model ?? null,
@@ -372,6 +374,7 @@ function recordTurnSuccess(
   recordTraceStep(ctx, {
     stage: resolved.stage,
     groupId: resolved.groupId,
+    checkpointIndex: resolved.checkpointIndex,
     role: resolved.role,
     target: preset.target,
     model: job.model || preset.model || null,
@@ -386,11 +389,34 @@ function recordTurnSuccess(
   });
 }
 
+function checkpointForTurn(ctx, preset, callOpts, resolved) {
+  return callOpts[REFINE_TURN]
+    ? { step: callOpts[REFINE_TURN] }
+    : ctx.checkpoint?.enter({
+        stage: resolved.stage,
+        kind: callOpts.resultKind || 'agent',
+        target: preset.target,
+        role: resolved.role,
+        readonly: resolved.readonly,
+        inputJobId: resolved.priorTurn?.jobId || null,
+      });
+}
+
 export async function runAgentTurn(preset, taskPrompt, callOpts = {}) {
   const ctx = ensureFlowContext();
   assertFlowAdmissionOpen(ctx, callOpts.signal);
   const textInput = requireNonEmptyPrompt(taskPrompt, 'Agent turn prompt').trim();
   const resolved = resolveTurnCallOptions(ctx, preset, callOpts);
+  const checkpoint = checkpointForTurn(ctx, preset, callOpts, resolved);
+  if (checkpoint?.step.done) {
+    return hydrateSession(
+      checkpoint.step,
+      { ctx, preset, callOpts, resolved },
+      buildTurnResultObject
+    );
+  }
+  resolved.checkpointIndex = checkpoint?.step.index;
+  const guidance = checkpoint?.resume?.prompt;
   const turnBaseline = resolved.readonly
     ? { root: repoRoot(resolved.cwd), head: gitHeadSha(resolved.cwd), statusMap: null }
     : captureGitBaseline(resolved.cwd);
@@ -398,7 +424,7 @@ export async function runAgentTurn(preset, taskPrompt, callOpts = {}) {
 
   const prompt = composeTurnPrompt(
     preset,
-    textInput,
+    guidance ? `${textInput}\n\n## Host guidance\n${guidance}` : textInput,
     resolved.schema,
     Boolean(resolved.priorTurn),
     callOpts.inheritInstructions
@@ -458,6 +484,7 @@ export async function runAgentTurn(preset, taskPrompt, callOpts = {}) {
     touchedFiles,
     turnFiles,
   });
+  saveTurn(ctx, checkpoint?.step, out, turnBaseline, turnFiles);
   publishFlowStage(ctx, {
     phase: resolved.stage,
     stepLabel: resolved.stepKey,

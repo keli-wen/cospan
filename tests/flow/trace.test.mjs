@@ -232,3 +232,23 @@ test('flow persists compact .trace.json incrementally and handles missing files'
     rmFlowDir(cfgDir);
   }
 });
+
+test('a retry only clears the superseded failure when adjacent steps share a stage', () => {
+  const summary = summarizeTrace({
+    steps: [
+      { stage: 'review:eval0', checkpointIndex: 0, groupId: 'review#1', verdict: 'revise' },
+      { stage: 'review:eval0', checkpointIndex: 1, groupId: 'review#2', verdict: 'blocked' },
+      { stage: 'override', checkpointIndex: 1, resumeStage: 'review' },
+      { stage: 'review:eval1', checkpointIndex: 1, groupId: 'review#3', verdict: 'pass' },
+      { stage: 'agent', checkpointIndex: 2 },
+      { stage: 'agent', checkpointIndex: 3, status: 'error' },
+      { stage: 'resume', checkpointIndex: 3, resumeStage: 'agent' },
+      { stage: 'agent', checkpointIndex: 3 },
+    ],
+  });
+  assert.match(summary.conclusion, /Flagged: review \(REVISE\)\.$/);
+  assert.ok(
+    summary.groups.some((group) => group.failed),
+    'keep prior attempt in profile'
+  );
+});

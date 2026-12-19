@@ -6,6 +6,9 @@ const CospanFlowView = {};
   const STRINGS = {
     zh: {
       backTip: '返回委派任务（Esc）',
+      override: '人工裁决',
+      resume: '继续执行',
+      origin: '来源流程',
       initialCheck: '初检',
       fixN: (n) => `修复 ${n}`,
       recheckN: (n) => `复检 ${n}`,
@@ -67,6 +70,9 @@ const CospanFlowView = {};
     },
     en: {
       backTip: 'Back to tasks (Esc)',
+      override: 'Host override',
+      resume: 'Resumed',
+      origin: 'Origin flow',
       initialCheck: 'Initial check',
       fixN: (n) => `Fix ${n}`,
       recheckN: (n) => `Recheck ${n}`,
@@ -214,6 +220,18 @@ const CospanFlowView = {};
         spawned: [],
       };
     });
+    // Host interventions and JS evaluations have no child job or detail endpoint.
+    steps.forEach((step, index) => {
+      if (step.job_id || (!step.resume_stage && step.target !== 'js')) return;
+      jobs.push({
+        ...step,
+        id: `trace:${index}`,
+        traceOnly: true,
+        event: step.resume_stage ? step.stage : null,
+        stage: step.resume_stage || step.stage,
+        spawned: [],
+      });
+    });
     const byId = new Map(jobs.map((j) => [j.id, j]));
     const isSpawned = (j) => !j.flow_stage && j.parent_job_id && j.parent_job_id !== flow.id;
     const members = new Map(jobs.filter((j) => !isSpawned(j)).map((j) => [j.id, j]));
@@ -235,9 +253,10 @@ const CospanFlowView = {};
 
   // A blocked flow without trace verdicts yet: the last evaluation is the one that blocked.
   function guessBlocked(flow, jobs) {
-    if (flow.status !== 'attention' || jobs.some((j) => j.verdict === 'blocked')) return;
-    const evals = jobs.filter((j) => roundOf(j.stage)?.kind === 'eval' && !isRunning(j));
-    if (evals.length) evals[evals.length - 1].verdict = 'blocked';
+    if (flow.status !== 'attention') return null;
+    const last = jobs.findLast((j) => roundOf(j.stage)?.kind === 'eval' && !isRunning(j));
+    if (last && !last.verdict) last.verdict = 'blocked';
+    return last?.verdict === 'blocked' ? last : null;
   }
 
   function inferKind(stageJobs) {
@@ -343,9 +362,10 @@ const CospanFlowView = {};
   function stageState(stageJobs, rows, ended) {
     if (!stageJobs.length) return ended ? 'skipped' : 'predicted';
     if (stageJobs.some(isRunning)) return 'running';
-    if (stageJobs.some((j) => j.verdict === 'blocked' || j.status === 'attention'))
+    const finals = rows.map((r) => r.job).filter((j) => !j.historical);
+    const latest = finals[finals.length - 1];
+    if (latest?.verdict === 'blocked' || finals.some((j) => j.status === 'attention'))
       return 'blocked';
-    const finals = rows.map((r) => r.job);
     if (finals.some((j) => j.status === 'error' || j.status === 'crashed')) return 'error';
     if (finals.some((j) => j.status === 'canceled')) return 'canceled';
     return 'done';
@@ -362,7 +382,14 @@ const CospanFlowView = {};
 
   function buildFlowModel(flow, kids, graph) {
     const jobs = annotateJobs(flow, kids || [], graph);
-    guessBlocked(flow, jobs);
+    const resume = jobs.findLast((j) => j.event);
+    if (resume) {
+      for (const j of jobs) j.historical = startMs(j) < startMs(resume);
+    }
+    const blocked = guessBlocked(
+      flow,
+      jobs.filter((j) => !j.historical)
+    );
     const observed = observedStages(jobs);
     const plan = graph && Array.isArray(graph.plan) && graph.plan.length ? graph.plan : null;
     const rawTiers = plan ? mergePlan(plan, observed) : inferTiers(observed);
@@ -396,12 +423,13 @@ const CospanFlowView = {};
       tiers,
       ended,
       sessions,
-      blocked: jobs.find((j) => j.verdict === 'blocked') || null,
+      blocked,
     };
   }
 
   // ───────────── wording ─────────────
   function jobLabel(j, L) {
+    if (j.event) return L[j.event];
     const r = roundOf(j.stage);
     if (r) return r.kind === 'fix' ? L.fixN(r.n) : r.n === 0 ? L.initialCheck : L.recheckN(r.n);
     if (j.worker) return j.role;
@@ -423,11 +451,11 @@ const CospanFlowView = {};
     const round = (roundOf(last.stage) || { n: 0 }).n;
     if (st.state === 'running') {
       if (max === null) return '';
-      return round === 0 ? L.refineInitial(max) : L.refineRound(round, max);
+      return round === 0 ? L.refineInitial(max) : L.refineRound(round, Math.max(max, round));
     }
     if (st.state === 'blocked') return L.refineBlocked(round);
     if (last.verdict === 'pass') return L.refinePass(round);
-    if (last.verdict === 'revise' && max !== null) return L.refineExhausted(max);
+    if (last.verdict === 'revise') return L.refineExhausted(round);
     return '';
   }
 
@@ -435,7 +463,7 @@ const CospanFlowView = {};
     const roster = st.roster || [];
     if (st.state === 'predicted' || st.state === 'skipped')
       return roster.length ? L.orchPlan(roster.length) : '';
-    const lead = st.jobs.find((j) => j.role === 'lead');
+    const lead = st.jobs.findLast((j) => j.role === 'lead');
     const workerRows = (st.rows || []).filter((r) => r.job.worker);
     const runningW = workerRows.filter((r) => isRunning(r.job)).length;
     if (st.state === 'running') {
@@ -449,7 +477,8 @@ const CospanFlowView = {};
 
   function synthSummary(st, L) {
     const n =
-      (st.analysts && st.analysts.length) || st.jobs.filter((j) => j.role !== 'synthesizer').length;
+      (st.analysts && st.analysts.length) ||
+      st.jobs.filter((j) => !j.event && j.role !== 'synthesizer').length;
     if (st.state === 'running') {
       const sj = st.jobs.find((j) => j.role === 'synthesizer');
       return sj && isRunning(sj) ? L.synthMerging : L.synthRunning(n);

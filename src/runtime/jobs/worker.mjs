@@ -91,6 +91,7 @@ export function launchDetachedJob(opts) {
   const paths = buildJobArtifactPaths(path.join(workspaceStateDir(root), 'jobs'), id);
 
   const baseMeta = {
+    ...(opts.originFlowId ? { origin_flow_id: opts.originFlowId } : {}),
     readonly: Boolean(readonly),
     permissions: effectivePermissions,
     raw: Boolean(raw),

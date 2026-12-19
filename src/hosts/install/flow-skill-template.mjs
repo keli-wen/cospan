@@ -32,7 +32,7 @@ const FLOW_EXAMPLE_SNIPPET = [
   '    maxRounds: 2,',
   "    stage: 'review',",
   '  });',
-  '  if (coderSession.blocked) return coderSession; // halt only on true P0 blockers',
+  '  if (coderSession.blocked) return coderSession; // halt only for external dependencies',
   '  if (!coderSession.passed) {',
   '    unresolvedBlockers.push(coderSession.feedback || coderSession.summary);',
   '  }',
@@ -40,10 +40,10 @@ const FLOW_EXAMPLE_SNIPPET = [
   '  coderSession = await refine(coderSession, {',
   '    evaluator: diffSimplifier,',
   "    criteria: 'Follow SIMPLIFY.md.',",
+  '    allowBlocked: false,',
   '    maxRounds: 1,',
   "    stage: 'simplify',",
   '  });',
-  '  if (coderSession.blocked) return coderSession;',
   '  if (!coderSession.passed) {',
   '    simplificationNotes.push(coderSession.feedback || coderSession.summary);',
   '  }',
@@ -91,8 +91,10 @@ const CORE_FLOW_PRINCIPLES =
   `or \`refine\` only when blind deliberation, dynamic fan-out, or stateful ` +
   `evaluation-optimization loops add real value.\n` +
   `6. **Progress-first resilience — never downgrade unresolved review blockers**: Reserve ` +
-  `early aborts for \`session.blocked\` (true P0 hazards: broken invariants, security/data-loss ` +
-  `risk, or missing human decision). When a correctness \`review\` loop exhausts \`maxRounds\` ` +
+  `early aborts for \`session.blocked\` when code edits cannot resolve an external issue ` +
+  `(missing human decision or authorization, contradictory spec, unreachable environment). ` +
+  `Use \`revise\` for every fixable code or test defect, including P0, BLOCKER, security and ` +
+  `data-loss bugs. When a correctness \`review\` loop exhausts \`maxRounds\` ` +
   `with real \`revise\` blockers still open, keep the deliverable moving but surface them ` +
   `prominently as **Unresolved Review Blockers requiring human/host sign-off**—never relabel ` +
   `them as \`non-blocking\`. Reserve non-blocking \`FYI\` downgrades strictly for optional ` +
@@ -122,6 +124,15 @@ const CORE_FLOW_PRINCIPLES =
 
 function renderPrimitivesBody() {
   return (
+    `## Resume a flow\n\n` +
+    `Use \`cospan flow continue <flow-id> [--prompt "<decision>"] [--extra-rounds <n>] ` +
+    `[--from <stage>] [--wait]\` to retry a failed step or resume review in the same trace. ` +
+    `A decision goes to the coder and evaluator. After review exhausts its budget, ` +
+    `\`--prompt\` alone grants one more fix even if delivery succeeded. ` +
+    `The script runs again with the original task, reusing checkpointed sessions. Keep ` +
+    `other JS side effects idempotent. After editing the entry file, pass the old name of ` +
+    `the first changed stage to \`--from\`. Extending a review also reruns downstream stages, ` +
+    `including delivery.\n\n` +
     `## Four Orthogonal Primitives ` +
     `(\`import { agent, synthesize, orchestrate, refine } from 'cospan/flow'\`)\n\n` +
     `Mapped directly to Anthropic's effective agent workflow patterns:\n\n` +
@@ -157,7 +168,8 @@ function renderPrimitivesBody() {
     `L0 git workspace pointer with \`baseHead\` and evaluator session reuse via \`.continue()\`) ` +
     `or a JS function \`(session, { round, stage, criteria }) => { pass, summary?, feedback? }\` ` +
     `for deterministic shell/test checks. Set \`maxRounds: 0\` for one-shot ` +
-    `evaluation without rework.\n\n` +
+    `evaluation without rework. Set \`allowBlocked: false\` to accept only \`pass\` and ` +
+    `\`revise\` in the schema and JS evaluator (default \`true\` permits all three).\n\n` +
     CORE_FLOW_PRINCIPLES +
     `## Chainable Example (\`.cospan/flows/dev/flow.mjs\`)\n\n` +
     `${FLOW_EXAMPLE_SNIPPET}\n`
@@ -219,6 +231,8 @@ export function renderCodexFlowSkill({ cospanBin = COSPAN_BIN_PATH } = {}) {
     `${FLOW_STORAGE_NOTE} via \`cospan_flow\` (preferred) or CLI:\n\n` +
     `- **MCP**: \`cospan_flow({ cwd, flow: "<name-or-path>", prompt: "<prompt>" })\` -> ` +
     `\`cospan_wait({ cwd, id: "<flow-id>", timeout: "30m" })\`\n` +
+    `- **Resume**: \`cospan_flow({ cwd, continue: "<flow-id>", prompt: "<decision>" })\` ` +
+    `(optional \`extra_rounds\` and \`from\`)\n` +
     `- **CLI fallback**: \`${cmd} flow <name-or-path> --prompt "<prompt>"\` -> ` +
     `\`${cmd} wait <flow-id> --timeout 30m\` (profile: \`${cmd} flow trace [<flow-id>] ` +
     `[--markdown|--json]\`)\n\n` +

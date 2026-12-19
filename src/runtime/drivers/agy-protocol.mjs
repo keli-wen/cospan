@@ -4,6 +4,7 @@ import { BUILTIN_CONFIG, loadEffectiveConfig } from '../targets/config.mjs';
 
 const EFFORT_FAMILIES = new Set([
   'gemini-4-neon',
+  'gemini-helium',
   'gemini-4-hydrogen',
   'gemini-4-carbon',
   'gemini-4-argon',
@@ -15,7 +16,7 @@ const EFFORT_FAMILIES = new Set([
   'claude-sonnet-5-5',
 ]);
 
-const XHIGH_EFFORT_FAMILIES = new Set(['gemini-4-neon', 'gemini-4-hydrogen']);
+const XHIGH_EFFORT_FAMILIES = new Set(['gemini-4-neon', 'gemini-helium', 'gemini-4-hydrogen']);
 const VERSIONED_EFFORT_FAMILY_RE = /^gemini-\d|^claude-(?:opus|sonnet|haiku)-/i;
 const VERSIONED_GEMINI_FAMILY_RE = /^gemini-\d/i;
 const EFFORT_SUFFIX_RE = /^(.*)-(low|medium|high|xhigh)$/i;
@@ -75,8 +76,8 @@ function formatFamilyWithEffort(family, effort, fallback) {
 }
 
 function pickDefaultAgyBase(defaults, kind) {
-  if (kind === 'ask') return defaults.askModel || defaults.model || 'gemini-4-hydrogen-medium';
-  return defaults.model || defaults.sendModel || 'gemini-4-hydrogen-medium';
+  if (kind === 'ask') return defaults.askModel || defaults.model || 'gemini-helium-medium';
+  return defaults.model || defaults.sendModel || 'gemini-helium-medium';
 }
 
 function resolveAgyFamilyAndEffort(mapped, effort, defaults) {

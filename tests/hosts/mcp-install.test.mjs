@@ -93,7 +93,7 @@ function assertVerbatimSkillContract(skillText, targetId) {
   assert.match(skillText, /append effort suffixes/i);
   assert.doesNotMatch(
     skillText,
-    /gpt-6\.[123]-|gpt-6-|gpt-5\.3-codex-spark|gemini-3\.8-|gemini-4-|claude-opus-5-5|claude-sonnet-5-5|Opus 5\.5|Sonnet 5\.5|deepseek-flash|deepseek-v4-pro|deepseek-chat|deepseek-reasoner|grok-4\./
+    /gpt-6\.[123]-|gpt-6-|gpt-5\.3-codex-spark|gemini-3\.8-|gemini-4-|gemini-helium|claude-opus-5-5|claude-sonnet-5-5|Opus 5\.5|Sonnet 5\.5|deepseek-flash|deepseek-v4-pro|deepseek-chat|deepseek-reasoner|grok-4\./
   );
 }
 
@@ -105,13 +105,13 @@ const SHARED_TARGET_REFS = [
       /SKILL\.md/,
       /opus/,
       /sonnet/,
-      /hydrogen/,
+      /helium/,
       /--readonly/,
       /readonly: true/,
       /strictly factual and neutral/,
       /xhigh/,
     ],
-    forbid: /claude-opus-5|claude-sonnet-5|gemini-4-|cospan_send|send --to agy/,
+    forbid: /claude-opus-5|claude-sonnet-5|gemini-4-|gemini-helium|cospan_send|send --to agy/,
   },
   {
     ownerId: 'grok',

@@ -6,6 +6,7 @@ import { BUILTIN_CONFIG } from '../../src/runtime/targets/config.mjs';
 test('isAgyEffortFamily matches known and future versioned Gemini/Claude families only', () => {
   for (const name of [
     'gemini-4-neon',
+    'gemini-helium',
     'gemini-4.1-neon',
     'gemini-3.9-flash',
     'gemini-5-pro',
@@ -24,6 +25,7 @@ test('isAgyEffortFamily matches known and future versioned Gemini/Claude familie
     'my-org/custom-model',
     'my-org/gemini-4-neon',
     'gpt-oss-120b-medium',
+    'gemini-pro-orchestrator',
     'claude-custom-1',
   ]) {
     assert.equal(isAgyEffortFamily(name), false, `expected ${name} not to match agy effort family`);
@@ -60,7 +62,13 @@ test('resolveAgyModel generalizes future Gemini/Claude effort suffixes cleanly',
   assert.equal(resolve('gemini-3.8-flash-medium'), 'gemini-3.8-flash-medium');
   assert.equal(resolve('gemini-3.8-flash-medium', 'xhigh'), 'gemini-3.8-flash-high');
   assert.equal(resolve('gemini-4-neon', 'xhigh'), 'gemini-4-neon-xhigh');
+  assert.equal(resolve('gemini-helium'), 'gemini-helium-medium');
+  assert.equal(resolve('gemini-helium', 'low'), 'gemini-helium-low');
+  assert.equal(resolve('gemini-helium', 'xhigh'), 'gemini-helium-xhigh');
+  assert.equal(resolve('gemini-helium', 'max'), 'gemini-helium-xhigh');
+  assert.equal(resolve('gemini-helium-xhigh', 'low'), 'gemini-helium-low');
   assert.equal(resolve('gemini-4-hydrogen', 'xhigh'), 'gemini-4-hydrogen-xhigh');
+  assert.equal(resolve('gemini-pro-orchestrator', 'high'), 'gemini-pro-orchestrator');
 
   // Non-family custom/enterprise models pass through verbatim even with --effort
   assert.equal(resolve('custom-enterprise-model', 'high'), 'custom-enterprise-model');

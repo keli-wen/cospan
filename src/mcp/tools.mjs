@@ -25,13 +25,13 @@ const WORKER_TIMEOUT_DESC =
   'use cospan_continue for longer runs.';
 const MODEL_PARAM_DESC =
   'Optional model shortcut (pass verbatim, e.g. sol/terra/astra/luna, ' +
-  'neon/carbon/hydrogen/opus/sonnet, haiku/fable, flash/pro/v4.1-flash/v4-pro, build/fast), ' +
-  'explicit full model ID, or <provider>/<model>. Omit when unspecified to use cospan ' +
-  'effective defaults; never guess version numbers or append effort suffixes.';
+  'neon/carbon/helium/hydrogen/opus/sonnet, haiku/fable, flash/pro/v4.1-flash/v4-pro, ' +
+  'build/fast), explicit full model ID, or <provider>/<model>. Omit when unspecified to use ' +
+  'cospan effective defaults; never guess version numbers or append effort suffixes.';
 const EFFORT_PARAM_DESC =
   'Optional reasoning effort override. Pass separately instead of appending ' +
   'effort suffixes (such as -medium) to model. Supported values per target: ' +
-  'agy: low|medium|high|xhigh (xhigh on neon, hydrogen); ' +
+  'agy: low|medium|high|xhigh (xhigh on neon, helium, hydrogen); ' +
   'codex: none|minimal|low|medium|high|xhigh|max|ultra|persistent (persistent on astra); ' +
   'claude: low|medium|high|xhigh|max; ' +
   'dsh: off|low|high|max; ' +

@@ -5,13 +5,13 @@ import { codexDriver, resolveCodexModelAndEffort } from '../../src/runtime/drive
 import { boundSnapshot, bytes } from '../../src/runtime/observation.mjs';
 import { BUILTIN_CONFIG } from '../../src/runtime/targets/config.mjs';
 
-test('agy model resolution: gemini-4-hydrogen-medium default, mappings, and overrides', () => {
+test('agy model resolution: gemini-helium-medium default, mappings, and overrides', () => {
   const emptyCfg = { defaults: {}, mappings: {} };
-  assert.equal(resolveAgyModel({ kind: 'send', config: emptyCfg }), 'gemini-4-hydrogen-medium');
-  assert.equal(resolveAgyModel({ kind: 'ask', config: emptyCfg }), 'gemini-4-hydrogen-medium');
+  assert.equal(resolveAgyModel({ kind: 'send', config: emptyCfg }), 'gemini-helium-medium');
+  assert.equal(resolveAgyModel({ kind: 'ask', config: emptyCfg }), 'gemini-helium-medium');
   assert.equal(
     resolveAgyModel({ kind: 'send', effort: 'high', config: emptyCfg }),
-    'gemini-4-hydrogen-high'
+    'gemini-helium-high'
   );
   assert.equal(
     resolveAgyModel({ kind: 'send', model: 'gemini-3.8-flash', config: emptyCfg }),
@@ -124,17 +124,22 @@ test('agy model resolution: gemini-4-hydrogen-medium default, mappings, and over
   );
 });
 
-test('agy neon model resolution: medium default and low|medium|high|xhigh tiers', () => {
+test('agy neon & helium model resolution: medium default and low|medium|high|xhigh tiers', () => {
   const emptyCfg = { defaults: {}, mappings: {} };
   const resolve = (model, effort, config = BUILTIN_CONFIG) =>
     resolveAgyModel({ kind: 'send', model, effort, config });
-  assert.equal(resolve('neon'), 'gemini-4-neon-medium');
-  assert.equal(resolve('gemini-4-neon', undefined, emptyCfg), 'gemini-4-neon-medium');
-  assert.equal(resolve('neon', 'low'), 'gemini-4-neon-low');
-  assert.equal(resolve('neon', 'high'), 'gemini-4-neon-high');
-  assert.equal(resolve('neon', 'xhigh'), 'gemini-4-neon-xhigh');
-  assert.equal(resolve('neon', 'max'), 'gemini-4-neon-xhigh');
-  assert.equal(resolve('gemini-4-neon-xhigh', 'medium', emptyCfg), 'gemini-4-neon-medium');
+  for (const [shortcut, family] of [
+    ['neon', 'gemini-4-neon'],
+    ['helium', 'gemini-helium'],
+  ]) {
+    assert.equal(resolve(shortcut), `${family}-medium`);
+    assert.equal(resolve(family, undefined, emptyCfg), `${family}-medium`);
+    assert.equal(resolve(shortcut, 'low'), `${family}-low`);
+    assert.equal(resolve(shortcut, 'high'), `${family}-high`);
+    assert.equal(resolve(shortcut, 'xhigh'), `${family}-xhigh`);
+    assert.equal(resolve(shortcut, 'max'), `${family}-xhigh`);
+    assert.equal(resolve(`${family}-xhigh`, 'medium', emptyCfg), `${family}-medium`);
+  }
   const neonDefaultCfg = { defaults: { agy: { model: 'gemini-4-neon-high' } }, mappings: {} };
   assert.equal(resolve(undefined, undefined, neonDefaultCfg), 'gemini-4-neon-high');
   assert.equal(resolve(undefined, 'low', neonDefaultCfg), 'gemini-4-neon-low');

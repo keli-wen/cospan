@@ -7,7 +7,7 @@ import { applyEnvConfig, resolveGlobalTargetEnv } from './env-config.mjs';
 export const MAX_RETAINED_JOBS = 200;
 
 export const TARGET_MODEL_SHORTCUTS = {
-  agy: ['neon', 'carbon', 'hydrogen', 'opus', 'sonnet'],
+  agy: ['neon', 'carbon', 'helium', 'hydrogen', 'opus', 'sonnet'],
   codex: ['sol', 'terra', 'astra', 'luna'],
   claude: ['sonnet', 'opus', 'haiku', 'fable'],
   dsh: ['flash', 'pro', 'v4.1-flash', 'v4-pro'],
@@ -17,7 +17,7 @@ export const TARGET_MODEL_SHORTCUTS = {
 export const TARGET_EFFORTS = {
   agy: {
     values: ['low', 'medium', 'high', 'xhigh'],
-    qualifier: '`xhigh` on `neon`, `hydrogen`',
+    qualifier: '`xhigh` on `neon`, `helium`, `hydrogen`',
   },
   codex: {
     values: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'],
@@ -40,8 +40,8 @@ export const BUILTIN_CONFIG = {
   maxRetainedJobs: MAX_RETAINED_JOBS,
   defaults: {
     agy: {
-      model: 'gemini-4-hydrogen-medium',
-      askModel: 'gemini-4-hydrogen-medium',
+      model: 'gemini-helium-medium',
+      askModel: 'gemini-helium-medium',
       effort: 'medium',
     },
     codex: {
@@ -76,6 +76,8 @@ export const BUILTIN_CONFIG = {
       neon: 'gemini-4-neon-medium',
       'gemini-4-carbon': 'gemini-4-carbon-medium',
       carbon: 'gemini-4-carbon-medium',
+      'gemini-helium': 'gemini-helium-medium',
+      helium: 'gemini-helium-medium',
       'gemini-4-hydrogen': 'gemini-4-hydrogen-medium',
       hydrogen: 'gemini-4-hydrogen-medium',
       'claude-opus-5-5': 'claude-opus-5-5-medium',

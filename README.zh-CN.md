@@ -151,7 +151,7 @@ Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端�
 
   <p><img src="assets/cuj-flow-automation.svg" width="580" alt="在输入框中设置每天 02:00 AM 的 /cospan-flow nightly-audit 定时任务，时间到达 02:00 AM 时顶部时钟自动唤醒休眠的 Flow · nightly-audit，跨 Claude (opus)、Antigravity (neon)、DeepSeek (flash)、Grok (build) 与 Codex (sol) 完成并发巡检、自动修复与交叉复核"></p>
 
-_想替主力旗舰模型省上下文和额度？也可以一句话把扫库和并发核查同时拆给 `agy`（`hydrogen`）、`dsh`（`flash`）或 `grok`（`fast`）；固定重复的多阶段接力则可以直接写成下面的 [`cospan-flow`](#cospan-flow)。_
+_想替主力旗舰模型省上下文和额度？也可以一句话把扫库和并发核查同时拆给 `agy`（`helium`）、`dsh`（`flash`）或 `grok`（`fast`）；固定重复的多阶段接力则可以直接写成下面的 [`cospan-flow`](#cospan-flow)。_
 
 <a id="cospan-flow"></a>
 
@@ -182,7 +182,7 @@ import specPrompt from './spec.md'; // 同目录 .md/.txt 提示词可直接按 
 const architect = agent('agy/carbon', { effort: 'high', readonly: true });
 const secAuditor = agent('codex/sol', { effort: 'high', readonly: true });
 const techLead = agent('agy/neon', { effort: 'high' });
-const moduleCoder = agent('agy/hydrogen', {
+const moduleCoder = agent('agy/helium', {
   effort: 'high',
   description: 'Implement scoped module edits and unit tests.',
 });
@@ -224,7 +224,7 @@ export default async ({ prompt: taskPrompt }) => {
 
 | 客户端                       | 模型家族                 | 调用前缀    | 内置模型简写                                                   | 思考深度（Effort）                                                                           |
 | ---------------------------- | ------------------------ | ----------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| **Antigravity** (`agy`)      | Google · Gemini & Claude | `/cospan-*` | `neon`, `carbon`, `hydrogen`, `opus`, `sonnet`                 | `low`, `medium`, `high`, `xhigh`（`neon` / `hydrogen`）                                      |
+| **Antigravity** (`agy`)      | Google · Gemini & Claude | `/cospan-*` | `neon`, `carbon`, `helium`, `hydrogen`, `opus`, `sonnet`       | `low`, `medium`, `high`, `xhigh`（`neon` / `helium` / `hydrogen`）                           |
 | **Codex** (`codex`)          | OpenAI · GPT             | `$cospan:*` | `sol`, `terra`, `astra`, `luna`                                | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`, `persistent`（`astra`） |
 | **Claude Code** (`claude`)   | Anthropic · Claude       | `/cospan:*` | `sonnet`, `opus`, `haiku`, `fable`                             | `low`, `medium`, `high`, `xhigh`, `max`                                                      |
 | **DeepSeek Harness** (`dsh`) | DeepSeek 及自定义提供商  | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` | `off`, `low`, `high`, `max`                                                                  |

@@ -201,13 +201,13 @@ test('cancel and resumable timeout (attention exit code 5)', () => {
 test('layered config (global -> trajectory -> workspace) and events.jsonl retention', () => {
   const repo = makeTempGitRepo();
   try {
-    // 1. Default config with zero files on disk: agy uses gemini-4-hydrogen-medium + unrestricted
+    // 1. Default config with zero files on disk: agy uses gemini-helium-medium + unrestricted
     const cfg0 = runCospan(['config', '--json'], { cwd: repo });
     assert.equal(cfg0.code, 0, cfg0.stderr);
     const parsed0 = JSON.parse(cfg0.stdout);
     assert.deepEqual(parsed0.loaded_files, []);
     assert.equal(parsed0.effective_config.permissions, 'unrestricted');
-    assert.equal(parsed0.effective_config.defaults.agy.model, 'gemini-4-hydrogen-medium');
+    assert.equal(parsed0.effective_config.defaults.agy.model, 'gemini-helium-medium');
     assert.ok(parsed0.trajectory_dir.includes(path.join('trajectories', path.basename(repo))));
 
     // 2. Initialize trajectory-level config and override agy default model
@@ -346,7 +346,7 @@ test('sparse config --init writes {} and config --json exposes override provenan
     assert.deepEqual(parsedSparse.loaded_files, [globalPath]);
     assert.deepEqual(parsedSparse.overrides, {});
     assert.deepEqual(parsedSparse.sources, [{ scope: 'global', path: globalPath, keys: [] }]);
-    assert.equal(parsedSparse.effective_config.defaults.agy.model, 'gemini-4-hydrogen-medium');
+    assert.equal(parsedSparse.effective_config.defaults.agy.model, 'gemini-helium-medium');
 
     // 3. Trajectory + workspace overrides report exact winning provenance
     const initTraj = runCospan(['config', '--init', '--trajectory', '--json'], { cwd: repo });

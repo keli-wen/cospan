@@ -106,7 +106,7 @@ test('ask foreground works for agy and codex (unrestricted default + --restricte
     assert.equal(agyRes.code, 0, agyRes.stderr);
     assert.match(
       agyRes.stdout,
-      /AGY_ASK_OK model=gemini-4-hydrogen-medium mode=plan skip_perms=true sandbox=false/
+      /AGY_ASK_OK model=gemini-helium-medium mode=plan skip_perms=true sandbox=false/
     );
 
     const codexRes = runCospan(['ask', '--to', 'codex', '--prompt', 'hello codex'], {

@@ -477,15 +477,15 @@ export function renderAgyClaudeModelsReference() {
     `# Using Claude Models on \`agy\` (\`opus\` / \`sonnet\`)\n\n` +
     `Use the standard dispatch, wait, and continue flow in \`SKILL.md\`. Claude models ` +
     `hosted through \`agy\` (\`opus\`, \`sonnet\`) have tighter quota than Gemini models ` +
-    `(\`hydrogen\`, \`carbon\`, \`neon\`), so spend their turns on reasoning and judgment ` +
-    `rather than blind repo-wide search.\n\n` +
+    `(\`helium\`, \`hydrogen\`, \`carbon\`, \`neon\`), so spend their turns on reasoning and ` +
+    `judgment rather than blind repo-wide search.\n\n` +
     `- **Share known pointers upfront without handcuffing the model**: When you already ` +
     `know relevant file paths, symbols, diffs, error outputs, or constraints, pass them ` +
     `upfront (e.g. via \`--prompt-file\` or a concise prompt brief) so the model can start ` +
     `reading directly—still leave it free to inspect callers or adjacent files whenever ` +
     `needed.\n` +
-    `- **Optional \`hydrogen\` info collection (heuristic, not mandatory)**: For an ` +
-    `unfamiliar or wide area of the repo, you *may* run a quick read-only \`hydrogen\` ` +
+    `- **Optional \`helium\` info collection (heuristic, not mandatory)**: For an ` +
+    `unfamiliar or wide area of the repo, you *may* run a quick read-only \`helium\` ` +
     `pass (\`--readonly\` / \`readonly: true\`) first to gather raw facts (relevant ` +
     `\`file:line\` pointers, call paths, verbatim diffs/errors). Keep any pre-collected ` +
     `brief **strictly factual and neutral**—avoid injecting diagnoses, claims, or ` +
@@ -494,7 +494,7 @@ export function renderAgyClaudeModelsReference() {
     `directly.\n` +
     `- **Scope, effort & continuation**:\n` +
     `  - Pass \`opus\` or \`sonnet\` verbatim; supported effort is \`low\`, \`medium\` ` +
-    `(default), or \`high\` (\`xhigh\` applies only to \`neon\` and \`hydrogen\`).\n` +
+    `(default), or \`high\` (\`xhigh\` applies only to \`neon\`, \`helium\`, and \`hydrogen\`).\n` +
     `  - Prefer read-only mode (\`--readonly\` / \`readonly: true\`) when you mainly need ` +
     `design judgment, root-cause analysis, or review; use default writable mode for ` +
     `focused edits.\n` +

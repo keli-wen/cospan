@@ -154,7 +154,7 @@ Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the u
 
   <p><img src="assets/cuj-flow-automation.svg" width="580" alt="Schedule a nightly 02:00 AM audit with /cospan-flow nightly-audit in the Composer UI, then watch the 02:00 AM clock trigger wake up Flow · nightly-audit across Claude (opus), Antigravity (neon), DeepSeek (flash), Grok (build), and Codex (sol)"></p>
 
-_Need fast, low-cost scouts to protect flagship quota? Fan out repo scans and race checks across `agy` (`hydrogen`), `dsh` (`flash`), or `grok` (`fast`) in one prompt—or codify multi-stage pipelines in [`cospan-flow`](#cospan-flow) below._
+_Need fast, low-cost scouts to protect flagship quota? Fan out repo scans and race checks across `agy` (`helium`), `dsh` (`flash`), or `grok` (`fast`) in one prompt—or codify multi-stage pipelines in [`cospan-flow`](#cospan-flow) below._
 
 <a id="cospan-flow"></a>
 
@@ -191,7 +191,7 @@ import specPrompt from './spec.md'; // colocated .md/.txt files import directly 
 const architect = agent('agy/carbon', { effort: 'high', readonly: true });
 const secAuditor = agent('codex/sol', { effort: 'high', readonly: true });
 const techLead = agent('agy/neon', { effort: 'high' });
-const moduleCoder = agent('agy/hydrogen', {
+const moduleCoder = agent('agy/helium', {
   effort: 'high',
   description: 'Implement scoped module edits and unit tests.',
 });
@@ -231,13 +231,13 @@ export default async ({ prompt: taskPrompt }) => {
 
 ## Harnesses
 
-| Harness                      | Ecosystem                   | Invocation  | Built-in model shortcuts                                       | Reasoning efforts                                                   |
-| ---------------------------- | --------------------------- | ----------- | -------------------------------------------------------------- | ------------------------------------------------------------------- |
-| **Antigravity** (`agy`)      | Google · Gemini & Claude    | `/cospan-*` | `neon`, `carbon`, `hydrogen`, `opus`, `sonnet`                 | `low`, `medium`, `high`, `xhigh` (`neon` / `hydrogen`)              |
-| **Codex** (`codex`)          | OpenAI · GPT                | `$cospan:*` | `sol`, `terra`, `astra`, `luna`                                | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
-| **Claude Code** (`claude`)   | Anthropic · Claude          | `/cospan:*` | `sonnet`, `opus`, `haiku`, `fable`                             | `low`, `medium`, `high`, `xhigh`, `max`                             |
-| **DeepSeek Harness** (`dsh`) | DeepSeek & custom providers | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` | `off`, `low`, `high`, `max`                                         |
-| **Grok Build** (`grok`)      | xAI · Grok                  | `/cospan:*` | `build`, `fast`                                                | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`          |
+| Harness                      | Ecosystem                   | Invocation  | Built-in model shortcuts                                       | Reasoning efforts                                                                           |
+| ---------------------------- | --------------------------- | ----------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| **Antigravity** (`agy`)      | Google · Gemini & Claude    | `/cospan-*` | `neon`, `carbon`, `helium`, `hydrogen`, `opus`, `sonnet`       | `low`, `medium`, `high`, `xhigh` (`neon` / `helium` / `hydrogen`)                           |
+| **Codex** (`codex`)          | OpenAI · GPT                | `$cospan:*` | `sol`, `terra`, `astra`, `luna`                                | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`, `persistent` (`astra`) |
+| **Claude Code** (`claude`)   | Anthropic · Claude          | `/cospan:*` | `sonnet`, `opus`, `haiku`, `fable`                             | `low`, `medium`, `high`, `xhigh`, `max`                                                     |
+| **DeepSeek Harness** (`dsh`) | DeepSeek & custom providers | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` | `off`, `low`, `high`, `max`                                                                 |
+| **Grok Build** (`grok`)      | xAI · Grok                  | `/cospan:*` | `build`, `fast`                                                | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`                                  |
 
 _More harnesses are on the way—Cospan's driver layer is designed to plug in additional coding agent CLIs cleanly._
 

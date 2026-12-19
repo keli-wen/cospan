@@ -4,21 +4,35 @@ import { FLOW_MCP_TOOL, runFlowMcpTool } from './flow-tool.mjs';
 // Standalone copy (installer.mjs copies src/mcp/ verbatim into Codex plugins); revisit if bundled.
 const TARGET_ENUM = ['agy', 'codex', 'claude', 'dsh', 'grok'];
 // Exact union of TARGET_EFFORTS values across all drivers (asserted in mcp-install.test.mjs).
-const EFFORT_ENUM = ['off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+const EFFORT_ENUM = [
+  'off',
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'ultra',
+  'persistent',
+];
 const CWD_PROP = {
   type: 'string',
   description: 'Absolute path to the workspace/repository directory.',
 };
+const WORKER_TIMEOUT_DESC =
+  'Optional worker hard limit up to "120m" (default "60m"); ' +
+  'use cospan_continue for longer runs.';
 const MODEL_PARAM_DESC =
   'Optional model shortcut (pass verbatim, e.g. sol/terra/astra/luna, ' +
-  'neon/carbon/hydrogen/opus/sonnet, haiku/fable, flash/pro/v4.1-flash/v4-pro, build/fast), ' +
-  'explicit full model ID, or <provider>/<model>. Omit when unspecified to use cospan ' +
-  'effective defaults; never guess version numbers or append effort suffixes.';
+  'neon/carbon/helium/hydrogen/opus/sonnet, haiku/fable, flash/pro/v4.1-flash/v4-pro, ' +
+  'build/fast), explicit full model ID, or <provider>/<model>. Omit when unspecified to use ' +
+  'cospan effective defaults; never guess version numbers or append effort suffixes.';
 const EFFORT_PARAM_DESC =
   'Optional reasoning effort override. Pass separately instead of appending ' +
   'effort suffixes (such as -medium) to model. Supported values per target: ' +
-  'agy: low|medium|high|xhigh (xhigh on neon, hydrogen); ' +
-  'codex: none|minimal|low|medium|high|xhigh|max|ultra; ' +
+  'agy: low|medium|high|xhigh (xhigh on neon, helium, hydrogen); ' +
+  'codex: none|minimal|low|medium|high|xhigh|max|ultra|persistent (persistent on astra); ' +
   'claude: low|medium|high|xhigh|max; ' +
   'dsh: off|low|high|max; ' +
   'grok: none|minimal|low|medium|high|xhigh|max. ' +
@@ -59,7 +73,7 @@ export const TOOLS = [
           enum: EFFORT_ENUM,
           description: EFFORT_PARAM_DESC,
         },
-        timeout: { type: 'string', description: 'Optional worker hard limit (e.g. "60m", "30m").' },
+        timeout: { type: 'string', description: WORKER_TIMEOUT_DESC },
       },
       required: ['cwd', 'to', 'prompt'],
     },
@@ -138,7 +152,7 @@ export const TOOLS = [
         },
         model: { type: 'string', description: MODEL_PARAM_DESC },
         effort: { type: 'string', enum: EFFORT_ENUM, description: EFFORT_PARAM_DESC },
-        timeout: { type: 'string', description: 'Optional worker hard limit (e.g. "60m").' },
+        timeout: { type: 'string', description: WORKER_TIMEOUT_DESC },
       },
       required: ['cwd', 'prompt'],
     },

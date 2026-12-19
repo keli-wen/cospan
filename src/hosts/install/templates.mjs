@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { cliCommandPrefix, PACKAGE_ROOT } from '../../runtime/targets/package-bin.mjs';
+import { DEFAULT_SEND_TIMEOUT, MAX_BACKGROUND_TIMEOUT } from '../../runtime/jobs/contract.mjs';
 import { TARGET_EFFORTS, TARGET_MODEL_SHORTCUTS } from '../../runtime/targets/config.mjs';
 import { listActiveTargetIds } from '../../runtime/drivers/index.mjs';
 
@@ -229,6 +230,9 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
     `envelope wrapping.\n` +
     `  - For multi-paragraph prompts, write to a scratch file and pass \`--prompt-file <path>\` ` +
     `(or pipe via \`--stdin\`).\n` +
+    `  - **Timeout**: defaults to \`${DEFAULT_SEND_TIMEOUT}\` ` +
+    `(max \`${MAX_BACKGROUND_TIMEOUT}\` per turn); pass \`--timeout ${MAX_BACKGROUND_TIMEOUT}\` ` +
+    `for long-running tasks and resume via \`continue\` if a turn hits the limit.\n` +
     `  - ${formatModelsContractNote(targetId, doc)}\n\n` +
     `- **Fast zero-tool foreground check (\`ask\`, seconds-long factual Q&A only):**\n` +
     `  \`\`\`bash\n` +
@@ -379,7 +383,8 @@ function renderCodexMcpDetails(targetId, doc) {
     `   - \`restricted\` *(optional)*: \`true\` to opt into strict OS sandboxing (defaults to ` +
     `\`unrestricted\`)\n` +
     `   - \`model\` *(optional)* / \`effort\` *(optional)* / \`raw\` *(optional)* / ` +
-    `\`timeout\` *(optional, e.g. \`"60m"\`)*\n` +
+    `\`timeout\` *(optional, default \`"${DEFAULT_SEND_TIMEOUT}"\`, ` +
+    `max \`"${MAX_BACKGROUND_TIMEOUT}"\` per turn; use \`cospan_continue\` for longer runs)*\n` +
     `   - ${formatModelsContractNote(targetId, doc)}\n\n` +
     `2. **Collect (\`cospan_wait\`):**\n` +
     `   Call MCP tool \`cospan_wait\` with ` +
@@ -472,15 +477,15 @@ export function renderAgyClaudeModelsReference() {
     `# Using Claude Models on \`agy\` (\`opus\` / \`sonnet\`)\n\n` +
     `Use the standard dispatch, wait, and continue flow in \`SKILL.md\`. Claude models ` +
     `hosted through \`agy\` (\`opus\`, \`sonnet\`) have tighter quota than Gemini models ` +
-    `(\`hydrogen\`, \`carbon\`, \`neon\`), so spend their turns on reasoning and judgment ` +
-    `rather than blind repo-wide search.\n\n` +
+    `(\`helium\`, \`hydrogen\`, \`carbon\`, \`neon\`), so spend their turns on reasoning and ` +
+    `judgment rather than blind repo-wide search.\n\n` +
     `- **Share known pointers upfront without handcuffing the model**: When you already ` +
     `know relevant file paths, symbols, diffs, error outputs, or constraints, pass them ` +
     `upfront (e.g. via \`--prompt-file\` or a concise prompt brief) so the model can start ` +
     `reading directly—still leave it free to inspect callers or adjacent files whenever ` +
     `needed.\n` +
-    `- **Optional \`hydrogen\` info collection (heuristic, not mandatory)**: For an ` +
-    `unfamiliar or wide area of the repo, you *may* run a quick read-only \`hydrogen\` ` +
+    `- **Optional \`helium\` info collection (heuristic, not mandatory)**: For an ` +
+    `unfamiliar or wide area of the repo, you *may* run a quick read-only \`helium\` ` +
     `pass (\`--readonly\` / \`readonly: true\`) first to gather raw facts (relevant ` +
     `\`file:line\` pointers, call paths, verbatim diffs/errors). Keep any pre-collected ` +
     `brief **strictly factual and neutral**—avoid injecting diagnoses, claims, or ` +
@@ -489,7 +494,7 @@ export function renderAgyClaudeModelsReference() {
     `directly.\n` +
     `- **Scope, effort & continuation**:\n` +
     `  - Pass \`opus\` or \`sonnet\` verbatim; supported effort is \`low\`, \`medium\` ` +
-    `(default), or \`high\` (\`xhigh\` applies only to \`neon\` and \`hydrogen\`).\n` +
+    `(default), or \`high\` (\`xhigh\` applies only to \`neon\`, \`helium\`, and \`hydrogen\`).\n` +
     `  - Prefer read-only mode (\`--readonly\` / \`readonly: true\`) when you mainly need ` +
     `design judgment, root-cause analysis, or review; use default writable mode for ` +
     `focused edits.\n` +

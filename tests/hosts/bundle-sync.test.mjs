@@ -6,7 +6,13 @@ import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { buildDshClientBundle } from '../../src/hosts/install/dsh-client-sync.mjs';
-import { MOUNTABLE_TARGET_IDS } from '../../src/hosts/install/templates.mjs';
+import {
+  MOUNTABLE_TARGET_IDS,
+  renderAgyHostTargetSkill,
+  renderCodexHostTargetSkill,
+} from '../../src/hosts/install/templates.mjs';
+import { TOOLS } from '../../src/mcp/tools.mjs';
+import { DEFAULT_SEND_TIMEOUT, MAX_BACKGROUND_TIMEOUT } from '../../src/runtime/jobs/contract.mjs';
 import { FAKE_FILES, ROOT_DIR } from '../helpers/paths.mjs';
 import { buildChildEnv, rmTree, writeNpmCmdShim } from '../helpers/windows.mjs';
 
@@ -192,5 +198,27 @@ test('sync-bundles redirects generated files and leaves the host untouched', (t)
 
   for (const file of ['skills', '.codex-plugin', '.mcp.json', 'dsh/client.js']) {
     assert.equal(fs.existsSync(path.join(sourcePkg, file)), false, file);
+  }
+});
+
+test('MCP schema and rendered host skills document default/max turn timeout ceiling', () => {
+  const mcpPattern = new RegExp(
+    `up to "${MAX_BACKGROUND_TIMEOUT}" \\(default "${DEFAULT_SEND_TIMEOUT}"\\).*cospan_continue`
+  );
+  for (const toolName of ['cospan_send', 'cospan_continue']) {
+    const tool = TOOLS.find((t) => t.name === toolName);
+    assert.ok(tool, `missing MCP tool ${toolName}`);
+    assert.match(tool.inputSchema.properties.timeout.description, mcpPattern);
+  }
+  const codexNote =
+    `default \`"${DEFAULT_SEND_TIMEOUT}"\`, max \`"${MAX_BACKGROUND_TIMEOUT}"\` per turn; ` +
+    'use `cospan_continue` for longer runs';
+  const agyNote =
+    `defaults to \`${DEFAULT_SEND_TIMEOUT}\` ` + `(max \`${MAX_BACKGROUND_TIMEOUT}\` per turn)`;
+  for (const targetId of MOUNTABLE_TARGET_IDS) {
+    const codexSkill = renderCodexHostTargetSkill({ targetId, cospanBin: 'cospan' });
+    assert.ok(codexSkill.includes(codexNote), `codex skill (${targetId}) missing timeout cap`);
+    const agySkill = renderAgyHostTargetSkill({ targetId, cospanBin: 'cospan' });
+    assert.ok(agySkill.includes(agyNote), `agy skill (${targetId}) missing timeout cap`);
   }
 });

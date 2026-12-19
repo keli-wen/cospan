@@ -226,7 +226,7 @@ async function settledEvent(dir, current, status, signal) {
         current = currentRecord(dir, current.id);
       }
     }
-    current = { ...current, status, ...final };
+    if (current.status === 'running') current = { ...current, status, ...final };
   }
   return {
     type: 'settled',

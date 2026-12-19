@@ -82,6 +82,10 @@ grok plugin install cospan@cospan --trust
 
 Restart Claude Code, Codex, or Grok Build afterwards so the plugin loads.
 
+**Oh My Pi (`omp` 19.4.9+)**
+
+Run `omp plugin install cospan` (or `omp plugin link "$PWD"` from a checkout) and start a new session. omp discovers the extension, seven bundled Skills and `.mcp.json` together. Open `/subagents` to follow jobs launched by Skills, MCP or the CLI in this session. Try `/cospan agy --restricted --readonly Summarize the project` or `/cospan attach <job-id>`.
+
 </details>
 
 <details>
@@ -93,6 +97,7 @@ Restart Claude Code, Codex, or Grok Build afterwards so the plugin loads.
 - **OpenAI Codex (`codex`)**: `codex plugin marketplace upgrade && codex plugin add cospan@cospan`
 - **DeepSeek Harness (`dsh`)**: `dsh plugin --profile desktop add 'github:keli-wen/cospan#<tag-or-commit>'`
 - **Grok Build (`grok`)**: `grok plugin update cospan`
+- **Oh My Pi (`omp`)**: `omp plugin upgrade cospan`, then restart omp and run `node ~/.omp/plugins/node_modules/cospan/bin/cospan.mjs doctor --check`. For a linked checkout, update the checkout instead.
 
 Claude Code and Codex cache plugins by version and require a restart after upgrading. Run `node <cospan-repo>/bin/cospan.mjs doctor --check` (zero tokens) at any time to verify installed CLI binaries and flag contracts; see [docs/INSTALL_FOR_AGENTS.md](docs/INSTALL_FOR_AGENTS.md) for cache-refresh and Windows notes.
 
@@ -119,14 +124,6 @@ Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the u
 <p align="center">
   <img src="assets/sidebar-extension.png" width="780" alt="Unified Cospan sidebar panel inside Antigravity (agy) and DeepSeek Harness (dsh): unified Tasks list on the left and live cospan-flow stage topology with refine loops on the right">
 </p>
-
-### Oh My Pi (omp) Agent Hub
-
-From a checkout, run `omp plugin link "$PWD"` and start a new omp session (19.4.9+). Try `/cospan agy --restricted --readonly Summarize the project` and open `/subagents`. The command accepts any Cospan target; `--raw` skips the prompt envelope. Without flags the normal Cospan defaults apply (writable, unrestricted unless configured otherwise).
-
-The extension also mirrors detached CLI and MCP launches seen in this session's tool results. Keep using the original Skills and `cospan wait` to collect those reports; the Hub sends only a completion notice back to the parent. Skills are optional. Use `/cospan attach <job-id>` in the workspace to open a retained job or one started elsewhere.
-
-Inspect tool previews and the final report in the Hub. Reply to an idle worker to continue its native conversation on the same card. A flow has one card with stage outcomes, not a chat session. Stop cancels the Cospan job; closing omp leaves the worker running. Resuming a saved session reconnects unfinished jobs. Prompts and reports persist in the omp transcript; do not put secrets in them.
 
 ### Cross-ecosystem workflows
 

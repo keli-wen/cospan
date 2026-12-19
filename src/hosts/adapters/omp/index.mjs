@@ -5,9 +5,10 @@ import {
   listHostTargets,
   lookupHostJob,
 } from '../../job-stream.mjs';
-import { startAgent } from './agents.mjs';
+import { startAgent } from './hub.mjs';
 
 const ENTRY = 'cospan:job';
+const USAGE = '/cospan <target> [--readonly] [--restricted] [--raw] <task> or /cospan attach <id>';
 const LAUNCH = /\bcospan(?:\.mjs)?["']?\s+(?:send|continue|restart|flow(?!\s+(?:list|trace)\b))\b/u;
 const MCP = /^(?:mcp__(?:[\w-]+_)?)?cospan_(?:send|continue|flow)$/u;
 
@@ -94,9 +95,10 @@ function pendingEntries(ctx, session) {
 function createHub(pi, session) {
   // The map contains handles, never job state. Reserve the receipt before awaiting startAgent.
   const handles = new Map();
-  function attach(ctx, found, mirrored, restoring = false) {
+  async function attach(ctx, found, mirrored, restoring = false) {
     const { id } = found.job;
     if (handles.has(id)) return handles.get(id);
+    let settled = false;
     const remember = (entry, passive) => {
       pi.appendEntry(ENTRY, { session, id: entry.job.id, root: entry.root, mirrored: passive });
     };
@@ -110,6 +112,7 @@ function createHub(pi, session) {
         handles.delete(entry.job.id);
       },
       settle(entry) {
+        settled = true;
         pi.appendEntry(ENTRY, { session, id: entry.job.id, finished: true });
       },
     }).catch((error) => {
@@ -121,8 +124,10 @@ function createHub(pi, session) {
       );
     });
     handles.set(id, handle);
-    if (!restoring) remember(found, mirrored);
-    return handle;
+    // A fast replay can finish before the Hub resolves registration.
+    const agent = await handle;
+    if (!restoring && !settled) remember(found, mirrored);
+    return agent;
   }
   return { attach };
 }
@@ -144,7 +149,7 @@ async function commandJob(cwd, session, args) {
     flags.push(match[1]);
   }
   if (!listHostTargets().includes(target) || !text) {
-    throw new Error('Usage: /cospan <target> [--readonly] [--restricted] <task> or attach <id>');
+    throw new Error(`Usage: ${USAGE}`);
   }
   return dispatchHostJob(target, text, { cwd, host: 'omp', session, flags });
 }
@@ -190,7 +195,7 @@ export default function cospan(pi) {
     hubs.delete(ctx.sessionManager.getSessionId());
   });
   pi.registerCommand('cospan', {
-    description: `/cospan <${listHostTargets().join('|')}> <task> or /cospan attach <job-id>`,
+    description: USAGE.replace('target', listHostTargets().join('|')),
     async handler(args, ctx) {
       if (!ctx.startAgent) throw new Error('This omp session has no Agent Hub');
       const session = ctx.sessionManager.getSessionId();

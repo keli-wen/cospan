@@ -116,17 +116,17 @@ test('AGY replays six starts, late completions and one failure without leaking t
     assert.equal(events.at(-1).report, 'Report');
   }));
 
-test('settlement waits for usage committed after the terminal sidecar', () =>
+test('settlement prefers committed state and usage over the earlier terminal sidecar', () =>
   withTempWorkspace(async ({ repo }) => {
     const ref = fixture(repo, 'codex');
     const { job, root } = ref;
-    atomicJSON(`${job.result_file}.status.json`, { status: 'done', reason: null });
+    atomicJSON(`${job.result_file}.status.json`, { status: 'error', reason: 'stale' });
     const usage = { input_tokens: 41, output_tokens: 9 };
     const stream = watchJob(ref, { pollMs: 1 });
     const terminal = stream.next();
     // Allow the first poll to consume the sidecar while state.json still says running.
     await new Promise((resolve) => setTimeout(resolve, 30));
-    updateJob(job.id, { status: 'done', usage }, root);
+    updateJob(job.id, { status: 'done', reason: null, usage }, root);
     const { value } = await terminal;
     assert.deepEqual(value, {
       type: 'settled',

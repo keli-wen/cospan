@@ -5,7 +5,66 @@ import {
   hostJobMeta,
   watchJob,
 } from '../../job-stream.mjs';
-import { appendEvent } from './transcript.mjs';
+
+function assistant(job, block, usage = {}) {
+  const cacheRead = usage.cached_input_tokens ?? usage.cache_read_input_tokens ?? 0;
+  const cacheWrite = usage.cache_creation_input_tokens ?? usage.cache_write_input_tokens ?? 0;
+  const input = Math.max(0, (usage.input_tokens ?? 0) - (usage.cached_input_tokens ?? 0));
+  const output = usage.output_tokens ?? 0;
+  return {
+    role: 'assistant',
+    api: 'cospan',
+    provider: job.target,
+    model: job.model || job.target,
+    content: [block],
+    stopReason: block.type === 'toolCall' ? 'toolUse' : 'stop',
+    timestamp: Date.now(),
+    usage: {
+      input,
+      output,
+      cacheRead,
+      cacheWrite,
+      totalTokens: input + output + cacheRead + cacheWrite,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+  };
+}
+
+function appendResult(turn, id, name, isError, text) {
+  turn.append({
+    role: 'toolResult',
+    toolName: name,
+    toolCallId: id,
+    isError,
+    timestamp: Date.now(),
+    content: [{ type: 'text', text }],
+  });
+}
+
+function appendEvent(turn, job, event, pending) {
+  if (event.type === 'activity') {
+    turn.setActivity(event.text);
+    return;
+  }
+  if (event.type === 'settled') {
+    for (const [id, name] of pending) {
+      appendResult(turn, id, name, true, 'Job ended without a result for this call.');
+    }
+    turn.append(assistant(job, { type: 'text', text: event.report }, event.usage ?? {}));
+    return;
+  }
+  const { id, name, status } = event;
+  // A flow step can arrive as a standalone outcome or as an update to a live call.
+  if (!pending.has(id)) {
+    pending.set(id, name);
+    turn.append(assistant(job, { type: 'toolCall', id, name, arguments: event.args ?? {} }));
+  }
+  if (status === 'running') return;
+  const isError = status === 'error';
+  const text = [isError ? 'Failed' : 'Done', event.output].filter(Boolean).join('\n');
+  appendResult(turn, id, pending.get(id), isError, text);
+  pending.delete(id);
+}
 
 function agentSpec(job) {
   const meta = hostJobMeta(job);
@@ -42,10 +101,11 @@ export function startAgent(ctx, initial, session, { mirrored, track, settle, rel
   async function run(turn, passive) {
     const entry = current;
     const { id } = entry.job;
+    const pending = new Map();
     let settled = false;
     try {
       for await (const event of watchJob(entry, { signal: turn.signal })) {
-        appendEvent(turn, entry.job, event);
+        appendEvent(turn, entry.job, event, pending);
         if (event.type === 'settled') {
           settled = true;
           settle(entry);

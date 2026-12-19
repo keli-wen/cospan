@@ -91,7 +91,13 @@ function pack() {
   assert.ok(paths.includes('README.md'));
   assert.ok(!paths.includes('README.zh-CN.md'));
   assert.ok(!paths.some((p) => /^(tests|scripts|node_modules)\/|\.gif$/.test(p)));
-  const required = ['.mcp.json', 'src/mcp/cospan-mcp.mjs', 'skills/flow/SKILL.md', 'dsh/client.js'];
+  const required = [
+    '.mcp.json',
+    'src/mcp/cospan-mcp.mjs',
+    'src/hosts/adapters/omp/index.mjs',
+    'skills/flow/SKILL.md',
+    'dsh/client.js',
+  ];
   for (const file of required) assert.ok(paths.includes(file), file);
   return path.join(dest, pkg.filename);
 }

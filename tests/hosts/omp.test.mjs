@@ -230,6 +230,7 @@ test('a detached flow is one non-resumable card with stage outcomes', () =>
       file,
       `export default async ({trace}) => {
       trace.record({ stage: 'review', status: 'done', role: 'reviewer', target: 'agy' });
+      trace.record({ stage: 'deploy', status: 'running', target: 'agy' });
       return 'Reviewed';
     };`
     );
@@ -243,6 +244,21 @@ test('a detached flow is one non-resumable card with stage outcomes', () =>
     assert.equal(flow.spec.onFollowUp, undefined);
     await flow.result;
     assert.match(flow.messages[0].content[0].name, /review/);
+    const calls = flow.messages.filter((m) => m.content[0].type === 'toolCall');
+    const results = flow.messages.filter((m) => m.role === 'toolResult');
+    assert.deepEqual(
+      calls.map((m) => m.content[0].name),
+      ['review:reviewer', 'deploy']
+    );
+    assert.deepEqual(
+      results.map((m) => m.toolCallId),
+      calls.map((m) => m.content[0].id)
+    );
+    assert.deepEqual(
+      results.map((m) => m.isError),
+      [false, true]
+    );
+    assert.match(results[1].content[0].text, /without a result/);
     assert.match(flow.messages.at(-1).content[0].text, /Reviewed/);
   }));
 
@@ -383,9 +399,29 @@ test('failed Hub registration names the already launched job and allows reattach
       assert.ok(error.message.includes(`/cospan attach ${id}`));
       return true;
     });
+    const reopened = harness(repo, ui.entries);
+    await reopened.emit('session_start');
+    await reopened.emit('session_switch');
+    assert.equal(reopened.agents.length, 0);
     ui.ctx.startAgent = start;
     await ui.command(`attach ${id}`);
     assert.match(await ui.agents[0].result, /resumed=false/);
+  }));
+
+test('a completed job cannot become pending when registration resolves after its report', () =>
+  withTempWorkspace(async ({ repo, home }) => {
+    const ui = harness(repo);
+    const id = send(repo, home, 'agy');
+    const start = ui.ctx.startAgent;
+    ui.ctx.startAgent = async (...args) => {
+      const agent = await start(...args);
+      await agent.result;
+      return agent;
+    };
+    await ui.command(`attach ${id}`);
+    const reopened = harness(repo, ui.entries);
+    await reopened.emit('session_start');
+    assert.equal(reopened.agents.length, 0);
   }));
 
 test('replaying batched Claude tools retains every call beyond the five-item snapshot', () =>

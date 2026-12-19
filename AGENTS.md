@@ -11,6 +11,7 @@
    - `src/runtime/targets/` owns configuration, binary discovery, and package paths. `src/runtime/observation.mjs` supplies shared activity tracking. `src/runtime/drivers/` owns harness protocols and CLI contract checks.
    - `src/runtime/jobs/` owns job contracts, state, workers, diagnostics, locking, and process trees. `src/runtime/flow/` owns workflow primitives, the loader, git deltas, and traces.
    - `src/hosts/install/` builds host bundles and skill templates. `src/hosts/sidebar/` serves sidebar data and the sidecar. `src/sidecar/server.mjs` launches the sidecar for existing installs. `web/` contains browser assets shared by the sidecar and the `dsh/` client bundle.
+   - `src/hosts/job-stream.mjs` owns shared job streaming and control. `src/hosts/adapters/` maps host-specific commands, events and UI to this API; adapters must not import runtime, CLI or MCP internals directly.
 4. **Hard Anti-Bloat Gates**: Every `.mjs` module must stay `<= 600` effective lines (`max-lines`), functions `<= 120` lines (`max-lines-per-function`), nesting `<= 4` (`max-depth`), cyclomatic complexity `<= 20` (`complexity`), with zero circular imports (`import-x/no-cycle`).
 5. **Contract Stability**: Preserve CLI flags, job exit codes (`0/2/3/4/5`), `<= 8 KiB` bounded `observe` JSON, out-of-tree `~/.cospan/trajectories/` storage, public exports (`durationToMs`, `repoRoot`, `workspaceStateDir`, `parseCliArgs`, `JOB_EXIT_CODES`, `main`, and `cospan/flow` primitives), and stdio MCP behavior.
 

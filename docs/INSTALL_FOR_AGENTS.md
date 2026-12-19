@@ -20,6 +20,7 @@ Follow the section matching the host harness you are currently running inside (o
 - **OpenAI Codex (`codex`)** — you use `$cospan:*` skills, `AGENTS.md`, and `codex plugin` → **Section 2c**
 - **DeepSeek Harness (`dsh`)** — you run inside DeepSeek Harness (Desktop or Web), have `plugin_manager` or `dsh plugin`, and invoke `/cospan-*` skills → **Section 2d**
 - **Grok Build (`grok`)** — you run inside xAI Grok Build CLI and manage plugins via `grok plugin` → **Section 2e**
+- **Oh My Pi (`omp`)** — you run inside omp, manage plugins with `omp plugin`, and use `/subagents` → **Section 2f**
 
 ### npm CLI & optional host install (`v0.2.4+`)
 
@@ -152,6 +153,18 @@ grok plugin update cospan
 
 Restart Grok Build afterwards so the bundled `skills/` and `cospan` MCP server load cleanly into the active session.
 
+## 2f. Oh My Pi (`omp`) — Install / Upgrade
+
+Check `omp --version` (19.4.9 or newer) and `omp plugin list`. Choose one installation channel:
+
+- **Install** from npm: `omp plugin install cospan`.
+- **Upgrade** an npm install: `omp plugin upgrade cospan`.
+- **Local checkout**: run `omp plugin link "$PWD"` from the Cospan repository. If already linked, update that checkout instead of replacing it with an npm install.
+
+Start a new omp session. omp automatically loads the native extension, all seven bundled Skills and the MCP server from `.mcp.json`. Do not install them separately or require a global Cospan CLI. Check that `/cospan` appears in command completion and `omp skill list` includes the bundled Skills. A name collision can qualify a Skill as `cospan/jobs` instead of `jobs`.
+
+The Agent Hub (`/subagents`) mirrors detached jobs launched through Skill, MCP or CLI tool calls in the current session. To inspect a retained job without starting a new worker, use `/cospan attach <job-id>` in its workspace. Reply to an idle worker to continue its conversation. Stop cancels the job; quitting omp detaches from it. Keep secrets out of prompts and reports, which persist in the transcript.
+
 ## 3. Verification & Optional Smoke Test
 
 1. **Zero-token CLI & contract verification (run this automatically):**
@@ -161,6 +174,7 @@ Restart Grok Build afterwards so the bundled `skills/` and `cospan` MCP server l
    - **`codex`** shows the plugin path in `codex plugin list`.
    - **`dsh`** installs the bundle under the [active profile](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/reference/README.md). Check `dsh plugin --profile desktop list` (or `--profile web`) and follow `<profile>/node_modules/cospan` to the package root. Profiles default to `~/.dsh/profiles/<name>` unless `DSH_HOME` is set.
    - **`grok`** lists installed plugins with [`grok plugin list --json`](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/09-plugins.md). Locate the enabled Cospan plugin directory containing `.grok-plugin/plugin.json` (`GROK_PLUGIN_ROOT` inside its hooks).
+   - **`omp`** uses `~/.omp/plugins/node_modules/cospan/bin/cospan.mjs` by default. Run `node ~/.omp/plugins/node_modules/cospan/bin/cospan.mjs doctor --check` from the target workspace, or use the linked checkout as `<cospan-root>`.
 
    Confirm that the directory contains `bin/cospan.mjs`, then run the check from the target workspace.
 
@@ -176,6 +190,7 @@ Restart Grok Build afterwards so the bundled `skills/` and `cospan` MCP server l
 2. **Optional live smoke test (ask the user before spending model quota):**
    After restarting the host harness (or invoking `cospan` directly), ask the user if they want to run a quick zero-tool check on a target of their choice:
    - Via skill/MCP: e.g. `/cospan-codex` / `/cospan:codex` / `$cospan:codex` asking `"reply with OK"` (calls `cospan_ask`), or
+   - Via omp: `/cospan agy --restricted --readonly Reply with OK` (substitute an installed target), then confirm the job appears once in `/subagents` and returns a report. `--raw` skips Cospan's prompt wrapper, not the CLI's permissions.
    - Via CLI: `node "<cospan-root>/bin/cospan.mjs" doctor --ping` (pings every installed target).
 
 ## 4. Config & Execution Model Notes
@@ -197,7 +212,7 @@ Restart Grok Build afterwards so the bundled `skills/` and `cospan` MCP server l
 
 Summarize cleanly in the user's language:
 
-1. Whether install/upgrade succeeded (and from GitHub or a local checkout).
+1. Whether install/upgrade succeeded and which channel was used (npm, marketplace or local checkout).
 2. The `doctor --check` inventory (which of `agy`, `codex`, `claude`, `dsh`, `grok` are `READY` vs `NOT FOUND`).
-3. Whether the user needs to **restart/reload** their host client before using `/cospan-*` / `/cospan:*` / `$cospan:*`.
+3. Whether the user needs to **restart/reload** their host client and which command or Skill to use next.
 4. Offer the optional live smoke test if not already run.

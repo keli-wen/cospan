@@ -81,6 +81,10 @@ grok plugin install cospan@cospan --trust
 
 装完记得重启一次 Claude Code、Codex 或 Grok Build 让插件生效。
 
+**Oh My Pi（`omp` 19.4.9+）**
+
+运行 `omp plugin install cospan`（本地源码目录用 `omp plugin link "$PWD"`），然后新开会话。omp 会自动加载扩展、7 个内置 Skills 和 `.mcp.json`，无需单独安装。用 `/subagents` 查看当前会话中通过 Skill、MCP 或 CLI 派发的任务。也可直接输入 `/cospan agy --restricted --readonly 概括项目结构` 或 `/cospan attach <任务 ID>`。
+
 </details>
 
 <details>
@@ -92,6 +96,7 @@ grok plugin install cospan@cospan --trust
 - **OpenAI Codex (`codex`)**：`codex plugin marketplace upgrade && codex plugin add cospan@cospan`
 - **DeepSeek Harness (`dsh`)**：`dsh plugin --profile desktop add 'github:keli-wen/cospan#<tag-or-commit>'`
 - **Grok Build (`grok`)**：`grok plugin update cospan`
+- **Oh My Pi（`omp`）**：运行 `omp plugin upgrade cospan`，重启 omp 后执行 `node ~/.omp/plugins/node_modules/cospan/bin/cospan.mjs doctor --check`。使用本地链接时，直接更新源码即可。
 
 Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端才能生效。随时可以跑 `node <cospan路径>/bin/cospan.mjs doctor --check`（不消耗任何模型额度）检查五家 CLI（`agy`、`codex`、`claude`、`dsh`、`grok`）路径和参数是否正常；Windows 写法和缓存强制刷新细节见 [docs/INSTALL_FOR_AGENTS.md](docs/INSTALL_FOR_AGENTS.md)。
 
@@ -116,14 +121,6 @@ Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端�
 <p align="center">
   <img src="assets/sidebar-extension.png" width="780" alt="Antigravity (agy) 与 DeepSeek Harness (dsh) 中的 Cospan 统一侧边栏面板截图：左侧为五家任务的统一列表，右侧为 cospan-flow 实时阶段拓扑与 refine 轮次详情页">
 </p>
-
-### Oh My Pi（omp）原生 Agent Hub
-
-在源码目录执行 `omp plugin link "$PWD"`，新开一个 omp 会话（19.4.9+）。输入 `/cospan agy --restricted --readonly 概括项目结构`，再用 `/subagents` 查看。命令支持五个目标，`--raw` 可跳过提示词包装。不带参数时沿用 Cospan 配置，默认可写且不启用沙箱。
-
-扩展也会从当前会话的工具结果中识别 CLI 和 MCP 后台派发。原版 Skills 可独立安装，仍用 `cospan wait` 回收这些任务的报告，Agent Hub 只向主会话发送完成通知。要打开历史任务或外部终端启动的任务，请在对应工作区执行 `/cospan attach <任务 ID>`。
-
-在 Agent Hub 中查看工具摘要与最终报告，向空闲的子代理发消息即可在同一张卡片续聊。Flow 用一张卡片展示各阶段结果，不支持续聊。主动停止会取消 Cospan 任务；关闭 omp 则保留后台进程，恢复已保存的会话时重新关联未完成的任务。任务和报告会写入 omp 会话记录，请勿放入密钥。
 
 ### 跨工具配合的几个常见场景
 

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
 import { loadEffectiveConfig, loadJobRetentionLimit } from '../../src/runtime/targets/config.mjs';
+import { timeoutRecovery } from '../../src/runtime/jobs/diagnostics.mjs';
 import { workspaceStateDir } from '../../src/runtime/jobs/store.mjs';
 import { withTempWorkspace } from '../helpers/sidebar.mjs';
 import { rmTree } from '../helpers/windows.mjs';
@@ -385,4 +386,47 @@ test('sparse config --init writes {} and config --json exposes override provenan
     rmTree(repo);
     rmTree(`${repo}-cospan-cfg`);
   }
+});
+
+test('help text and timeoutRecovery expose default/max turn timeout ceiling accurately', () => {
+  const help = runCospan(['--help'], { cwd: process.cwd() });
+  assert.equal(help.code, 0, help.stderr);
+  assert.match(
+    help.stdout,
+    /send \/ continue \/ restart: default 60m, max 120m per turn \(resume longer runs with `continue`\)/
+  );
+  assert.match(help.stdout, /ask: default 2m \| flow: default 120m, max 120m/);
+
+  const belowCeiling = timeoutRecovery({
+    id: 'codex-1',
+    target: 'codex',
+    timeout: '60m',
+    conversation_id: 'thr-1',
+  });
+  assert.equal(belowCeiling.suggested_timeout, '120m');
+  assert.equal(belowCeiling.at_timeout_ceiling, false);
+  assert.match(belowCeiling.note, /larger timeout \(suggested: 120m\)/);
+
+  const atCeiling = timeoutRecovery({
+    id: 'codex-2',
+    target: 'codex',
+    timeout: '120m',
+    conversation_id: 'thr-2',
+  });
+  assert.equal(atCeiling.suggested_timeout, '120m');
+  assert.equal(atCeiling.at_timeout_ceiling, true);
+  assert.match(atCeiling.note, /120m hard ceiling/);
+  assert.match(atCeiling.note, /another 120m turn/);
+  assert.doesNotMatch(atCeiling.note, /larger timeout/);
+
+  const flowAtCeiling = timeoutRecovery({
+    id: 'flow-1',
+    target: 'flow',
+    reason: 'hard_timeout',
+    timeout: '120m',
+    flow_specifier: 'review',
+  });
+  assert.equal(flowAtCeiling.at_timeout_ceiling, true);
+  assert.match(flowAtCeiling.note, /120m hard ceiling/);
+  assert.doesNotMatch(flowAtCeiling.note, /larger timeout/);
 });

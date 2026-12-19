@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import {
+  DEFAULT_ASK_TIMEOUT,
   DEFAULT_SEND_TIMEOUT,
   die,
+  MAX_BACKGROUND_TIMEOUT,
   MAX_INLINE_BYTES,
   parseValidSendTimeout,
 } from '../runtime/jobs/contract.mjs';
@@ -222,6 +224,12 @@ export function printHelp() {
     '  cospan install [--host all|agy|codex] [--force] [--no-codex-cli] [--json]',
     '',
     ...formatHelpEffortLines(),
+    '',
+    'Timeouts:',
+    `  send / continue / restart: default ${DEFAULT_SEND_TIMEOUT}, ` +
+      `max ${MAX_BACKGROUND_TIMEOUT} per turn (resume longer runs with \`continue\`)`,
+    `  ask: default ${DEFAULT_ASK_TIMEOUT} | ` +
+      `flow: default ${MAX_BACKGROUND_TIMEOUT}, max ${MAX_BACKGROUND_TIMEOUT}`,
     '',
     'Exit codes for `wait` / `--wait` / `status <id>`:',
     '  0 = done | 2 = running | 3 = error/crashed | 4 = canceled | 5 = attention (resumable)',

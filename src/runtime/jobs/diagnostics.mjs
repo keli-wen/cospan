@@ -6,6 +6,7 @@ import {
   durationToMs,
   JOB_EXIT_CODES,
   MAX_BACKGROUND_MS,
+  MAX_BACKGROUND_TIMEOUT,
 } from './contract.mjs';
 import {
   findJob,
@@ -90,9 +91,11 @@ function buildFlowRecoveryHint(job) {
       continue: null,
       restart: null,
       rerun: `cospan flow ${flowTarget} --timeout ${suggested} --prompt "..."`,
-      note:
-        `Flow timed out; inspect workspace changes and \`cospan flow trace ${job.id}\` ` +
-        `before rerunning with a larger timeout (suggested: ${suggested}).`,
+      note: atCeiling
+        ? `Flow timed out at the ${MAX_BACKGROUND_TIMEOUT} hard ceiling; inspect workspace ` +
+          `changes and \`cospan flow trace ${job.id}\` before rerunning.`
+        : `Flow timed out; inspect workspace changes and \`cospan flow trace ${job.id}\` ` +
+          `before rerunning with a larger timeout (suggested: ${suggested}).`,
     };
   }
   if (job.reason === 'blocked') {
@@ -112,6 +115,25 @@ function buildFlowRecoveryHint(job) {
   };
 }
 
+function formatSendTimeoutNote(hasConv, { suggested, atCeiling }) {
+  if (!hasConv) {
+    return (
+      'No conversation ID is available yet. ' +
+      'Inspect workspace changes and ask the user before restarting.'
+    );
+  }
+  if (atCeiling) {
+    return (
+      `Turn reached the ${MAX_BACKGROUND_TIMEOUT} hard ceiling; inspect workspace changes ` +
+      `and ask the user whether to continue for another ${suggested} turn.`
+    );
+  }
+  return (
+    `Ask the user whether to continue with a larger timeout (suggested: ${suggested}) ` +
+    'or inspect the workspace first.'
+  );
+}
+
 export function timeoutRecovery(job) {
   if (job.target === 'flow') return buildFlowRecoveryHint(job);
   const { suggested, atCeiling } = computeSuggestedTimeout(job);
@@ -126,11 +148,7 @@ export function timeoutRecovery(job) {
         '--prompt "Continue after inspecting partial workspace changes"'
       : null,
     restart: `cospan restart ${job.id} --timeout ${suggested}`,
-    note: hasConv
-      ? `Ask the user whether to continue with a larger timeout (suggested: ${suggested}) ` +
-        'or inspect the workspace first.'
-      : 'No conversation ID is available yet. ' +
-        'Inspect workspace changes and ask the user before restarting.',
+    note: formatSendTimeoutNote(hasConv, { suggested, atCeiling }),
   };
 }
 

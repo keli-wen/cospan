@@ -20,6 +20,9 @@ const CWD_PROP = {
   type: 'string',
   description: 'Absolute path to the workspace/repository directory.',
 };
+const WORKER_TIMEOUT_DESC =
+  'Optional worker hard limit up to "120m" (default "60m"); ' +
+  'use cospan_continue for longer runs.';
 const MODEL_PARAM_DESC =
   'Optional model shortcut (pass verbatim, e.g. sol/terra/astra/luna, ' +
   'neon/carbon/hydrogen/opus/sonnet, haiku/fable, flash/pro/v4.1-flash/v4-pro, build/fast), ' +
@@ -70,7 +73,7 @@ export const TOOLS = [
           enum: EFFORT_ENUM,
           description: EFFORT_PARAM_DESC,
         },
-        timeout: { type: 'string', description: 'Optional worker hard limit (e.g. "60m", "30m").' },
+        timeout: { type: 'string', description: WORKER_TIMEOUT_DESC },
       },
       required: ['cwd', 'to', 'prompt'],
     },
@@ -149,7 +152,7 @@ export const TOOLS = [
         },
         model: { type: 'string', description: MODEL_PARAM_DESC },
         effort: { type: 'string', enum: EFFORT_ENUM, description: EFFORT_PARAM_DESC },
-        timeout: { type: 'string', description: 'Optional worker hard limit (e.g. "60m").' },
+        timeout: { type: 'string', description: WORKER_TIMEOUT_DESC },
       },
       required: ['cwd', 'prompt'],
     },

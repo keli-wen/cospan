@@ -508,8 +508,8 @@ const CospanFlowView = {};
       const src = model.tiers.flatMap((t) => t.stages).find((s) => s.name === st.from);
       const origin = sessionOriginJob(model, st.from);
       const planned = src && (src.agent || src.lead);
-      const role =
-        (planned && planned.role) || (origin && origin.role !== origin.target ? origin.role : null);
+      const liveRole = origin && origin.role !== origin.target ? origin.role : null;
+      const role = liveRole || (planned && planned.role) || null;
       return L.continueFrom(role ? `${st.from} ${L.roles[role] || role}` : st.from);
     }
     return '';

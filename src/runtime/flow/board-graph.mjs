@@ -162,13 +162,6 @@ function identOf(tokens, range) {
   return isId(tok) ? tok.v : null;
 }
 
-function lastStringIn(tokens, [start, end]) {
-  for (let i = end - 1; i >= start; i -= 1) {
-    if (tokens[i].t === 'str' && tokens[i].v) return tokens[i].v;
-  }
-  return null;
-}
-
 function pickString(tokens, range) {
   if (!range) return null;
   let [s, e] = range;
@@ -208,7 +201,7 @@ function parseAgentCall(tokens, openIdx) {
   if (!args.length) return null;
   const opts = args[1] ? readObjectEntries(tokens, args[1]) : new Map();
   const readonly = literalOf(tokens, opts.get('readonly'));
-  return presetFromSpec(lastStringIn(tokens, args[0]), {
+  return presetFromSpec(pickString(tokens, args[0]), {
     role: pickString(tokens, opts.get('role')),
     effort: pickString(tokens, opts.get('effort')),
     readonly: readonly === true,

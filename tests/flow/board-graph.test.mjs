@@ -110,7 +110,7 @@ const dynamicOnly = agent('claude/opus', {
   role: process.env.DYNAMIC_ROLE,
   readonly: process.env.RO || true,
 });
-const nonFallback = agent('grok/build', {
+const nonFallback = agent(process.env['CODER_SPEC'], {
   effort: process.env['EFFORT'],
   role: getRole('coder'),
   readonly: 'yes',
@@ -153,8 +153,8 @@ export default async ({ prompt }) => {
     readonly: false,
   });
   assert.deepEqual(byName.get('nf').agent, {
-    target: 'grok',
-    model: 'build',
+    target: null,
+    model: null,
     role: null,
     effort: null,
     readonly: false,
@@ -215,6 +215,16 @@ test('flow view resolves observed session origin agent for run and orchestrate c
   });
   assert.equal(FV.stageSummary(devModel, devModel.tiers[2].stages[0], Lzh), '续接 dev 编码 的会话');
 
+  // Live overridden role takes precedence over static fallback role in continue summaries.
+  const overriddenRoleModel = FV.buildFlowModel(flow, [{ ...devJobs[1], flow_role: 'architect' }], {
+    plan: devPlan,
+    steps: [],
+  });
+  assert.equal(
+    FV.stageSummary(overriddenRoleModel, overriddenRoleModel.tiers[2].stages[0], Lzh),
+    '续接 dev architect 的会话'
+  );
+
   // Dynamic/missing static role falls back to observed non-target role without leaking target name.
   const noRolePlan = [
     [{ name: 'dev', kind: 'run', agent: null }],
@@ -234,7 +244,24 @@ test('flow view resolves observed session origin agent for run and orchestrate c
     '续接 dev 的会话'
   );
 
-  // Orchestrate origin selects its lead job, never a worker job.
+  // Trace-only resume/override events on an origin stage never shadow the latest real session job.
+  const resumedModel = FV.buildFlowModel(flow, devJobs, {
+    plan: devPlan,
+    steps: [
+      { stage: 'resume', role: 'host', target: 'host', resume_stage: 'dev', started_at: at(12) },
+    ],
+  });
+  assert.deepEqual(plain(FV.sessionOriginAgent(resumedModel, 'dev')), {
+    target: 'codex',
+    model: 'gpt-6.3-astra',
+    effort: null,
+  });
+});
+
+test('flow view selects only the lead job for orchestrate session origins', () => {
+  const FV = loadFlowView();
+  const Lzh = FV.STRINGS.zh;
+  const flow = { id: 'flow-s', target: 'flow', model: 'dev', status: 'running', started_at: at(0) };
   const orchPlan = scanFlowPlan(ORCH_CHAIN_FLOW);
   const workerOnly = [
     {
@@ -278,19 +305,6 @@ test('flow view resolves observed session origin agent for run and orchestrate c
     FV.stageSummary(orchModel, orchModel.tiers[2].stages[0], Lzh),
     '续接 implement 主控 的会话'
   );
-
-  // Trace-only resume/override events on an origin stage never shadow the latest real session job.
-  const resumedModel = FV.buildFlowModel(flow, devJobs, {
-    plan: devPlan,
-    steps: [
-      { stage: 'resume', role: 'host', target: 'host', resume_stage: 'dev', started_at: at(12) },
-    ],
-  });
-  assert.deepEqual(plain(FV.sessionOriginAgent(resumedModel, 'dev')), {
-    target: 'codex',
-    model: 'gpt-6.3-astra',
-    effort: null,
-  });
 });
 
 test('readFlowGraph pairs the flow file plan with bounded trace steps', () => {

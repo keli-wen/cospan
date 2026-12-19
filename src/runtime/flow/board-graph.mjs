@@ -169,6 +169,18 @@ function lastStringIn(tokens, [start, end]) {
   return null;
 }
 
+function pickString(tokens, range) {
+  if (!range) return null;
+  let [s, e] = range;
+  while (s + 1 < e && isP(tokens[s], '(') && matchClose(tokens, s) === e - 1) {
+    s += 1;
+    e -= 1;
+  }
+  if (e <= s) return null;
+  const last = tokens[e - 1];
+  return last.t === 'str' && last.v ? last.v : null;
+}
+
 // --- agent presets ---
 
 function presetFromSpec(spec, opts) {
@@ -195,14 +207,11 @@ function parseAgentCall(tokens, openIdx) {
   const args = splitTopLevel(tokens, openIdx, close);
   if (!args.length) return null;
   const opts = args[1] ? readObjectEntries(tokens, args[1]) : new Map();
-  const pick = (key) => {
-    const value = literalOf(tokens, opts.get(key));
-    return typeof value === 'string' || typeof value === 'boolean' ? value : null;
-  };
+  const readonly = literalOf(tokens, opts.get('readonly'));
   return presetFromSpec(lastStringIn(tokens, args[0]), {
-    role: pick('role'),
-    effort: pick('effort'),
-    readonly: pick('readonly'),
+    role: pickString(tokens, opts.get('role')),
+    effort: pickString(tokens, opts.get('effort')),
+    readonly: readonly === true,
   });
 }
 
@@ -401,6 +410,7 @@ function toPlanStage(call) {
       max: call.max,
       evaluator: call.evaluator,
       fixer: call.info?.agent || null,
+      from: call.info?.origin || null,
     };
   }
   if (call.kind === 'orchestrate') return { ...base, lead: call.lead, roster: call.roster };

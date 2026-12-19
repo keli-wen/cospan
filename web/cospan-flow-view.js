@@ -484,13 +484,32 @@ const CospanFlowView = {};
     return L.synthDone(n);
   }
 
+  function sessionOriginJob(model, from) {
+    if (!from) return null;
+    const src = model.tiers.flatMap((t) => t.stages).find((s) => s.name === from);
+    if (!src || !src.rows.length) return null;
+    const row =
+      src.kind === 'orchestrate'
+        ? src.rows.findLast((r) => !r.job.traceOnly && r.job.role === 'lead')
+        : src.rows.findLast((r) => !r.job.traceOnly);
+    return row ? row.job : null;
+  }
+
+  function sessionOriginAgent(model, from) {
+    const j = sessionOriginJob(model, from);
+    return j ? { target: j.target, model: j.model, effort: j.effort } : null;
+  }
+
   function stageSummary(model, st, L) {
     if (st.kind === 'refine') return refineSummary(st, L);
     if (st.kind === 'orchestrate') return orchSummary(st, L);
     if (st.kind === 'synthesize') return synthSummary(st, L);
     if (st.kind === 'continue' && st.from) {
       const src = model.tiers.flatMap((t) => t.stages).find((s) => s.name === st.from);
-      const role = src && src.agent && src.agent.role;
+      const origin = sessionOriginJob(model, st.from);
+      const planned = src && (src.agent || src.lead);
+      const role =
+        (planned && planned.role) || (origin && origin.role !== origin.target ? origin.role : null);
       return L.continueFrom(role ? `${st.from} ${L.roles[role] || role}` : st.from);
     }
     return '';
@@ -531,6 +550,7 @@ const CospanFlowView = {};
     jobLabel,
     whereOf,
     roundOf,
+    sessionOriginAgent,
   });
 }
 if (typeof globalThis !== 'undefined') {

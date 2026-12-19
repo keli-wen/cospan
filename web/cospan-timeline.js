@@ -395,7 +395,8 @@
       }
       const max = Number.isFinite(st.max) ? st.max : 2;
       if (last.status === 'running' || last.verdict !== 'revise' || r.n >= max) return null;
-      return this.ghostRowV(asAgent(lastOf('fix')) || st.fixer, lx.fixN(r.n + 1), { key });
+      const fixer = asAgent(lastOf('fix')) || FV.sessionOriginAgent(model, st.from) || st.fixer;
+      return this.ghostRowV(fixer, lx.fixN(r.n + 1), { key });
     }
 
     stageRowsV(model, st) {
@@ -410,7 +411,10 @@
       if (st.kind === 'orchestrate') return this.orchRowsV(model, st);
       if (st.kind === 'synthesize') return this.synthRowsV(model, st);
       if (!st.rows.length) {
-        const agent = st.agent || null;
+        const agent =
+          (st.kind === 'continue' ? FV.sessionOriginAgent(model, st.from) : null) ||
+          st.agent ||
+          null;
         const label =
           st.kind === 'continue'
             ? lx.continueLabel

@@ -3404,13 +3404,32 @@ ol.cospan-md-list {
           return L.synthDone(n);
         }
 
+        function sessionOriginJob(model, from) {
+          if (!from) return null;
+          const src = model.tiers.flatMap((t) => t.stages).find((s) => s.name === from);
+          if (!src || !src.rows.length) return null;
+          const row =
+            src.kind === 'orchestrate'
+              ? src.rows.findLast((r) => !r.job.traceOnly && r.job.role === 'lead')
+              : src.rows.findLast((r) => !r.job.traceOnly);
+          return row ? row.job : null;
+        }
+
+        function sessionOriginAgent(model, from) {
+          const j = sessionOriginJob(model, from);
+          return j ? { target: j.target, model: j.model, effort: j.effort } : null;
+        }
+
         function stageSummary(model, st, L) {
           if (st.kind === 'refine') return refineSummary(st, L);
           if (st.kind === 'orchestrate') return orchSummary(st, L);
           if (st.kind === 'synthesize') return synthSummary(st, L);
           if (st.kind === 'continue' && st.from) {
             const src = model.tiers.flatMap((t) => t.stages).find((s) => s.name === st.from);
-            const role = src && src.agent && src.agent.role;
+            const origin = sessionOriginJob(model, st.from);
+            const planned = src && (src.agent || src.lead);
+            const role =
+              (planned && planned.role) || (origin && origin.role !== origin.target ? origin.role : null);
             return L.continueFrom(role ? `${st.from} ${L.roles[role] || role}` : st.from);
           }
           return '';
@@ -3451,6 +3470,7 @@ ol.cospan-md-list {
           jobLabel,
           whereOf,
           roundOf,
+          sessionOriginAgent,
         });
       }
 
@@ -5893,7 +5913,8 @@ ol.cospan-md-list {
             }
             const max = Number.isFinite(st.max) ? st.max : 2;
             if (last.status === 'running' || last.verdict !== 'revise' || r.n >= max) return null;
-            return this.ghostRowV(asAgent(lastOf('fix')) || st.fixer, lx.fixN(r.n + 1), { key });
+            const fixer = asAgent(lastOf('fix')) || FV.sessionOriginAgent(model, st.from) || st.fixer;
+            return this.ghostRowV(fixer, lx.fixN(r.n + 1), { key });
           }
 
           stageRowsV(model, st) {
@@ -5908,7 +5929,10 @@ ol.cospan-md-list {
             if (st.kind === 'orchestrate') return this.orchRowsV(model, st);
             if (st.kind === 'synthesize') return this.synthRowsV(model, st);
             if (!st.rows.length) {
-              const agent = st.agent || null;
+              const agent =
+                (st.kind === 'continue' ? FV.sessionOriginAgent(model, st.from) : null) ||
+                st.agent ||
+                null;
               const label =
                 st.kind === 'continue'
                   ? lx.continueLabel

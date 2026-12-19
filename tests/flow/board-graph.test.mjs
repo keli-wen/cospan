@@ -80,13 +80,217 @@ test('scanFlowPlan reads stages, rounds, sessions, parallel tiers and never thro
   const chain = scanFlowPlan(ORCH_CHAIN_FLOW);
   assert.equal(chain[1][0].fixer.target, 'agy');
   assert.equal(chain[1][0].fixer.model, 'gemini-4-neon');
+  assert.equal(chain[1][0].from, 'implement');
   assert.equal(chain[2][0].from, 'implement');
   assert.equal(chain[2][0].agent.model, 'gemini-4-neon');
+  assert.equal(dev[1][0].from, 'dev');
 
   for (const junk of ['', null, 'not js {{{ `', 'refine(', 'agent("x").run(']) {
     assert.doesNotThrow(() => scanFlowPlan(junk));
   }
   assert.equal(scanFlowPlan('export default () => 1;'), null);
+});
+
+test('scanFlowPlan extracts env-fallback string options without misreading non-fallbacks', () => {
+  const source = `import { agent, refine } from 'cospan/flow';
+const coder = agent(
+  process.env.COSPAN_DEV_BACKEND_CODER || process.env.COSPAN_DEV_CODER || 'codex/gpt-6.2-sol',
+  {
+    effort: process.env.COSPAN_DEV_BACKEND_EFFORT || 'high',
+    role: process.env.COSPAN_DEV_ROLE || 'coder',
+  }
+);
+const paren = agent('agy/gemini-4-neon', {
+  effort: (process.env.EFFORT || 'xhigh'),
+  role: 'reviewer',
+  readonly: true,
+});
+const dynamicOnly = agent('claude/opus', {
+  effort: process.env.DYNAMIC_EFFORT,
+  role: process.env.DYNAMIC_ROLE,
+  readonly: process.env.RO || true,
+});
+const nonFallback = agent('grok/build', {
+  effort: process.env['EFFORT'],
+  role: getRole('coder'),
+  readonly: 'yes',
+});
+const nonString = agent('dsh/pro', {
+  effort: 123,
+  role: '',
+  readonly: true,
+});
+export default async ({ prompt }) => {
+  let s = await coder.run(prompt, { stage: 'dev' });
+  s = await refine(s, { evaluator: paren, maxRounds: 2, stage: 'review' });
+  await dynamicOnly.run(prompt, { stage: 'dyn' });
+  await nonFallback.run(prompt, { stage: 'nf' });
+  await nonString.run(prompt, { stage: 'ns' });
+  return s.continue(prompt, { stage: 'deliver' });
+};`;
+  const plan = scanFlowPlan(source);
+  const byName = new Map(plan.flat().map((s) => [s.name, s]));
+  assert.deepEqual(byName.get('dev').agent, {
+    target: 'codex',
+    model: 'gpt-6.2-sol',
+    role: 'coder',
+    effort: 'high',
+    readonly: false,
+  });
+  assert.deepEqual(byName.get('review').evaluator, {
+    target: 'agy',
+    model: 'gemini-4-neon',
+    role: 'reviewer',
+    effort: 'xhigh',
+    readonly: true,
+  });
+  assert.equal(byName.get('review').from, 'dev');
+  assert.deepEqual(byName.get('dyn').agent, {
+    target: 'claude',
+    model: 'opus',
+    role: null,
+    effort: null,
+    readonly: false,
+  });
+  assert.deepEqual(byName.get('nf').agent, {
+    target: 'grok',
+    model: 'build',
+    role: null,
+    effort: null,
+    readonly: false,
+  });
+  assert.deepEqual(byName.get('ns').agent, {
+    target: 'dsh',
+    model: 'pro',
+    role: null,
+    effort: null,
+    readonly: true,
+  });
+});
+
+test('flow view resolves observed session origin agent for run and orchestrate chains', () => {
+  const FV = loadFlowView();
+  const Lzh = FV.STRINGS.zh;
+  const flow = { id: 'flow-s', target: 'flow', model: 'dev', status: 'running', started_at: at(0) };
+  const devPlan = scanFlowPlan(DEV_FLOW);
+  const emptyModel = FV.buildFlowModel(flow, [], { plan: devPlan, steps: [] });
+  assert.equal(FV.sessionOriginAgent(emptyModel, 'dev'), null);
+  assert.equal(FV.sessionOriginAgent(emptyModel, null), null);
+
+  // Uses the final attempt of the origin row and preserves live null effort verbatim.
+  const devJobs = [
+    {
+      id: 'dev-1',
+      target: 'codex',
+      model: 'gpt-6.2-sol',
+      effort: 'high',
+      status: 'error',
+      flow_id: 'flow-s',
+      parent_job_id: 'flow-s',
+      flow_stage: 'dev',
+      flow_role: 'coder',
+      started_at: at(1),
+      finished_at: at(5),
+    },
+    {
+      id: 'dev-2',
+      target: 'codex',
+      model: 'gpt-6.3-astra',
+      effort: null,
+      status: 'done',
+      flow_id: 'flow-s',
+      parent_job_id: 'flow-s',
+      flow_stage: 'dev',
+      flow_role: 'coder',
+      restarted_from: 'dev-1',
+      started_at: at(6),
+      finished_at: at(10),
+    },
+  ];
+  const devModel = FV.buildFlowModel(flow, devJobs, { plan: devPlan, steps: [] });
+  assert.deepEqual(plain(FV.sessionOriginAgent(devModel, 'dev')), {
+    target: 'codex',
+    model: 'gpt-6.3-astra',
+    effort: null,
+  });
+  assert.equal(FV.stageSummary(devModel, devModel.tiers[2].stages[0], Lzh), '续接 dev 编码 的会话');
+
+  // Dynamic/missing static role falls back to observed non-target role without leaking target name.
+  const noRolePlan = [
+    [{ name: 'dev', kind: 'run', agent: null }],
+    [{ name: 'deliver', kind: 'continue', agent: null, from: 'dev' }],
+  ];
+  const codedModel = FV.buildFlowModel(flow, [devJobs[1]], { plan: noRolePlan, steps: [] });
+  assert.equal(
+    FV.stageSummary(codedModel, codedModel.tiers[1].stages[0], Lzh),
+    '续接 dev 编码 的会话'
+  );
+  const targetRoleModel = FV.buildFlowModel(flow, [{ ...devJobs[1], flow_role: 'codex' }], {
+    plan: noRolePlan,
+    steps: [],
+  });
+  assert.equal(
+    FV.stageSummary(targetRoleModel, targetRoleModel.tiers[1].stages[0], Lzh),
+    '续接 dev 的会话'
+  );
+
+  // Orchestrate origin selects its lead job, never a worker job.
+  const orchPlan = scanFlowPlan(ORCH_CHAIN_FLOW);
+  const workerOnly = [
+    {
+      id: 'w-1',
+      target: 'claude',
+      model: 'opus',
+      effort: 'low',
+      status: 'done',
+      flow_id: 'flow-s',
+      parent_job_id: 'flow-s',
+      flow_stage: 'implement',
+      flow_role: 'worker',
+      started_at: at(2),
+    },
+  ];
+  const workerOnlyModel = FV.buildFlowModel(flow, workerOnly, { plan: orchPlan, steps: [] });
+  assert.equal(FV.sessionOriginAgent(workerOnlyModel, 'implement'), null);
+
+  const orchJobs = [
+    {
+      id: 'lead-1',
+      target: 'agy',
+      model: 'gemini-4-helium',
+      effort: 'xhigh',
+      status: 'done',
+      flow_id: 'flow-s',
+      parent_job_id: 'flow-s',
+      flow_stage: 'implement',
+      flow_role: 'lead',
+      started_at: at(1),
+    },
+    { ...workerOnly[0], parent_job_id: 'lead-1' },
+  ];
+  const orchModel = FV.buildFlowModel(flow, orchJobs, { plan: orchPlan, steps: [] });
+  assert.deepEqual(plain(FV.sessionOriginAgent(orchModel, 'implement')), {
+    target: 'agy',
+    model: 'gemini-4-helium',
+    effort: 'xhigh',
+  });
+  assert.equal(
+    FV.stageSummary(orchModel, orchModel.tiers[2].stages[0], Lzh),
+    '续接 implement 主控 的会话'
+  );
+
+  // Trace-only resume/override events on an origin stage never shadow the latest real session job.
+  const resumedModel = FV.buildFlowModel(flow, devJobs, {
+    plan: devPlan,
+    steps: [
+      { stage: 'resume', role: 'host', target: 'host', resume_stage: 'dev', started_at: at(12) },
+    ],
+  });
+  assert.deepEqual(plain(FV.sessionOriginAgent(resumedModel, 'dev')), {
+    target: 'codex',
+    model: 'gpt-6.3-astra',
+    effort: null,
+  });
 });
 
 test('readFlowGraph pairs the flow file plan with bounded trace steps', () => {

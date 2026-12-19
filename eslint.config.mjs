@@ -83,6 +83,11 @@ export default [
                 'keep all imports inside src/mcp/ or node: built-ins.',
             },
             {
+              target: './src/hosts/adapters',
+              from: ['./src/runtime', ...ENTRY_LAYERS],
+              message: 'Host adapters must use hosts/job-stream.mjs or hosts/sidebar/*.',
+            },
+            {
               target: './src/hosts',
               from: ENTRY_LAYERS,
               message:

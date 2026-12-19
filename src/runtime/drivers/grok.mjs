@@ -318,8 +318,8 @@ export const grokDriver = {
     };
   },
 
-  createStreamSession({ onConversation = () => {} } = {}) {
-    const tracker = createActivityTracker();
+  createStreamSession({ onConversation = () => {}, onActivity } = {}) {
+    const tracker = createActivityTracker(onActivity);
     const state = {
       tracker,
       toolNames: new Map(),

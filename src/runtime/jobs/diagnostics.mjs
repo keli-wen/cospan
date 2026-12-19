@@ -13,6 +13,7 @@ import {
   liveJobOutcome,
   liveJobStatus,
   PID_REUSED_ERROR,
+  readFinalStatusMeta,
   repoRoot,
   resolveJob,
 } from './store.mjs';
@@ -200,7 +201,7 @@ export function diagnosticPacket(job) {
   };
 }
 
-export function readObservation(job) {
+export function readObservation(job, status = liveJobStatus(job)) {
   let snapshot = {
     recent_activities: [],
     latest_text: null,
@@ -215,7 +216,7 @@ export function readObservation(job) {
     job_id: job.id,
     target: job.target,
     readonly: Boolean(job.readonly),
-    status: liveJobStatus(job),
+    status,
     started_at: job.started_at,
     observed_at: new Date().toISOString(),
     elapsed_seconds: Math.max(0, Math.round((Date.now() - Date.parse(job.started_at)) / 1000)),
@@ -325,12 +326,10 @@ function writeMissingResultDiagnostics(job, status) {
 }
 
 export function writeSettledJobResponse(initialJob, status) {
-  let job = initialJob;
-  if (job.status === 'running') {
-    try {
-      job = { ...job, ...JSON.parse(readTextRetry(job.result_file + '.status.json')) };
-    } catch {}
-  }
+  const job =
+    initialJob.status === 'running'
+      ? { ...initialJob, ...readFinalStatusMeta(initialJob) }
+      : initialJob;
   let body = null;
   if (job.result_file) {
     try {

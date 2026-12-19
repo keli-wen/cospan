@@ -132,8 +132,8 @@ export const agyDriver = {
     };
   },
 
-  createStreamSession({ onConversation = () => {} } = {}) {
-    const tracker = createActivityTracker();
+  createStreamSession({ onConversation = () => {}, onActivity } = {}) {
+    const tracker = createActivityTracker(onActivity);
     const errorCollector = createAgyErrorCollector();
     const session = createSessionCapturer(onConversation);
     const outcome = createStreamOutcome({ target: 'agy', displayName: 'agy', tracker });

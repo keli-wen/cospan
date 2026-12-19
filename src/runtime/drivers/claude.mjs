@@ -196,8 +196,8 @@ export const claudeDriver = {
     };
   },
 
-  createStreamSession({ onConversation = () => {} } = {}) {
-    const tracker = createActivityTracker();
+  createStreamSession({ onConversation = () => {}, onActivity } = {}) {
+    const tracker = createActivityTracker(onActivity);
     const toolNames = new Map();
     const session = createSessionCapturer(onConversation);
     const outcome = createStreamOutcome({ target: 'claude', displayName: 'Claude Code', tracker });

@@ -71,7 +71,7 @@ test('blocked flow replays completed steps and confirms an override in both sess
   assert.ok(!readFlowJson(turn('deliver').spec_file).prompt.includes(guidance));
   assert.equal(f.flow().reason, undefined);
   assert.equal(f.flow().timeout, '60s');
-  assert.match(f.resume(1).stderr, /No halted/);
+  assert.match(f.resume(1).stderr, /No halted or failed step/);
   const manual = f.run(0, 'continue', '--id', fix.id, '--prompt', 'follow up', '--json');
   const child = JSON.parse(manual.stdout);
   f.run(0, 'wait', child.job_id, '--timeout', '60s');

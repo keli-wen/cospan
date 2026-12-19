@@ -30,12 +30,11 @@ export default async ({ prompt: issuePrompt }) => {
 
   coderSession = await refine(coderSession, {
     evaluator: diffSimplifier,
-    criteria:
-      'Follow SIMPLIFY.md (respecting AGENTS.md and REVIEW.md §4). Never return "blocked".',
+    criteria: 'Follow SIMPLIFY.md (respecting AGENTS.md and REVIEW.md §4).',
+    allowBlocked: false,
     maxRounds: 1,
     stage: 'simplify',
   });
-  if (coderSession.blocked) return coderSession;
   if (!coderSession.passed) simplificationNotes.push(coderSession.feedback || coderSession.summary);
 
   coderSession = await refine(coderSession, {

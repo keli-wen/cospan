@@ -172,9 +172,7 @@ _想替主力旗舰模型省上下文和额度？也可以一句话把扫库和�
 
 宿主会在后台独立进程跑完整个流程（也可以直接让 AI 帮你写好工作流脚本），不占主对话上下文，跑完自动附带阶段耗时与瓶颈画像（支持通过 `trace.upsertIn(prBody)` 将 Mermaid 执行图直接写入 PR 描述）。Cospan 日常迭代自身的工作流见 [`.cospan/flows/`](.cospan/flows/)。
 
-**继续暂停的流程**时，运行 `cospan flow continue <flow-id> --prompt "保留现有 API" --wait`，编码者与评审者都会收到这项决定。评审用完修复轮次后，即使已成功交付，也可以只用 `--prompt` 追加一轮修复，或用 `--extra-rounds 2` 追加两轮。若某一步执行失败，可直接运行 `cospan flow continue <flow-id> --wait` 重试。
-
-脚本会带着原始任务重新执行，已完成的步骤会在同一流程 ID 下复用保存的会话。请确保其他 JavaScript 操作可安全重复执行。修改入口文件后，使用 `--from <stage>` 指定首个变动阶段的**原名称**，只复用该阶段之前的步骤。给评审追加轮次也会重新执行后续步骤，包括已完成的交付。用 `cospan flow trace <flow-id>` 查看完整记录。
+**继续中途暂停或失败的流程**时，运行 `cospan flow continue <flow-id> --prompt "保留现有 API" --wait`（普通失败重试可省略 `--prompt`；若流程停在用完轮次的 `refine()` 阶段，可传 `--extra-rounds N` 或 `--prompt` 追加修复轮次）。编码者与评审者都会收到这项决定，已完成的步骤会在同一流程 ID 下复用保存的会话（请确保其他 JS 副作用可安全重复执行）。若入口脚本已修改或流程已跑完最终阶段，请启动新流程或用 `cospan continue --id <job-id>` 续接子任务。用 `cospan flow trace <flow-id>` 查看完整记录。
 
 `refine()` 对所有可以修复的缺陷均使用 `revise`，包括 P0 安全漏洞和数据丢失问题。只有缺少授权、等待人工决策等外部问题才会触发 `blocked`。设置 `allowBlocked: false` 后，只接受 `pass` 和 `revise`。
 

@@ -11,29 +11,28 @@ const exhaustedReview = `
   });
 `;
 
-test('an unresolved review followed by a delivery report resumes at review', (t) => {
+test('halted exhausted review extends with extra rounds and then delivers', (t) => {
   const f = startCheckpointFlow(
     t,
-    `
-    const s = await coder.run(prompt, { stage: 'dev' });
-    const r = await refine(s, {
-      stage: 'review', maxRounds: 0, evaluator: (_, {round}) => ({pass: round === 1}),
-    });
-    const report = await r.continue('report', {stage: 'deliver'});
-    return {...report, blocked: !r.passed};
+    exhaustedReview +
+      `
+    if (!review.passed) return review;
+    return review.continue('deliver', {stage: 'deliver'});
   `
   );
-  f.wait(5);
+  f.wait(0);
   assert.match(f.resume(1).stderr, /exhausted/);
   f.resume(0, '--extra-rounds=1', '--wait');
   assert.deepEqual(
     f.trace().steps.map((s) => s.stage),
-    ['dev', 'review:eval0', 'deliver', 'resume', 'review:fix1', 'review:eval1', 'deliver']
+    ['dev', 'review:eval0', 'resume', 'review:fix1', 'review:eval1', 'deliver']
   );
   assert.deepEqual(
     f.checkpoint().steps.map((s) => s.stage),
     ['dev', 'review', 'deliver']
   );
+  assert.equal(f.checkpoint().steps[1].verdict, 'pass');
+  assert.doesNotMatch(f.trace().summary.conclusion, /Flagged/);
 });
 
 test('a script error after an exhausted review retries the script without extra fixes', (t) => {
@@ -49,32 +48,19 @@ test('a script error after an exhausted review retries the script without extra 
   f.wait(3);
   fs.writeFileSync(path.join(f.cwd, 'ready'), 'ok');
   f.resume(0, '--wait');
+  const trace = f.trace();
   assert.deepEqual(
-    f.trace().steps.map((s) => s.stage),
+    trace.steps.map((s) => s.stage),
     ['dev', 'review:eval0', 'resume', 'deliver']
   );
+  assert.equal(
+    trace.steps.find((s) => s.stage === 'resume').resumeStage,
+    'deliver',
+    'resumed step binds to the next real stage instead of a phantom "flow" stage'
+  );
 });
 
-test('explicit extra rounds extend an exhausted review even after successful delivery', (t) => {
-  const f = startCheckpointFlow(
-    t,
-    exhaustedReview +
-      `
-    return review.continue('deliver', {stage: 'deliver'});
-  `
-  );
-  f.wait(0);
-  assert.match(f.resume(1).stderr, /No halted/);
-  f.resume(0, '--wait', '--extra-rounds', '1');
-  assert.deepEqual(
-    f.trace().steps.map((s) => s.stage),
-    ['dev', 'review:eval0', 'deliver', 'resume', 'review:fix1', 'review:eval1', 'deliver']
-  );
-  assert.equal(f.checkpoint().steps[1].verdict, 'pass');
-  assert.doesNotMatch(f.trace().summary.conclusion, /Flagged/);
-});
-
-test('continuing delivery retains unresolved review flags in trace and result', (t) => {
+test('continuing failed delivery retains unresolved review flags in trace and result', (t) => {
   const f = startCheckpointFlow(
     t,
     exhaustedReview +
@@ -89,11 +75,10 @@ test('continuing delivery retains unresolved review flags in trace and result', 
   assert.match(result.stdout, /Flagged: review \(REVISE\)\./);
   assert.match(f.trace().summary.conclusion, /Flagged: review \(REVISE\)\./);
   assert.doesNotMatch(f.trace().summary.conclusion, /deliver \(FAILED\)/);
-  f.resume(0, '--from', 'deliver', '--wait');
   assert.match(f.run(0, 'flow', 'trace', f.id).stdout, /Flagged: review \(REVISE\)\./);
 });
 
-test('prompt alone reopens an exhausted review after delivery for one more fix', (t) => {
+test('prompt alone extends a halted exhausted review for one more fix', (t) => {
   const f = startCheckpointFlow(
     t,
     `
@@ -101,6 +86,7 @@ test('prompt alone reopens an exhausted review after delivery for one more fix',
     const r = await refine(s, {
       stage: 'review', evaluator: reviewer, criteria: 'PROSE_CRITERIA', maxRounds: 0,
     });
+    if (!r.passed) return r;
     return r.continue('deliver', {stage: 'deliver'});
   `
   );
@@ -115,7 +101,7 @@ test('prompt alone reopens an exhausted review after delivery for one more fix',
   assert.equal(review.maxRounds, 1);
   assert.deepEqual(
     f.trace().steps.map((s) => s.stage),
-    ['dev', 'review:eval0', 'deliver', 'override', 'review:fix1', 'review:eval1', 'deliver']
+    ['dev', 'review:eval0', 'override', 'review:fix1', 'review:eval1', 'deliver']
   );
   const jobs = f.jobs();
   const fix = jobs.find((j) => j.flow_stage === 'review:fix1');
@@ -124,5 +110,27 @@ test('prompt alone reopens an exhausted review after delivery for one more fix',
   assert.equal(confirm.continued_from, before.evalJobId);
   for (const job of [fix, confirm])
     assert.ok(readFlowJson(job.spec_file).prompt.includes(decision));
-  assert.match(f.resume(1, '--prompt', decision).stderr, /No halted/);
+  assert.match(f.resume(1, '--prompt', decision).stderr, /No halted or failed step/);
+});
+
+test('completed delivery never rewinds past deliver or misroutes to another refine stage', (t) => {
+  const f = startCheckpointFlow(
+    t,
+    `
+    const s = await coder.run(prompt, {stage: 'dev'});
+    const reviewed = await refine(s, {
+      stage: 'review', maxRounds: 0, evaluator: () => ({pass: false, summary: 'Open blocker'}),
+    });
+    const simplified = await refine(reviewed, {
+      stage: 'simplify', maxRounds: 0, allowBlocked: false,
+      evaluator: () => ({pass: false, summary: 'Optional polish'}),
+    });
+    const delivered = await simplified.continue('deliver', {stage: 'deliver'});
+    return {...delivered, blocked: !reviewed.passed};
+  `
+  );
+  f.wait(5);
+  assert.match(f.resume(1, '--prompt', 'Adjudicate review').stderr, /No halted or failed step/);
+  assert.match(f.resume(1, '--extra-rounds', '1').stderr, /No halted or failed step/);
+  assert.equal(f.jobs().filter((j) => j.flow_stage === 'deliver').length, 1);
 });

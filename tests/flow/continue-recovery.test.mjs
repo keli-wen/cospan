@@ -5,7 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readFlowJson, runFlowCospan, startCheckpointFlow } from '../helpers/flow.mjs';
 
-test('retry failed step, preserve repeated stage ordinals, enforce drift boundary', (t) => {
+test('retry failed step, preserve repeated ordinals, reject edited source and --from', (t) => {
   const f = startCheckpointFlow(
     t,
     `
@@ -25,7 +25,7 @@ test('retry failed step, preserve repeated stage ordinals, enforce drift boundar
   fs.writeFileSync(path.join(f.cwd, 'ready'), 'yes');
   const launch = f.resume(0, '--json', '--prompt', 'retry safely');
   assert.equal(JSON.parse(launch.stdout).job_id, f.id);
-  assert.match(f.resume(1, '--from', 'draft').stderr, /still running/);
+  assert.match(f.resume(1).stderr, /still running/);
   f.wait(0);
   assert.deepEqual(
     f.trace().steps.map((s) => s.stage),
@@ -33,13 +33,10 @@ test('retry failed step, preserve repeated stage ordinals, enforce drift boundar
   );
   const last = f.jobs().at(-1);
   assert.match(readFlowJson(last.spec_file).prompt, /retry safely/);
+  assert.match(f.resume(1).stderr, /No halted or failed step/);
+  assert.match(f.resume(1, '--from', 'publish').stderr, /unknown flag "--from"/);
   fs.appendFileSync(f.file, '\n// edited\n');
-  assert.match(f.resume(1).stderr, /hash changed.*--from/);
-  assert.match(f.resume(1, '--from', 'missing').stderr, /Unknown --from/);
-  f.resume(0, '--from', 'publish', '--foreground');
-  assert.equal(f.jobs().filter((j) => j.flow_stage === 'draft').length, 2);
-  assert.equal(f.jobs().filter((j) => j.flow_stage === 'publish').length, 3);
-  assert.match(f.resume(1).stderr, /No halted/);
+  assert.match(f.resume(1).stderr, /Flow source changed.*Start a new flow/);
 });
 
 test('JS evaluator failure after a fix does not repeat that fix or previous evaluations', (t) => {
@@ -82,14 +79,16 @@ test('a second interruption preserves adjudication and a passed override stays r
       },
     });
     if (r.blocked) return r;
-    return r.continue('OPEN_PR_STEP', { stage: 'deliver' });
+    const task = fs.existsSync('deliver-ready') ? 'OPEN_PR_STEP' : 'TRIGGER_STEP_FAIL';
+    return r.continue(task, { stage: 'deliver' });
   `
   );
   f.wait(5);
   f.resume(3, '--prompt', 'Keep both', '--foreground');
   fs.writeFileSync(path.join(f.cwd, 'ready'), 'yes');
+  f.resume(3, '--wait');
+  fs.writeFileSync(path.join(f.cwd, 'deliver-ready'), 'yes');
   f.resume(0, '--wait');
-  f.resume(0, '--from', 'deliver', '--wait');
   assert.equal(fs.readFileSync(path.join(f.cwd, 'seen'), 'utf8'), '011');
   assert.deepEqual(
     f
@@ -100,7 +99,7 @@ test('a second interruption preserves adjudication and a passed override stays r
   );
 });
 
-test('failed relaunch keeps the original spec, result, status and checkpoint intact', (t) => {
+test('failed relaunch keeps original artifacts intact and stops any spawned worker', (t) => {
   const f = startCheckpointFlow(
     t,
     `
@@ -120,17 +119,17 @@ test('failed relaunch keeps the original spec, result, status and checkpoint int
   ];
   const snapshot = () => files.map((file) => fs.readFileSync(file, 'utf8'));
   const original = snapshot();
-  // Windows can open a directory for append. Inject the two I/O failures in the CLI
-  // process so every platform exercises the same rollback paths.
+  // Windows can open a directory for append. Inject I/O failures in the CLI process
+  // so every platform exercises both pre-spawn and post-spawn rollback paths.
   const preload = path.join(f.cwd, 'fail-relaunch.mjs');
   fs.writeFileSync(
     preload,
     `
     import fs from 'node:fs';
     import path from 'node:path';
-    const state = process.argv.includes('--foreground');
-    const method = state ? 'writeFileSync' : 'openSync';
-    const target = state ? 'state.json.tmp-' + process.pid : '${job.id}.log';
+    const mode = process.env.INJECT_FAIL_MODE;
+    const method = mode === 'state' ? 'writeFileSync' : 'openSync';
+    const target = mode === 'state' ? 'state.json.tmp-' + process.pid : '${job.id}.log';
     const original = fs[method];
     fs[method] = (file, ...args) => {
       if (typeof file === 'string' && path.basename(file) === target) {
@@ -140,11 +139,16 @@ test('failed relaunch keeps the original spec, result, status and checkpoint int
     };
   `
   );
-  const env = { ...f.env, NODE_OPTIONS: '--import=' + pathToFileURL(preload).href };
-  for (const [flag, method] of [
-    ['--json', 'openSync'],
-    ['--foreground', 'writeFileSync'],
+  for (const [flag, mode, method] of [
+    ['--json', 'log', 'openSync'],
+    ['--json', 'state', 'writeFileSync'],
+    ['--foreground', 'state', 'writeFileSync'],
   ]) {
+    const env = {
+      ...f.env,
+      INJECT_FAIL_MODE: mode,
+      NODE_OPTIONS: '--import=' + pathToFileURL(preload).href,
+    };
     const args = ['flow', 'continue', f.id, flag, '--prompt', 'retry', '--timeout', '30s'];
     const failure = runFlowCospan(args, { cwd: f.cwd, env });
     assert.equal(failure.code, 1, failure.stdout + failure.stderr);

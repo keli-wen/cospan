@@ -175,9 +175,7 @@ Unlike vendor-locked workflows tied to a single coding app or proprietary DSL, `
 
 Your host agent runs the workflow detached out-of-process (or can author a new flow for you), keeps your context window clean, and profiles stage bottlenecks automatically (with optional PR-ready Mermaid traces via `trace.upsertIn(prBody)`). Cospan dogfoods its own development workflows in [`.cospan/flows/`](.cospan/flows/).
 
-**Resume a halted flow** with `cospan flow continue <flow-id> --prompt "Keep the existing API" --wait`. The coder and evaluator both receive the decision. After a review exhausts its budget, `--prompt` alone grants one more fix even if delivery succeeded. Use `--extra-rounds 2` to grant two fixes. For a failed step, retry with `cospan flow continue <flow-id> --wait`.
-
-The script runs again with its original task. Completed turns reuse saved sessions under the same flow ID, so keep any other JavaScript side effects safe to repeat. After editing the entry file, use `--from <stage>` with the **old** name of the first changed stage. Replay reuses only the steps before it. Extending a review also reruns downstream steps, including any previous delivery. Inspect the full history with `cospan flow trace <flow-id>`.
+**Resume a halted or failed flow** with `cospan flow continue <flow-id> --prompt "Keep the existing API" --wait` (or omit `--prompt` to retry a failed step, and add `--extra-rounds N` when a flow halted at an exhausted `refine()` stage). Both coder and evaluator receive the decision, and completed prior turns reuse their saved sessions under the same flow ID (keep other JS side effects idempotent). If the flow script changed or the flow already completed past its final stage, start a new flow or continue a child job directly with `cospan continue --id <job-id>`. Inspect the full history with `cospan flow trace <flow-id>`.
 
 `refine()` uses `revise` for all fixable defects, including P0 security and data-loss bugs. It reserves `blocked` for external issues such as missing authorization or a human decision. Set `allowBlocked: false` to accept only `pass` and `revise`.
 

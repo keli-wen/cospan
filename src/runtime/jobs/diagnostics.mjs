@@ -88,28 +88,31 @@ function buildFlowRecoveryHint(job) {
       requires_user_confirmation: true,
       suggested_timeout: suggested,
       at_timeout_ceiling: atCeiling,
-      continue: null,
+      continue: `cospan flow continue ${job.id} --timeout ${suggested}`,
       restart: null,
       rerun: `cospan flow ${flowTarget} --timeout ${suggested} --prompt "..."`,
       note: atCeiling
         ? `Flow timed out at the ${MAX_BACKGROUND_TIMEOUT} hard ceiling; inspect workspace ` +
-          `changes and \`cospan flow trace ${job.id}\` before rerunning.`
-        : `Flow timed out; inspect workspace changes and \`cospan flow trace ${job.id}\` ` +
-          `before rerunning with a larger timeout (suggested: ${suggested}).`,
+          `changes and \`cospan flow trace ${job.id}\`, then resume with ` +
+          `\`cospan flow continue ${job.id}\` or rerun.`
+        : `Flow timed out; inspect workspace changes and \`cospan flow trace ${job.id}\`, ` +
+          `then resume with \`cospan flow continue ${job.id} --timeout ${suggested}\` or rerun.`,
     };
   }
   if (job.reason === 'blocked') {
     return {
       inspect: `cospan result ${job.id}; cospan flow trace ${job.id}`,
-      continue: null,
+      continue: `cospan flow continue ${job.id} --prompt "..."`,
       restart: null,
       rerun: `cospan flow ${flowTarget} --prompt "..."`,
-      note: 'Inspect the blocker report and resolve the blocker before rerunning the flow.',
+      note:
+        `Inspect the blocker report, then resume with \`cospan flow continue ${job.id} ` +
+        '--prompt "..."` or start a new flow.',
     };
   }
   return {
     inspect: `git status --short; git diff; cospan flow trace ${job.id}`,
-    continue: null,
+    continue: `cospan flow continue ${job.id}`,
     restart: null,
     rerun: `cospan flow ${flowTarget} --prompt "..."`,
   };
@@ -235,7 +238,10 @@ function defaultFailureReason(status) {
 
 function nonDoneSummary(status, reason) {
   if (status === 'attention' && reason === 'blocked') {
-    return 'Flow halted on a blocker; inspect the blocker report before rerunning.';
+    return (
+      'Flow halted on a blocker; inspect the blocker report and resume with ' +
+      '`cospan flow continue`.'
+    );
   }
   if (status === 'attention') {
     return 'Timeout with a resumable conversation; ask the user whether to continue.';

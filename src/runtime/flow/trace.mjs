@@ -120,6 +120,23 @@ export function createFlowTrace({
       flush();
       return normalized;
     },
+    recordResume(res, at = resumedAt) {
+      if (!res) return null;
+      const stage = res.prompt ? 'override' : 'resume';
+      const extra = res.extraRounds ? ` (+${res.extraRounds} rounds)` : '';
+      const targetStage = res.stage || 'flow';
+      const ts = at || new Date().toISOString();
+      return api.record({
+        stage,
+        role: 'host',
+        target: 'host',
+        resumeStage: targetStage,
+        checkpointIndex: res.index,
+        startedAt: ts,
+        finishedAt: ts,
+        summary: `Host ${stage} at ${targetStage}${extra}`,
+      });
+    },
     finish(ts = new Date().toISOString(), { flush: shouldFlush = true } = {}) {
       finishedAt = ts;
       if (shouldFlush) flush();
@@ -142,21 +159,6 @@ export function createFlowTrace({
       return renderTraceFooter(api.toJSON());
     },
   };
-  if (resume) {
-    const stage = resume.prompt ? 'override' : 'resume';
-    const extra = resume.extraRounds ? ` (+${resume.extraRounds} rounds)` : '';
-    api.record({
-      stage,
-      role: 'host',
-      target: 'host',
-      resumeStage: resume.stage || 'flow',
-      checkpointIndex: resume.index,
-      discardSuffix: Boolean(resume.from || resume.extend),
-      startedAt: resumedAt,
-      finishedAt: resumedAt,
-      summary: `Host ${stage} at ${resume.stage || 'flow'}${extra}`,
-    });
-  }
   return api;
 }
 

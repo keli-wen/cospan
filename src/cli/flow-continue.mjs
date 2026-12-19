@@ -15,11 +15,9 @@ import { readTaskPrompt, validateSendTimeout } from './args.mjs';
 
 function resumeOptions(opts) {
   if (opts._.length !== 2) die('flow continue requires <flow-id>');
-  if (opts.foreground && opts.json) die('cannot combine `--foreground` and `--json`');
   if (opts.config || opts.restricted || opts.unrestricted) {
     die('flow continue inherits the original flow permissions and config');
   }
-  if (opts.from !== undefined && !opts.from.trim()) die('--from requires a stage name');
   const extraRounds = Number(opts.extraRounds ?? 0);
   if (
     opts.extraRounds !== undefined &&
@@ -28,7 +26,7 @@ function resumeOptions(opts) {
     die('--extra-rounds must be a positive integer');
   }
   const hasPrompt = opts.prompt !== undefined || opts.promptFile !== undefined || opts.stdin;
-  return { from: opts.from, extraRounds, prompt: hasPrompt ? readTaskPrompt(opts) : null };
+  return { extraRounds, prompt: hasPrompt ? readTaskPrompt(opts) : null };
 }
 
 // Keep the previous attempt recoverable until the new worker's record is published.
@@ -105,8 +103,23 @@ export function continueFlow(opts) {
   spec.resume = planResume(spec, status, options);
   // Compare and claim under the existing trajectory lock before touching any artifacts.
   const backups = new Map();
+  let spawnedPid = null;
   const rollback = () => {
-    for (const [file, backup] of backups) replaceFile(backup, file);
+    if (spawnedPid) {
+      try {
+        process.kill(spawnedPid, 'SIGTERM');
+      } catch {}
+      spawnedPid = null;
+    }
+    for (const [file, backup] of backups) {
+      try {
+        replaceFile(backup, file);
+      } catch (error) {
+        process.stderr.write(
+          `cospan warning: could not restore previous attempt: ${error.message}\n`
+        );
+      }
+    }
   };
   const record = updateState(
     (state) => {
@@ -123,6 +136,7 @@ export function continueFlow(opts) {
       }
       stageRelaunch(current, spec, backups);
       const running = relaunch(current, spec, opts.foreground);
+      if (!opts.foreground) spawnedPid = running.pid;
       state.jobs.splice(index, 1);
       state.jobs.push(running);
       return running;

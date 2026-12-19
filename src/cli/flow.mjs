@@ -154,7 +154,9 @@ function createFlowJobRecord({
 async function executeFlowInProcess({ flowJobId, job, spec, root, signal, trace, rosterFiles }) {
   const flowAbort = new AbortController();
   const ctx = {
-    checkpoint: createCheckpoint(spec),
+    checkpoint: createCheckpoint(spec, {
+      onResume: (resume) => trace?.recordResume?.(resume, job.started_at),
+    }),
     flowId: flowJobId,
     flowName: spec.flow_name,
     cwd: spec.cwd,
@@ -496,6 +498,7 @@ export async function cmdFlow(opts) {
   }
   if (opts.wait && opts.json) die('cannot combine `--wait` and `--json`');
   if (opts.wait && opts.foreground) die('cannot combine `--wait` and `--foreground`');
+  if (opts.foreground && opts.json) die('cannot combine `--foreground` and `--json`');
   validatePermissionsFlags(opts);
   const created = first === 'continue' ? continueFlow(opts) : startFlow(opts, first);
   const { root, cwd, timeout, flow_name: name, flow_file: file } = created.spec;

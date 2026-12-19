@@ -90,6 +90,14 @@
         wanted.add(state.view);
         for (const id of state.pageDetailIds) wanted.add(id);
       }
+      for (const [id, prev] of prevStatuses) {
+        if (wanted.has(id) || !state.details.has(id)) continue;
+        const job = this.board.actions.findJob(id);
+        if (job && prev?.started_at !== job.started_at) {
+          state.details.delete(id);
+          this.board.cards.renderCardById(id);
+        }
+      }
       for (const id of wanted) {
         const job = this.board.actions.findJob(id);
         if (!job || job.placeholder) {

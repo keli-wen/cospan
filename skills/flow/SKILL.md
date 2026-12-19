@@ -8,12 +8,12 @@ description: Programmable cross-harness workflows via cospan (`cospan_flow` MCP 
 Run saved flows — workspace-first (`<workspace>/.cospan/flows/<name>/flow.mjs`, default for repo workflows and shadowing global `~/.cospan/flows/<name>/flow.mjs`, or single-file `<name>.mjs`) — or pass an explicit `.mjs` file / flow directory path via `cospan_flow` (preferred) or CLI:
 
 - **MCP**: `cospan_flow({ cwd, flow: "<name-or-path>", prompt: "<prompt>" })` -> `cospan_wait({ cwd, id: "<flow-id>", timeout: "30m" })`
-- **Resume**: `cospan_flow({ cwd, continue: "<flow-id>", prompt: "<decision>" })` (optional `extra_rounds` and `from`)
+- **Resume**: `cospan_flow({ cwd, continue: "<flow-id>", prompt: "<decision>" })` (optional `extra_rounds` and `timeout`)
 - **CLI fallback**: `node "<skill-dir>/../../bin/cospan.mjs" flow <name-or-path> --prompt "<prompt>"` -> `node "<skill-dir>/../../bin/cospan.mjs" wait <flow-id> --timeout 30m` (profile: `node "<skill-dir>/../../bin/cospan.mjs" flow trace [<flow-id>] [--markdown|--json]`)
 
 ## Resume a flow
 
-Use `cospan flow continue <flow-id> [--prompt "<decision>"] [--extra-rounds <n>] [--from <stage>] [--wait]` to retry a failed step or resume review in the same trace. A decision goes to the coder and evaluator. After review exhausts its budget, `--prompt` alone grants one more fix even if delivery succeeded. The script runs again with the original task, reusing checkpointed sessions. Keep other JS side effects idempotent. After editing the entry file, pass the old name of the first changed stage to `--from`. Extending a review also reruns downstream stages, including delivery.
+Use `cospan flow continue <flow-id> [--prompt "<decision>"] [--extra-rounds <n>] [--wait]` to retry an interrupted step or resume a flow that halted on `blocked` or an exhausted `refine()` stage under the same flow ID. A decision goes to both coder and evaluator, and completed turns reuse their checkpointed sessions (keep other JS side effects idempotent). If the flow script changed or the flow already completed past its final stage, start a new flow or continue a child job directly with `cospan continue --id <job-id>`.
 
 ## Four Orthogonal Primitives (`import { agent, synthesize, orchestrate, refine } from 'cospan/flow'`)
 

@@ -77,12 +77,14 @@ test('diagnostics & restart handle blocked flow jobs accurately without restart 
     assert.equal(parsed.reason, 'blocked');
     assert.doesNotMatch(parsed.summary, /Timeout with a resumable/);
     assert.match(parsed.summary, /blocker/i);
+    assert.equal(parsed.recovery.continue, `cospan flow continue ${flowId} --prompt "..."`);
     assert.equal(parsed.recovery.restart, null);
     assert.match(parsed.recovery.rerun, /cospan flow .*blocked-diag\.mjs/);
 
     const restartRes = runFlowCospan(['restart', flowId], { cwd: repo });
     assert.notEqual(restartRes.code, 0);
     assert.match(restartRes.stderr, /cannot `restart` flow job/);
+    assert.match(restartRes.stderr, new RegExp(`cospan flow continue ${flowId}`));
 
     const timedOutPacket = diagnosticPacket({
       id: 'flow-timeout-1',
@@ -94,6 +96,10 @@ test('diagnostics & restart handle blocked flow jobs accurately without restart 
       result_file: path.join(repo, 'missing.md'),
       log_file: path.join(repo, 'missing.log'),
     });
+    assert.equal(
+      timedOutPacket.recovery.continue,
+      'cospan flow continue flow-timeout-1 --timeout 20m'
+    );
     assert.equal(timedOutPacket.recovery.restart, null);
     assert.match(timedOutPacket.recovery.rerun, /cospan flow demo --timeout 20m/);
     const obsDirect = readTerminalObservation(

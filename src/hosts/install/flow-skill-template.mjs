@@ -126,13 +126,12 @@ function renderPrimitivesBody() {
   return (
     `## Resume a flow\n\n` +
     `Use \`cospan flow continue <flow-id> [--prompt "<decision>"] [--extra-rounds <n>] ` +
-    `[--from <stage>] [--wait]\` to retry a failed step or resume review in the same trace. ` +
-    `A decision goes to the coder and evaluator. After review exhausts its budget, ` +
-    `\`--prompt\` alone grants one more fix even if delivery succeeded. ` +
-    `The script runs again with the original task, reusing checkpointed sessions. Keep ` +
-    `other JS side effects idempotent. After editing the entry file, pass the old name of ` +
-    `the first changed stage to \`--from\`. Extending a review also reruns downstream stages, ` +
-    `including delivery.\n\n` +
+    `[--wait]\` to retry an interrupted step or resume a flow that halted on \`blocked\` or ` +
+    `an exhausted \`refine()\` stage under the same flow ID. A decision goes to both coder and ` +
+    `evaluator, and completed turns reuse their checkpointed sessions (keep other JS side ` +
+    `effects idempotent). If the flow script changed or the flow already completed past its ` +
+    `final stage, start a new flow or continue a child job directly with ` +
+    `\`cospan continue --id <job-id>\`.\n\n` +
     `## Four Orthogonal Primitives ` +
     `(\`import { agent, synthesize, orchestrate, refine } from 'cospan/flow'\`)\n\n` +
     `Mapped directly to Anthropic's effective agent workflow patterns:\n\n` +
@@ -197,7 +196,8 @@ export function renderAgyFlowSkill({
       `- Start & collect in one command (\`WaitMsBeforeAsync: 500\`, then end turn): ` +
       `\`${cmd} flow <name-or-path> --wait --prompt "<prompt>"\` (keeps the flow worker alive ` +
       `inside Antigravity's Windows Job Object and exits with the report + bottleneck footer; ` +
-      `never split \`flow\` and \`wait\` across separate \`run_command\` calls on Windows)\n` +
+      `never split \`flow\` / \`flow continue\` and \`wait\` across separate \`run_command\` ` +
+      `calls on Windows — pass \`--wait\` on \`${cmd} flow continue <flow-id> --wait\` too)\n` +
       `- Peek or cancel tree: \`${cmd} observe <flow-id>\` / \`${cmd} cancel <flow-id>\`\n` +
       `- Stage profile & PR diagram: \`${cmd} flow trace [<flow-id>] [--markdown|--json]\`\n\n`
     : `## Launch & Collect (Detached, Zero Polling)\n\n` +
@@ -232,7 +232,7 @@ export function renderCodexFlowSkill({ cospanBin = COSPAN_BIN_PATH } = {}) {
     `- **MCP**: \`cospan_flow({ cwd, flow: "<name-or-path>", prompt: "<prompt>" })\` -> ` +
     `\`cospan_wait({ cwd, id: "<flow-id>", timeout: "30m" })\`\n` +
     `- **Resume**: \`cospan_flow({ cwd, continue: "<flow-id>", prompt: "<decision>" })\` ` +
-    `(optional \`extra_rounds\` and \`from\`)\n` +
+    `(optional \`extra_rounds\` and \`timeout\`)\n` +
     `- **CLI fallback**: \`${cmd} flow <name-or-path> --prompt "<prompt>"\` -> ` +
     `\`${cmd} wait <flow-id> --timeout 30m\` (profile: \`${cmd} flow trace [<flow-id>] ` +
     `[--markdown|--json]\`)\n\n` +

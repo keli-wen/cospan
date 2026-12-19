@@ -22,10 +22,6 @@ export const FLOW_MCP_TOOL = {
         type: 'string',
         description: 'Resume a halted or failed flow by ID, reusing completed steps.',
       },
-      from: {
-        type: 'string',
-        description: 'With continue, rerun from this stage. Required after flow source changes.',
-      },
       extra_rounds: {
         type: 'integer',
         minimum: 1,
@@ -79,10 +75,15 @@ function continuationArgs(args) {
   const id = String(args.continue || '').trim();
   if (!id || args.flow || args.list || args.trace || args.restricted !== undefined) return null;
   const cliArgs = ['flow', 'continue', '--json'];
-  if (args.prompt !== undefined) cliArgs.push('--stdin');
-  if (args.timeout !== undefined) cliArgs.push('--timeout', String(args.timeout));
-  if (args.from !== undefined) cliArgs.push('--from', String(args.from));
-  if (args.extra_rounds !== undefined) cliArgs.push('--extra-rounds', String(args.extra_rounds));
+  if (args.prompt !== undefined && args.prompt !== null && String(args.prompt).trim() !== '') {
+    cliArgs.push('--stdin');
+  }
+  if (args.timeout !== undefined && args.timeout !== null && String(args.timeout).trim() !== '') {
+    cliArgs.push('--timeout', String(args.timeout));
+  }
+  if (args.extra_rounds !== undefined && args.extra_rounds !== null) {
+    cliArgs.push('--extra-rounds', String(args.extra_rounds));
+  }
   return [...cliArgs, '--', id];
 }
 
@@ -101,12 +102,11 @@ export async function runFlowMcpTool(runCliAsync, formatTextOutcome, cospanBin, 
   };
   if (args.continue !== undefined) {
     const cliArgs = continuationArgs(args);
-    if (!cliArgs)
-      return flowError('Pass continue with only prompt, from, extra_rounds or timeout.');
+    if (!cliArgs) return flowError('Pass continue with only prompt, extra_rounds or timeout.');
     return launch(cliArgs);
   }
-  if (args.from !== undefined || args.extra_rounds !== undefined) {
-    return flowError('from and extra_rounds require continue.');
+  if (args.extra_rounds !== undefined && args.extra_rounds !== null) {
+    return flowError('extra_rounds requires continue.');
   }
   if (args.list) {
     const res = await runCliAsync(cospanBin, ['flow', 'list', '--json'], { cwd, env });

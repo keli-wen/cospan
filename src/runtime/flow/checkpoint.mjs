@@ -26,71 +26,60 @@ function readCheckpoint(file, id) {
   return data;
 }
 
-function resumeIndex(steps, status, from, requestExtension) {
-  if (from) {
-    const index = steps.findIndex((s) => s.stage === from);
-    if (index < 0) throw new Error(`Unknown --from stage "${from}" in this checkpoint.`);
-    const gap = steps.slice(0, index).find((s) => !s.done);
-    if (gap) throw new Error(`Cannot replay unfinished stage "${gap.stage}" before --from.`);
-    return index;
-  }
+function resumeIndex(steps, status) {
   const failed = steps.findIndex((s) => !s.done);
-  const halted = steps.findLastIndex((s) => s.kind === 'refine' && s.done && s.verdict !== 'pass');
-  // An explicit extension can reopen a review even after a delivery report.
-  if (requestExtension && halted >= 0 && steps[failed]?.kind !== 'refine') return halted;
-  if (failed >= 0 && status !== 'done') return failed;
-  // A script can throw between primitive calls, including just after a completed review.
-  if (status !== 'done' && status !== 'attention') return steps.length;
-  if (halted >= 0 && (status === 'attention' || halted === steps.length - 1)) return halted;
-  if (status === 'attention') return steps.length;
-  throw new Error('No halted step to continue. Use --from <stage> to rerun a stage.');
+  if (status !== 'done' && status !== 'attention') {
+    return failed >= 0 ? failed : steps.length;
+  }
+  const lastIndex = steps.length - 1;
+  const last = steps[lastIndex];
+  if (last?.kind === 'refine' && last.done && last.verdict !== 'pass') return lastIndex;
+  throw new Error(
+    'No halted or failed step to continue. Continue a child job with ' +
+      '`cospan continue --id <job-id>` or start a new flow.'
+  );
 }
 
-export function planResume(spec, status, { from, prompt, extraRounds }) {
+export function planResume(spec, status, { prompt, extraRounds }) {
   const { steps, sourceHash: previous } = readCheckpoint(
     checkpointPath(spec.root, spec.id),
     spec.id
   );
   const hash = sourceHash(spec.flow_file);
-  if (hash !== previous && !from) {
-    throw new Error(
-      'Flow source hash changed. Specify --from <stage> to choose a replay boundary.'
-    );
+  if (hash !== previous) {
+    throw new Error('Flow source changed since this run started. Start a new flow instead.');
   }
-  // After an error the prompt guides the retry. After delivery it adjudicates the review.
-  const requestExtension = extraRounds > 0 || (status === 'done' && Boolean(prompt));
-  const index = resumeIndex(steps, status, from, requestExtension);
+  const index = resumeIndex(steps, status);
   const target = steps[index];
   const isRefinement = target?.kind === 'refine';
   if (extraRounds && !isRefinement) {
-    throw new Error('--extra-rounds requires a refine stage.');
+    throw new Error('--extra-rounds requires a halted or failed refine stage.');
   }
-  const extend = !from && isRefinement && target.done;
+  const extend = Boolean(isRefinement && target.done);
   // A failed confirmation may still need the host decision from the preceding fix.
-  if (!from && !extend && spec.resume?.index === index) prompt ??= spec.resume.prompt;
+  if (!extend && spec.resume?.index === index) prompt ??= spec.resume.prompt;
   if (extend && target.verdict === 'revise' && !extraRounds && !prompt) {
     throw new Error('Refinement exhausted. Grant --extra-rounds <n> or supply --prompt.');
   }
-  return { index, stage: target?.stage, from, prompt, extraRounds, extend, sourceHash: hash };
+  return { index, stage: target?.stage, prompt, extraRounds, extend, sourceHash: hash };
 }
 
 function assertMatches(saved, identity) {
   if (Object.keys(identity).some((k) => saved[k] !== identity[k])) {
     throw new Error(
-      `Replay mismatch at "${identity.stage}" (expected "${saved.stage}"). ` +
-        'Use --from <stage> at or before the first change.'
+      `Replay mismatch at "${identity.stage}" (expected "${saved.stage}"). Start a new flow.`
     );
   }
 }
 
 // Reserve in invocation order, not completion order (Promise.all, synthesize).
 // Each save atomically publishes the whole cursor, including any unfinished siblings.
-export function createCheckpoint(spec) {
+export function createCheckpoint(spec, { onResume } = {}) {
   const file = checkpointPath(spec.root, spec.id);
   const hash = sourceHash(spec.flow_file);
   const resume = spec.resume;
   if (resume && hash !== resume.sourceHash) {
-    throw new Error('Flow source hash changed during launch. Retry with --from <stage>.');
+    throw new Error('Flow source changed during launch. Start a new flow instead.');
   }
   const data = resume
     ? readCheckpoint(file, spec.id)
@@ -101,27 +90,24 @@ export function createCheckpoint(spec) {
   const save = () => atomicJSON(file, data);
   if (!resume) save();
 
-  function enter(identity) {
+  function enter(identity, { deferSave = false } = {}) {
     const { stage } = identity;
     const ordinal = (counts.get(stage) || 0) + 1;
     counts.set(stage, ordinal);
     const index = cursor++;
     const boundary = resume?.index === index;
-    if (boundary && resume.from) {
-      // --from names the first discarded checkpoint. Only the reused prefix must match.
-      steps.length = index;
-      data.sourceHash = hash;
-    }
     const saved = steps[index];
     if (saved) assertMatches(saved, { ...identity, ordinal });
     const step = saved || { ...identity, ordinal, index, done: false };
     steps[index] = step;
-    if (boundary && resume.extend) {
-      steps.length = index + 1;
-      step.done = false;
-      step.overrideThrough = step.rounds;
+    if (boundary) {
+      onResume?.({ ...resume, stage });
+      if (resume.extend) {
+        step.done = false;
+        step.overrideThrough = step.rounds;
+      }
     }
-    if (!step.done) save();
+    if (!step.done && !deferSave) save();
     return { step, resume: boundary ? resume : null };
   }
 
@@ -138,12 +124,15 @@ export function createCheckpoint(spec) {
 
 export function beginRefinement(ctx, stage, session, evaluator, maxRounds) {
   if (!ctx.checkpoint) return { maxRounds };
-  const { step, resume } = ctx.checkpoint.enter({
-    stage,
-    kind: 'refine',
-    inputJobId: session.jobId,
-    evaluator: evaluator.target || 'js',
-  });
+  const { step, resume } = ctx.checkpoint.enter(
+    {
+      stage,
+      kind: 'refine',
+      inputJobId: session.jobId,
+      evaluator: evaluator.target || 'js',
+    },
+    { deferSave: true }
+  );
   step.turns ||= {};
   let limit = step.maxRounds ?? maxRounds;
   if (resume?.extend) limit = Math.max(limit + resume.extraRounds, step.rounds + 1);
@@ -201,7 +190,7 @@ export function hydrateSession(step, args, buildSession) {
     step.cwd !== resolved.cwd ||
     job.conversation_id !== step.sessionId
   ) {
-    throw new Error(`Missing or incompatible checkpoint job "${step.jobId}". Use --from <stage>.`);
+    throw new Error(`Missing or incompatible checkpoint job "${step.jobId}". Start a new flow.`);
   }
   const rawText = readTextRetry(job.result_file);
   const cleanText = stripDeliverableFooter(rawText);
@@ -209,9 +198,7 @@ export function hydrateSession(step, args, buildSession) {
   if (resolved.schema !== null) {
     const parsed = extractStructuredJson(cleanText);
     if (!parsed.ok || !validateJsonSchema(parsed.value, resolved.schema).ok) {
-      throw new Error(
-        `Checkpoint job "${job.id}" no longer matches the schema. Use --from <stage>.`
-      );
+      throw new Error(`Checkpoint job "${job.id}" no longer matches the schema. Start a new flow.`);
     }
     data = parsed.value;
   }

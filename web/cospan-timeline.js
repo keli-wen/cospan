@@ -191,13 +191,30 @@
       if (j.traceOnly) {
         return hv(
           'div',
-          { key: j.id, class: 'fp-job', attrs: { title: j.summary } },
+          { key: j.id, class: 'fp-job' },
           hv(
             'div',
-            { class: 'fp-line1' },
-            hv('span', { class: 'fp-label' }, FV.jobLabel(j, lx)),
-            j.event ? null : this.noteV(lx.verdict[j.verdict] || lx.state[j.status]),
-            j.event ? null : this.statusV(this.rowStatus(j))
+            { class: 'fp-row is-ghost', attrs: { title: j.summary } },
+            hv('span', { class: 'px-slot', attrs: { 'aria-hidden': 'true' } }),
+            hv(
+              'span',
+              { class: 'fp-line1' },
+              hv('span', { class: 'fp-label' }, FV.jobLabel(j, lx))
+            ),
+            j.event
+              ? null
+              : hv(
+                  'span',
+                  { class: 'fp-side' },
+                  j.verdict
+                    ? hv(
+                        'span',
+                        { class: 'fp-verdict', data: { v: j.verdict } },
+                        lx.verdict[j.verdict] || j.verdict
+                      )
+                    : this.noteV(lx.state[j.status]),
+                  this.statusV(this.rowStatus(j))
+                )
           )
         );
       }
@@ -306,6 +323,7 @@
       const lx = L();
       const roster = st.roster || [];
       const leadRow = st.rows.findLast((r) => r.job.role === 'lead');
+      const eventRows = st.rows.filter((r) => r.job.event).map((r) => this.jobRowV(model, r));
       const order = (r) => {
         const i = roster.findIndex((w) => w.name === r.job.role);
         return i < 0 ? roster.length : i;
@@ -331,6 +349,7 @@
       });
       const workers = [...activeWorkers, ...ghosts];
       return [
+        ...eventRows,
         leadRow ? this.jobRowV(model, leadRow) : this.ghostRowV(st.lead, lx.lead),
         workers.length ? this.parV('workers', workers) : null,
       ];
@@ -340,7 +359,8 @@
       const { L } = this.board;
 
       const lx = L();
-      const analystRows = st.rows.filter((r) => r.job.role !== 'synthesizer');
+      const analystRows = st.rows.filter((r) => !r.job.event && r.job.role !== 'synthesizer');
+      const eventRows = st.rows.filter((r) => r.job.event).map((r) => this.jobRowV(model, r));
       const synthRow = st.rows.findLast((r) => r.job.role === 'synthesizer');
       const planned = st.analysts || [];
       const analysts = analystRows.map((r, i) =>
@@ -350,6 +370,7 @@
         analysts.push(this.ghostRowV(planned[i], lx.analystN(i + 1)));
       }
       return [
+        ...eventRows,
         analysts.length ? this.parV('analysts', analysts) : null,
         synthRow ? this.jobRowV(model, synthRow) : this.ghostRowV(st.synthesizer, lx.synthesizer),
       ];
@@ -362,7 +383,7 @@
       const { L } = this.board;
 
       const lx = L();
-      const last = st.rows.length ? st.rows[st.rows.length - 1].job : null;
+      const last = st.rows.findLast((r) => !r.job.event)?.job || null;
       const r = last && FV.roundOf(last.stage);
       if (!r || model.flow.status !== 'running') return null;
       const lastOf = (kind) =>
@@ -381,9 +402,6 @@
       const { L } = this.board;
 
       const lx = L();
-      if (st.rows.some((row) => row.job.event)) {
-        return st.rows.map((row) => this.jobRowV(model, row));
-      }
       if (st.kind === 'refine') {
         return st.rows.length
           ? [...st.rows.map((r) => this.jobRowV(model, r)), this.nextRoundV(model, st)]

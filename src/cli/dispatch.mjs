@@ -469,7 +469,8 @@ export async function cmdRestart(opts) {
     const flowTarget = /\s/u.test(rawTarget) ? JSON.stringify(rawTarget) : rawTarget;
     die(
       `cannot \`restart\` flow job ${prev.id}; ` +
-        `rerun with \`cospan flow ${flowTarget} --prompt "..."\``
+        `resume with \`cospan flow continue ${prev.id}\` or start a new run with ` +
+        `\`cospan flow ${flowTarget} --prompt "..."\``
     );
   }
   if (liveJobStatus(prev) === 'running') {

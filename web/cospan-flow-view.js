@@ -217,6 +217,7 @@ const CospanFlowView = {};
         role: k.flow_role || null,
         verdict: (step && step.verdict) || null,
         summary: (step && step.summary) || '',
+        historical: Boolean(step && step.historical),
         spawned: [],
       };
     });
@@ -362,7 +363,7 @@ const CospanFlowView = {};
   function stageState(stageJobs, rows, ended) {
     if (!stageJobs.length) return ended ? 'skipped' : 'predicted';
     if (stageJobs.some(isRunning)) return 'running';
-    const finals = rows.map((r) => r.job).filter((j) => !j.historical);
+    const finals = rows.map((r) => r.job).filter((j) => !j.event && !j.historical);
     const latest = finals[finals.length - 1];
     if (latest?.verdict === 'blocked' || finals.some((j) => j.status === 'attention'))
       return 'blocked';
@@ -382,13 +383,9 @@ const CospanFlowView = {};
 
   function buildFlowModel(flow, kids, graph) {
     const jobs = annotateJobs(flow, kids || [], graph);
-    const resume = jobs.findLast((j) => j.event);
-    if (resume) {
-      for (const j of jobs) j.historical = startMs(j) < startMs(resume);
-    }
     const blocked = guessBlocked(
       flow,
-      jobs.filter((j) => !j.historical)
+      jobs.filter((j) => !j.event && !j.historical)
     );
     const observed = observedStages(jobs);
     const plan = graph && Array.isArray(graph.plan) && graph.plan.length ? graph.plan : null;
@@ -447,7 +444,8 @@ const CospanFlowView = {};
     const max = Number.isInteger(st.max) ? st.max : null;
     if (st.state === 'predicted' || st.state === 'skipped')
       return max !== null ? L.maxFix(max) : '';
-    const last = st.jobs[st.jobs.length - 1];
+    const last = st.jobs.findLast((j) => !j.event);
+    if (!last) return '';
     const round = (roundOf(last.stage) || { n: 0 }).n;
     if (st.state === 'running') {
       if (max === null) return '';
@@ -478,9 +476,9 @@ const CospanFlowView = {};
   function synthSummary(st, L) {
     const n =
       (st.analysts && st.analysts.length) ||
-      st.jobs.filter((j) => !j.event && j.role !== 'synthesizer').length;
+      st.jobs.filter((j) => !j.event && !j.historical && j.role !== 'synthesizer').length;
     if (st.state === 'running') {
-      const sj = st.jobs.find((j) => j.role === 'synthesizer');
+      const sj = st.jobs.findLast((j) => j.role === 'synthesizer');
       return sj && isRunning(sj) ? L.synthMerging : L.synthRunning(n);
     }
     return L.synthDone(n);
@@ -513,7 +511,7 @@ const CospanFlowView = {};
       const stages = new Set(run.map((j) => stageBase(j.stage)));
       if (stages.size > 1) return { text: L.posStages(stages.size) };
       if (run.length) return { text: L.posRunning(whereOf(run[run.length - 1], L)) };
-      const last = model.jobs[model.jobs.length - 1];
+      const last = model.jobs.findLast((j) => !j.event);
       return { text: last ? L.posAfter(whereOf(last, L)) : L.posStarting };
     }
     if (model.blocked) return { text: L.posBlocked(whereOf(model.blocked, L)), alert: true };

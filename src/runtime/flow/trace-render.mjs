@@ -122,7 +122,6 @@ export function normalizeStep(raw) {
     stage,
     group: raw.resumeStage ? `${stage} → ${raw.resumeStage}` : stageGroupName(stage),
     ...(raw.resumeStage ? { resumeStage: raw.resumeStage } : {}),
-    ...(raw.discardSuffix ? { discardSuffix: true } : {}),
     ...(Number.isInteger(raw.checkpointIndex) ? { checkpointIndex: raw.checkpointIndex } : {}),
     groupId: raw.groupId ? String(raw.groupId) : null,
     role: raw.role || null,
@@ -203,28 +202,36 @@ function groupContiguousSteps(steps) {
 }
 
 // A retry can reuse completed siblings on either side of the failed checkpoint.
-// Only --from and refinement extensions discard the entire suffix.
-function activeTraceSteps(steps) {
-  let active = [];
-  for (const [index, step] of steps.entries()) {
-    if (!step.resumeStage) {
-      active.push(step);
-      continue;
+// Only prior steps whose checkpoint (or stage group for legacy traces) ran again are superseded.
+export function supersededStepIndices(steps) {
+  const superseded = new Set();
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    if (!step.resumeStage) continue;
+    const rerunIndices = new Set();
+    const rerunGroups = new Set();
+    for (let j = i + 1; j < steps.length && !steps[j].resumeStage; j++) {
+      if (Number.isInteger(steps[j].checkpointIndex)) rerunIndices.add(steps[j].checkpointIndex);
+      rerunGroups.add(steps[j].group || stageGroupName(steps[j].stage));
     }
-    const rerun = new Set();
-    for (let i = index + 1; i < steps.length && !steps[i].resumeStage; i++) {
-      rerun.add(steps[i].checkpointIndex);
+    for (let k = 0; k < i; k++) {
+      const prior = steps[k];
+      if (prior.resumeStage) continue;
+      const hasIndex =
+        Number.isInteger(prior.checkpointIndex) && Number.isInteger(step.checkpointIndex);
+      const priorGroup = prior.group || stageGroupName(prior.stage);
+      const match = hasIndex
+        ? rerunIndices.has(prior.checkpointIndex)
+        : priorGroup === step.resumeStage && rerunGroups.has(priorGroup);
+      if (match) superseded.add(k);
     }
-    active = active.filter((prior) => {
-      if (prior.checkpointIndex === undefined || step.checkpointIndex === undefined) {
-        return prior.group !== step.resumeStage;
-      }
-      return step.discardSuffix
-        ? prior.checkpointIndex < step.checkpointIndex
-        : !rerun.has(prior.checkpointIndex);
-    });
   }
-  return active;
+  return superseded;
+}
+
+function activeTraceSteps(steps) {
+  const superseded = supersededStepIndices(steps);
+  return steps.filter((step, index) => !step.resumeStage && !superseded.has(index));
 }
 
 // Filter before grouping because adjacent agent calls can share a stage name.

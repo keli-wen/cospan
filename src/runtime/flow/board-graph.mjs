@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { TARGET_MODEL_SHORTCUTS } from '../targets/config.mjs';
 import { readTextRetry } from '../jobs/state-lock.mjs';
+import { supersededStepIndices } from './trace-render.mjs';
 
 const MAX_SOURCE_BYTES = 256 * 1024;
 const MAX_TRACE_STEPS = 120;
@@ -459,7 +460,9 @@ function readTraceSteps(traceFile) {
   try {
     const parsed = JSON.parse(readTextRetry(traceFile));
     const steps = Array.isArray(parsed?.steps) ? parsed.steps : [];
-    return steps.slice(-MAX_TRACE_STEPS).map((s) => ({
+    const superseded = supersededStepIndices(steps);
+    const offset = Math.max(0, steps.length - MAX_TRACE_STEPS);
+    return steps.slice(offset).map((s, index) => ({
       stage: s.stage ? String(s.stage) : null,
       role: s.role || null,
       job_id: s.jobId || null,
@@ -468,6 +471,7 @@ function readTraceSteps(traceFile) {
       started_at: s.startedAt || null,
       status: s.status || null,
       verdict: s.verdict || null,
+      ...(superseded.has(offset + index) ? { historical: true } : {}),
       summary: clip(s.summary, SUMMARY_MAX_CHARS),
     }));
   } catch {

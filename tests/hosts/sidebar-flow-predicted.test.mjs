@@ -141,7 +141,7 @@ export default async ({ prompt }) => {
       { id: orchId, target: 'flow', status: 'running', caller_match: true },
       kid(orchId, 'lead-1', {
         target: 'agy',
-        model: 'gemini-4-helium',
+        model: 'gemini-helium',
         effort: 'xhigh',
         flow_stage: 'implement',
         flow_role: 'lead',
@@ -163,7 +163,7 @@ export default async ({ prompt }) => {
     originStage: 'implement',
     contStage: 'verify',
     summaryRe: /implement (主控|lead)/,
-    label: '4-helium · xhigh',
+    label: 'helium · xhigh',
     wrongIconSel: ['implement', '.fp-par .fp-row .px-slot'],
   });
 });

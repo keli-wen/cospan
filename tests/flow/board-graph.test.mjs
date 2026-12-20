@@ -284,7 +284,7 @@ test('flow view selects only the lead job for orchestrate session origins', () =
     {
       id: 'lead-1',
       target: 'agy',
-      model: 'gemini-4-helium',
+      model: 'gemini-helium',
       effort: 'xhigh',
       status: 'done',
       flow_id: 'flow-s',
@@ -298,7 +298,7 @@ test('flow view selects only the lead job for orchestrate session origins', () =
   const orchModel = FV.buildFlowModel(flow, orchJobs, { plan: orchPlan, steps: [] });
   assert.deepEqual(plain(FV.sessionOriginAgent(orchModel, 'implement')), {
     target: 'agy',
-    model: 'gemini-4-helium',
+    model: 'gemini-helium',
     effort: 'xhigh',
   });
   assert.equal(

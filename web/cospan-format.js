@@ -36,16 +36,36 @@
     return `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
+  const EMBEDDED_EFFORT_PREFIX_RE = /^(?:gemini-|claude-)/i;
+  const EMBEDDED_EFFORT_SUFFIX_RE = /^(.*)-(low|medium|high|xhigh)$/i;
+
   function shortModelLabel(model, effort) {
     const base = String(model || '').trim();
-    if (!base) return effort ? `default · ${effort}` : 'default';
-    const compact = base
+    const eff = String(effort || '').trim();
+    if (!base) return eff ? `default · ${eff}` : 'default';
+    let stem = base;
+    let shownEffort = eff;
+    if (EMBEDDED_EFFORT_PREFIX_RE.test(base)) {
+      const m = EMBEDDED_EFFORT_SUFFIX_RE.exec(base);
+      if (m && EMBEDDED_EFFORT_PREFIX_RE.test(m[1])) {
+        stem = m[1];
+        if (!shownEffort) shownEffort = m[2].toLowerCase();
+      }
+    }
+    const compact = stem
       .replace(/^gemini-/, '')
       .replace(/^deepseek-/, '')
       .replace(/^claude-/, '')
       .replace(/^gpt-/, '')
       .replace(/^grok-/, '');
-    if (effort && !compact.endsWith(`-${effort}`)) return `${compact} · ${effort}`;
+    if (shownEffort) {
+      const suffix = `-${shownEffort.toLowerCase()}`;
+      if (compact.toLowerCase().endsWith(suffix)) {
+        const trimmed = compact.slice(0, -suffix.length);
+        return trimmed ? `${trimmed} · ${shownEffort}` : compact;
+      }
+      return `${compact} · ${shownEffort}`;
+    }
     return compact;
   }
 

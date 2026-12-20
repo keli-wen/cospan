@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
 import { scanFlowPlan } from '../../src/runtime/flow/board-graph.mjs';
+import { ROOT_DIR } from '../helpers/paths.mjs';
 import { jobListing, settle, withBoardDom } from '../helpers/board-dom.mjs';
 
 async function assertPredictedGhosts({
@@ -162,4 +166,20 @@ export default async ({ prompt }) => {
     label: '4-helium · xhigh',
     wrongIconSel: ['implement', '.fp-par .fp-row .px-slot'],
   });
+});
+
+test('shortModelLabel unifies embedded agy effort suffixes with separate efforts', () => {
+  const sandbox = { CospanUI: {} };
+  const src = fs.readFileSync(path.join(ROOT_DIR, 'web', 'cospan-format.js'), 'utf8');
+  vm.runInNewContext(src, sandbox);
+  const { shortModelLabel } = sandbox.CospanUI.format;
+  assert.equal(shortModelLabel('gemini-4-neon-high', 'high'), '4-neon · high');
+  assert.equal(shortModelLabel('gemini-4-neon-high', null), '4-neon · high');
+  assert.equal(shortModelLabel('gemini-4-neon', 'high'), '4-neon · high');
+  assert.equal(shortModelLabel('gemini-helium-xhigh', 'xhigh'), 'helium · xhigh');
+  assert.equal(shortModelLabel('gemini-helium-medium', null), 'helium · medium');
+  assert.equal(shortModelLabel('claude-opus-5-5-medium', null), 'opus-5-5 · medium');
+  assert.equal(shortModelLabel('gpt-6.3-astra', 'high'), '6.3-astra · high');
+  assert.equal(shortModelLabel('qwen-max', null), 'qwen-max');
+  assert.equal(shortModelLabel('', 'high'), 'default · high');
 });

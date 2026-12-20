@@ -4,6 +4,7 @@ Versioned release notes and visual release overviews live here.
 
 ## Releases
 
+- **[v0.2.6](v0.2.6.md)** — Checkpointed `cospan flow continue` resume & narrower `blocked` verdicts, native Oh My Pi (`omp`) Agent Hub adapter, Gemini Helium default (`agy`) & Codex `persistent` effort with explicit `120m` ceiling contract, user-global `defaultEnv`/`env`, configurable `maxRetainedJobs` retention, and refreshed README/config docs.
 - **[v0.2.5](v0.2.5.md)** — Modularized `web/` sidebar with bounded UI/font scaling (`Auto / 100%–150%`) and `preview:ui`, extensionless Windows Node `.cmd` shim unwrapping, Windows DSH ACL sandbox diagnostics, and side-effect-free `sync:bundles`.
 - **[v0.2.4](v0.2.4.md)** — Standalone npm CLI and Flow library, PATH-aware CLI discovery, Windows job recovery, loopback proxy handling and Codex Astra 6.3.
 - **[v0.2.3](v0.2.3.md)** — Unified `Session | All` sidebar with workspace-pinned repo accordion & cross-repo tracking, macOS `agy` startup serialization, monotonic Linux `/proc` process identity, native Codex `max`/`ultra` efforts, safe DSH route metadata preservation, atomic `sidecar.json` install, and split `dev-backend`/`dev-misc` workflows.

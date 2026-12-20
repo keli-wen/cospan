@@ -1,6 +1,6 @@
 {
   "name": "cospan",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Delegate tasks across Codex, Claude Code, Antigravity, DeepSeek Harness, and Grok Build via the CLI, host plugin, MCP server, or cospan-flow.",
   "type": "module",
   "exports": {

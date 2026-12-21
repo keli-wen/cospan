@@ -12,11 +12,12 @@ import { DEFAULT_ASK_TIMEOUT, die, durationToMs } from '../runtime/jobs/contract
 import {
   pickExplicitPermission,
   readTaskPrompt,
+  validateOutputPath,
   validatePermissionsFlags,
   validateSendTimeout,
 } from './args.mjs';
 import { liveJobStatus, loadState, repoRoot, resolveJob } from '../runtime/jobs/store.mjs';
-import { formatCliFailure } from '../runtime/jobs/diagnostics.mjs';
+import { emitDeliverable, formatCliFailure } from '../runtime/jobs/diagnostics.mjs';
 import { launchDetachedJob } from '../runtime/jobs/worker.mjs';
 import { processTable, stopExecution } from '../runtime/jobs/process-tree.mjs';
 import { consumeCachedUpdateNotice, triggerBackgroundUpdateCheck } from './update-check.mjs';
@@ -32,14 +33,15 @@ function validateWaitFlags(opts) {
   if (opts.wait && opts.json) {
     die('cannot combine `--wait` and `--json`');
   }
+  validateOutputPath(opts.output);
 }
 
-async function waitForLaunchedJob(record, { root, timeout, detail }) {
+async function waitForLaunchedJob(record, { root, timeout, detail, outputPath = null }) {
   process.stderr.write(`[cospan] job ${record.id} started (${detail})\n`);
   // Keep the command alive past the worker's hard timeout so hard_timeout -> attention (exit 5)
   // finishes recording before the command exits (prevents Windows Job Object premature reaping).
   const budget = durationToMs(timeout) + WAIT_TEARDOWN_GRACE_MS;
-  return waitForSingleJob(record.id, { root, budget, cancelOnSignal: true });
+  return waitForSingleJob(record.id, { root, budget, cancelOnSignal: true, outputPath });
 }
 
 function maybeEmitUpdateNotice(config) {
@@ -81,7 +83,12 @@ export async function cmdSend(opts) {
     (record.effort ? `, effort=${record.effort}` : '');
 
   if (opts.wait) {
-    return waitForLaunchedJob(record, { root, timeout, detail: summary });
+    return waitForLaunchedJob(record, {
+      root,
+      timeout,
+      detail: summary,
+      outputPath: opts.output || null,
+    });
   }
 
   if (opts.json) {
@@ -306,6 +313,7 @@ async function executeForegroundAsk(driver, binary, inv, options) {
 export async function cmdAsk(opts) {
   if (!opts.to) die('`ask` requires `--to <agy|codex|claude|dsh|grok>`');
   validatePermissionsFlags(opts);
+  validateOutputPath(opts.output);
   const driver = getDriver(opts.to);
   const binary = resolveTargetBinary(driver.id);
   if (!binary) {
@@ -353,7 +361,7 @@ export async function cmdAsk(opts) {
       (resolvedCfg.effort ? ` effort=${resolvedCfg.effort}` : '') +
       ` permissions=${permissions} duration=${elapsed}s\n`
   );
-  process.stdout.write((parsed.response || '').trimEnd() + '\n');
+  emitDeliverable((parsed.response || '').trimEnd() + '\n', opts.output || null);
 }
 
 function resolveContinuationSourceJob(opts, root) {
@@ -431,7 +439,12 @@ export async function cmdContinue(opts) {
 
   const detail = `continuing ${prev.id} on ${record.target}, session=${record.conversation_id}`;
   if (opts.wait) {
-    return waitForLaunchedJob(record, { root: repoRoot(targetCwd), timeout, detail });
+    return waitForLaunchedJob(record, {
+      root: repoRoot(targetCwd),
+      timeout,
+      detail,
+      outputPath: opts.output || null,
+    });
   }
 
   if (opts.json) {
@@ -501,6 +514,7 @@ export async function cmdRestart(opts) {
       root: repoRoot(targetCwd),
       timeout,
       detail: `restarted ${prev.id} on ${record.target}`,
+      outputPath: opts.output || null,
     });
   }
   process.stdout.write(

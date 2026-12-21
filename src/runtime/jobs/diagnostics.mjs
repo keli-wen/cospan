@@ -18,6 +18,7 @@ import {
   resolveJob,
 } from './store.mjs';
 import { fileExistsRetry, readTextRetry } from './state-lock.mjs';
+import { writeOutputFile } from '../file-io.mjs';
 
 export const CRASH_SANDBOX_HINT =
   'The worker pid is not visible from this process. If the job was started from an ' +
@@ -304,21 +305,34 @@ export function readTerminalObservation(job, status) {
   return boundSnapshot(snapshot);
 }
 
-function writeStoredJobDeliverable(job, status, body) {
+function formatStoredJobDeliverable(job, status, body) {
   const accessLabel = job.readonly ? 'readonly' : 'writable';
   let resumeCmd = null;
   try {
     resumeCmd = getDriver(job.target).humanResumeCommand?.(job.conversation_id, job.id) || null;
   } catch {}
-  process.stdout.write(
+  return (
     `# Job ${job.id} (target=${job.target}, ${accessLabel}, status=${status}` +
-      (job.reason === PID_REUSED_ERROR.reason ? `, reason=${job.reason}` : '') +
-      (job.conversation_id ? `, session=${job.conversation_id}` : '') +
-      `)\n` +
-      (resumeCmd ? `<!-- interactive_resume: ${resumeCmd} -->\n` : '') +
-      `\n`
+    (job.reason === PID_REUSED_ERROR.reason ? `, reason=${job.reason}` : '') +
+    (job.conversation_id ? `, session=${job.conversation_id}` : '') +
+    `)\n` +
+    (resumeCmd ? `<!-- interactive_resume: ${resumeCmd} -->\n` : '') +
+    `\n` +
+    body
   );
-  process.stdout.write(body);
+}
+
+export function emitDeliverable(content, outputPath = null) {
+  if (outputPath) {
+    const written = writeOutputFile(outputPath, content);
+    process.stderr.write(`[cospan] wrote output to ${written.path} (${written.bytes} bytes)\n`);
+    return;
+  }
+  process.stdout.write(content);
+}
+
+function writeStoredJobDeliverable(job, status, body, outputPath = null) {
+  emitDeliverable(formatStoredJobDeliverable(job, status, body), outputPath);
   return body.endsWith('\n');
 }
 
@@ -331,7 +345,7 @@ function writeMissingResultDiagnostics(job, status) {
   if (status === 'crashed') process.stdout.write(`\n${CRASH_SANDBOX_HINT}\n`);
 }
 
-export function writeSettledJobResponse(initialJob, status) {
+export function writeSettledJobResponse(initialJob, status, { outputPath = null } = {}) {
   const job =
     initialJob.status === 'running'
       ? { ...initialJob, ...readFinalStatusMeta(initialJob) }
@@ -345,7 +359,7 @@ export function writeSettledJobResponse(initialJob, status) {
     }
   }
   let trailingNewline = true;
-  if (body !== null) trailingNewline = writeStoredJobDeliverable(job, status, body);
+  if (body !== null) trailingNewline = writeStoredJobDeliverable(job, status, body, outputPath);
   else writeMissingResultDiagnostics(job, status);
   if (status === 'done' && job.warnings) {
     process.stderr.write(
@@ -356,7 +370,10 @@ export function writeSettledJobResponse(initialJob, status) {
   return trailingNewline;
 }
 
-export function renderJobResponse(initial, { observeOnly = false, root = repoRoot() } = {}) {
+export function renderJobResponse(
+  initial,
+  { observeOnly = false, root = repoRoot(), outputPath = null } = {}
+) {
   const resolved = resolveJob(initial.id, root);
   let job = resolved.job;
   const jobRoot = resolved.root;
@@ -378,6 +395,6 @@ export function renderJobResponse(initial, { observeOnly = false, root = repoRoo
     process.exitCode = JOB_EXIT_CODES[status] ?? 1;
     return;
   }
-  writeSettledJobResponse(job, status);
+  writeSettledJobResponse(job, status, { outputPath });
   process.exitCode = JOB_EXIT_CODES[status] ?? 1;
 }

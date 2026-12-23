@@ -38,7 +38,9 @@ test('blocked flow replays completed steps and confirms an override in both sess
   assert.equal(review.rounds, 0);
   const first = f.jobs().find((j) => j.id === simplify.evalJobId);
   const prompt = readFlowJson(first.spec_file).prompt;
-  assert.match(prompt, /P0, BLOCKER, security and data-loss/);
+  assert.match(prompt, /Evaluate the deliverable against the Criteria below/);
+  assert.match(prompt, /optional suggestions do not block pass/);
+  assert.doesNotMatch(prompt, /ALL code or test defects|P0, BLOCKER, security/);
   assert.match(prompt, /"enum":\s*\[\s*"pass",\s*"revise"\s*\]/);
   assert.doesNotMatch(prompt, /"blocked"/);
   const guidance = 'Use option B and retain the audit log';

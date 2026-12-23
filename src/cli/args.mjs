@@ -25,7 +25,10 @@ const VALUE_FLAGS = new Set([
   '--host',
   '--config',
   '--output',
+  '--param',
 ]);
+
+const REPEATABLE_VALUE_FLAGS = new Set(['--param']);
 
 const BOOL_FLAGS = new Set([
   '--readonly',
@@ -77,6 +80,11 @@ function assignBoolFlag(opts, token) {
 
 function assignValueFlag(opts, flag, val) {
   const key = VALUE_FLAG_ALIASES[flag] || flag.slice(2);
+  if (REPEATABLE_VALUE_FLAGS.has(flag)) {
+    if (!Array.isArray(opts[key])) opts[key] = [];
+    opts[key].push(val);
+    return;
+  }
   opts[key] = val;
 }
 
@@ -148,6 +156,13 @@ export function parseCliArgs(argv) {
   }
   if (opts.extraRounds !== undefined && (subcmd !== 'flow' || opts._[0] !== 'continue')) {
     die('--extra-rounds is only available on flow continue');
+  }
+  const flowSub = subcmd === 'flow' ? opts._[0] || '' : '';
+  if (
+    opts.param !== undefined &&
+    (subcmd !== 'flow' || ['list', 'info', 'trace', 'spawn', 'continue'].includes(flowSub))
+  ) {
+    die('--param is only available when launching `cospan flow <name|path>`');
   }
   validateOutputFlag(subcmd, opts);
   return { subcmd, opts };
@@ -246,13 +261,14 @@ export function printHelp() {
     '  cospan cancel <job-id>',
     '  cospan restart <job-id> [--wait] [--timeout <dur>] [--output <p>]',
     '  cospan status [<job-id>]',
-    '  cospan flow <name|path> [--wait] [--foreground] [--restricted|--unrestricted]',
-    '    [--timeout <dur>] [--config <path>] [--json] (--prompt <t> | --prompt-file <p> | --stdin)',
+    '  cospan flow <name|path> [--param <k=v>...] [--wait] [--foreground]',
+    '    [--restricted|--unrestricted] [--timeout <dur>] [--config <path>] [--json]',
+    '    (--prompt <t> | --prompt-file <p> | --stdin)',
     '    (`--restricted` propagates restricted target permissions across child harness turns)',
     '  cospan flow continue <flow-id> [--extra-rounds <n>] [--timeout <dur>]',
     '    [--prompt <guidance> | --prompt-file <path> | --stdin] [--wait | --foreground | --json]',
     '    (resume a halted or failed flow under the same flow ID, reusing completed steps)',
-    '  cospan flow list [--json] | trace [<id>] [--markdown|--json]',
+    '  cospan flow list [--json] | info <name|path> [--json] | trace [<id>] [--markdown|--json]',
     '  cospan flow spawn <worker> [--timeout <dur>] [--json]',
     '    (--prompt <t> | --prompt-file <p> | --stdin)',
     '  cospan config [--init [--global | --workspace | --trajectory] [--force]]',

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { cospanHomeDir } from '../targets/config.mjs';
 import { PACKAGE_ROOT } from '../targets/package-bin.mjs';
+import { normalizeFlowMeta } from './params.mjs';
 
 let importHookRegistered = false;
 
@@ -178,12 +179,27 @@ export function listFlows(workspaceRoot = process.cwd()) {
   return [...wsFlows, ...globalFlows];
 }
 
-export async function loadFlowRunner(flowFile, opts = {}) {
+export async function loadFlowModule(flowFile, opts = {}) {
   await ensureFlowImportHook(opts);
   const mod = await import(pathToFileURL(flowFile).href);
-  const fn = mod?.default;
-  if (typeof fn !== 'function') {
+  const runner = mod?.default;
+  if (typeof runner !== 'function') {
     throw new Error(`Flow module "${flowFile}" must export a default async function.`);
   }
-  return fn;
+  const meta = normalizeFlowMeta(mod?.meta, flowFile);
+  return { runner, meta };
+}
+
+export async function loadFlowRunner(flowFile, opts = {}) {
+  return (await loadFlowModule(flowFile, opts)).runner;
+}
+
+export async function loadFlowMetaSafe(flowFile, opts = {}) {
+  try {
+    await ensureFlowImportHook(opts);
+    const mod = await import(pathToFileURL(flowFile).href);
+    return normalizeFlowMeta(mod?.meta, flowFile);
+  } catch {
+    return null;
+  }
 }

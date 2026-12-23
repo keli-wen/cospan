@@ -27,6 +27,7 @@ const REFINABLE_SESSION_KINDS = new Set(['agent', 'orchestrate', 'refine']);
 const verdicts = (allowBlocked) =>
   allowBlocked ? ['pass', 'revise', 'blocked'] : ['pass', 'revise'];
 const MAX_AUTHOR_SUMMARY_BYTES = 4 * 1024;
+const MAX_TASK_SUMMARY_BYTES = 2 * 1024;
 const MAX_FALLBACK_SUMMARY_BYTES = 160;
 const ERROR_PREVIEW_CHARS = 120;
 
@@ -354,21 +355,13 @@ function validateRefineInputs(session, evaluator, maxRounds) {
     throw new Error('refine(session, options) requires a Session handle.');
   }
   if (session.kind === 'synthesize') {
-    throw new Error(
-      'refine() requires a Session handle from agent.run(), orchestrate(), or refine(), ' +
-        'not a synthesize() result.'
-    );
+    throw new Error('refine() requires a Session handle, not a synthesize() result.');
   }
   if (!REFINABLE_SESSION_KINDS.has(session.kind) || typeof session.continue !== 'function') {
-    throw new Error(
-      'refine() requires the Session returned by awaiting agent.run(), orchestrate(), or refine().'
-    );
+    throw new Error('refine() requires a Session from agent.run(), orchestrate(), or refine().');
   }
   if (typeof evaluator === 'string') {
-    throw new Error(
-      'refine() expected an agent(...) preset or function for `evaluator`, not a string ' +
-        '(pass static rules via `agent(..., { instructions })` or `criteria`).'
-    );
+    throw new Error('refine() expected an agent(...) preset or function, not a string.');
   }
   if (!isAgentPreset(evaluator) && typeof evaluator !== 'function') {
     throw new Error('refine() requires `evaluator` to be an agent(...) preset or JS function.');
@@ -377,19 +370,13 @@ function validateRefineInputs(session, evaluator, maxRounds) {
     throw new Error('refine() `maxRounds` must be a non-negative integer (`>= 0`).');
   }
   if (maxRounds > 0 && !session.sessionId) {
-    throw new Error(
-      `refine() with maxRounds=${maxRounds} requires a resumable Session (missing sessionId); ` +
-        `use maxRounds: 0 for one-shot evaluation.`
-    );
+    throw new Error(`refine() with maxRounds=${maxRounds} requires a resumable Session.`);
   }
 }
 
 function normalizeEvalVerdict(raw, allowBlocked) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    throw new Error(
-      'refine() evaluator must return { pass, summary?, feedback? } or ' +
-        '{ verdict, summary?, feedback? }.'
-    );
+    throw new Error('refine() evaluator must return { pass|verdict, summary?, feedback? }.');
   }
   let verdict;
   if (typeof raw.verdict === 'string') {
@@ -445,6 +432,7 @@ function buildLlmEvalPrompt({
   manifest,
   workCwd,
   criteria,
+  task,
   round,
   maxRounds,
   canResumeEval,
@@ -453,22 +441,25 @@ function buildLlmEvalPrompt({
   guidance,
 }) {
   const cleanCriteria = String(criteria || '').trim();
+  const cleanTask = String(task || '').trim();
   const isConfirm = round > 0;
   let header = isConfirm
     ? `[Refine Evaluation — Confirmation Check ${round}/${maxRounds}]\n` +
-      'Verify whether prior findings were resolved without introducing regressions.'
+      'Reassess against the Criteria below, focusing on prior findings and changes made.'
     : `[Refine Evaluation — Initial Check (up to ${maxRounds} fix round(s) available)]\n` +
-      'Evaluate the work below against the criteria.';
+      'Evaluate the deliverable against the Criteria below.';
   header +=
-    '\nReturn `"pass"` if ready. Return `"revise"` with actionable `feedback` for ALL code or ' +
-    'test defects the coder can fix, including P0, BLOCKER, security and data-loss bugs.';
+    '\n- "pass": the Criteria are satisfied (optional suggestions do not block pass).' +
+    '\n- "revise": unmet Criteria remain that the worker can resolve directly.';
   if (allowBlocked) {
     header +=
-      ' Return `"blocked"` ONLY for external halts the coder cannot fix in code, such as ' +
-      'a missing human decision, missing credentials or authorization, a contradictory spec, ' +
-      'or an unreachable environment.';
+      '\n- "blocked": progress requires an external prerequisite the worker cannot resolve ' +
+      '(e.g. human decision, missing access, or contradictory requirements).';
   }
-  if (!canResumeEval && cleanCriteria) header += `\n\n## Criteria\n${cleanCriteria}`;
+  if (cleanCriteria) header += `\n\n## Criteria\n${cleanCriteria}`;
+  if (!canResumeEval && cleanTask) {
+    header += `\n\n## Task\n${excerpt(cleanTask, MAX_TASK_SUMMARY_BYTES).text}`;
+  }
   if (!canResumeEval && priorEval) {
     header += `\n\n## Prior Findings\n${priorEval.feedback || priorEval.summary}`;
   }
@@ -606,6 +597,7 @@ export async function refine(session, opts = {}) {
       round,
       maxRounds,
       criteria,
+      task: ctx.prompt || '',
       stage,
       groupId,
       workCwd,
@@ -623,7 +615,7 @@ export async function refine(session, opts = {}) {
     const reworkPrompt =
       `[Refine Round ${round + 1}/${maxRounds} — Revision Requested]\n` +
       `Summary: ${lastEval.summary}\n\n` +
-      `Address the following evaluation feedback, verify locally, and report what changed:\n` +
+      `Address the feedback below and report what changed:\n` +
       (lastEval.feedback || lastEval.summary) +
       (guidance ? `\n\n## Host adjudication\n${guidance}` : '');
     const fixStage = fixStageName(stage, round + 1);

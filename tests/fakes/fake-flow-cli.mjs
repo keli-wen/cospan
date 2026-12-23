@@ -358,6 +358,10 @@ if (prompt.includes('SUBTASK_TESTS')) {
   writeWorkspaceFile('src/api.test.js', 'export const t = 1;\n');
   respondAndExit('Status: DONE\nDynamic worker 3 wrote src/api.test.js');
 }
+if (prompt.includes('[cospan-flow orchestrate]')) handleOrchestratorPrompt();
+if (prompt.includes('[Refine Round ')) handleReworkPrompt();
+if (prompt.includes('[Refine Evaluation — Initial Check')) handleInitialEvalPrompt();
+if (prompt.includes('[Refine Evaluation — Confirmation Check')) handleConfirmEvalPrompt();
 if (prompt.includes('CODER_DEV_TASK')) {
   writeWorkspaceFile('README.md', '# flow test repo\nfeat-v0\n');
   writeWorkspaceFile('src/feature.js', 'export const feature = "RAW_DIFF_SENTINEL_V0";\n');
@@ -369,10 +373,6 @@ if (prompt.includes('OPEN_PR_STEP')) {
     `Status: DONE\nOpened PR on session=${parsed.sessionId} resumed=${parsed.resumed}`
   );
 }
-if (prompt.includes('[cospan-flow orchestrate]')) handleOrchestratorPrompt();
-if (prompt.includes('[Refine Round ')) handleReworkPrompt();
-if (prompt.includes('[Refine Evaluation — Initial Check')) handleInitialEvalPrompt();
-if (prompt.includes('[Refine Evaluation — Confirmation Check')) handleConfirmEvalPrompt();
 
 const roEnvelope = prompt.includes('Access mode: READ-ONLY');
 emitResponse(

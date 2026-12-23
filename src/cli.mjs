@@ -35,7 +35,12 @@ export async function main(argv = process.argv.slice(2)) {
       process.stdout.write(`cospan ${PACKAGE_VERSION}\n`);
       return;
     }
-    if (!subcmd || subcmd === 'help' || opts.help) {
+    const isFlowTargetHelp =
+      subcmd === 'flow' &&
+      opts.help &&
+      opts._[0] &&
+      !['list', 'info', 'trace', 'spawn', 'continue'].includes(opts._[0]);
+    if (!subcmd || subcmd === 'help' || (opts.help && !isFlowTargetHelp)) {
       printHelp();
       return;
     }

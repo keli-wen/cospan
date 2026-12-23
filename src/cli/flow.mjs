@@ -8,7 +8,18 @@ import {
   validateSendTimeout,
 } from './args.mjs';
 import { formatStandingInstructions } from '../runtime/jobs/envelope.mjs';
-import { listFlows, loadFlowRunner, resolveFlowFile } from '../runtime/flow/loader.mjs';
+import {
+  listFlows,
+  loadFlowMetaSafe,
+  loadFlowModule,
+  resolveFlowFile,
+} from '../runtime/flow/loader.mjs';
+import {
+  formatFlowInfo,
+  formatFlowListLine,
+  parseParamArgs,
+  resolveFlowParams,
+} from '../runtime/flow/params.mjs';
 import { publishFlowStage, runWithFlowContext } from '../runtime/flow/runtime.mjs';
 import {
   createFlowTrace,
@@ -97,6 +108,7 @@ function formatIncompleteTeardown(settled) {
 function createFlowJobRecord({
   resolved,
   task,
+  params,
   timeout,
   permissions,
   explicitConfigPath,
@@ -116,6 +128,7 @@ function createFlowJobRecord({
     flow_scope: resolved.scope,
     flow_specifier: flowSpecifier,
     prompt: task,
+    params: params || {},
     readonly: false,
     permissions: permissions || null,
     model: resolved.name,
@@ -159,6 +172,7 @@ async function executeFlowInProcess({ flowJobId, job, spec, root, signal, trace,
     }),
     flowId: flowJobId,
     flowName: spec.flow_name,
+    prompt: spec.prompt,
     cwd: spec.cwd,
     root,
     configPath: spec.explicit_config_path || null,
@@ -203,9 +217,11 @@ async function executeFlowInProcess({ flowJobId, job, spec, root, signal, trace,
     }
     publishFlowStage(ctx, { phase: `flow:${spec.flow_name}`, status: 'running' });
     const execPromise = runWithFlowContext(ctx, async () => {
-      const runner = await loadFlowRunner(spec.flow_file);
+      const { runner, meta } = await loadFlowModule(spec.flow_file);
+      const effectiveParams = resolveFlowParams(meta, spec.params || {});
       const result = await runner({
         prompt: spec.prompt,
+        params: effectiveParams,
         cwd: spec.cwd,
         root,
         flowId: flowJobId,
@@ -296,9 +312,20 @@ export async function cmdFlowWorker(flowJobId) {
 
 // --- `cospan flow list` & `cospan flow spawn` ---
 
-function cmdFlowList(opts) {
+async function cmdFlowList(opts) {
   const root = repoRoot(process.cwd());
-  const flows = listFlows(root);
+  const rawFlows = listFlows(root);
+  const flows = await Promise.all(
+    rawFlows.map(async (f) => {
+      const meta = await loadFlowMetaSafe(f.path);
+      return {
+        ...f,
+        ...(meta?.description ? { description: meta.description } : {}),
+        ...(meta?.guidance ? { has_guidance: true } : {}),
+        ...(meta?.params ? { param_keys: Object.keys(meta.params) } : {}),
+      };
+    })
+  );
   if (opts.json) {
     process.stdout.write(JSON.stringify({ workspace: root, flows }, null, 2) + '\n');
     return;
@@ -310,9 +337,38 @@ function cmdFlowList(opts) {
     return;
   }
   for (const f of flows) {
-    const note = f.shadowed ? ' (shadowed by workspace)' : '';
-    process.stdout.write(`${f.name} [${f.scope}] -> ${f.path}${note}\n`);
+    process.stdout.write(`${formatFlowListLine(f)}\n`);
   }
+}
+
+async function cmdFlowInfo(opts, specifier) {
+  if (!specifier) die('`flow info` requires `<flow-name-or-path.mjs>`');
+  const root = repoRoot(process.cwd());
+  let resolved;
+  try {
+    resolved = resolveFlowFile(specifier, root);
+  } catch (err) {
+    die(err.message);
+  }
+  let meta = null;
+  try {
+    ({ meta } = await loadFlowModule(resolved.filePath));
+  } catch (err) {
+    die(err.message);
+  }
+  const info = {
+    name: resolved.name,
+    scope: resolved.scope,
+    path: resolved.filePath,
+    description: meta?.description || '',
+    guidance: meta?.guidance || '',
+    params: meta?.params || {},
+  };
+  if (opts.json) {
+    process.stdout.write(JSON.stringify(info, null, 2) + '\n');
+    return;
+  }
+  process.stdout.write(formatFlowInfo(info));
 }
 
 function verifyActiveJob(job, label) {
@@ -442,13 +498,18 @@ function cmdFlowSpawn(opts, workerName) {
 function startFlow(opts, first) {
   const specifier = first === 'run' || first === 'start' ? opts._[1] : first;
   if (!specifier) {
-    die('`flow` requires `<flow-name-or-path.mjs>`, `list`, `trace [<id>]`, or `spawn <worker>`');
+    die(
+      '`flow` requires `<flow-name-or-path.mjs>`, `list`, `info <name>`, ' +
+        '`trace [<id>]`, or `spawn <worker>`'
+    );
   }
   const cwd = process.cwd();
   const root = repoRoot(cwd);
   let resolved;
+  let params;
   try {
     resolved = resolveFlowFile(specifier, root);
+    params = parseParamArgs(opts.param);
   } catch (err) {
     die(err.message);
   }
@@ -462,6 +523,7 @@ function startFlow(opts, first) {
   const created = createFlowJobRecord({
     resolved,
     task,
+    params,
     timeout,
     permissions,
     explicitConfigPath,
@@ -485,14 +547,7 @@ function startFlow(opts, first) {
   return created;
 }
 
-// --- `cospan flow` CLI entrypoint ---
-
-export async function cmdFlow(opts) {
-  const first = opts._[0] || '';
-  if (first === 'list') return cmdFlowList(opts);
-  if (first === 'trace') return runFlowTraceCommand(opts, opts._[1]);
-  if (first === 'spawn') return cmdFlowSpawn(opts, opts._[1]);
-
+function validateFlowLaunchFlags(opts) {
   if (opts.readonly) {
     die('`flow` access is configured per-agent via `agent(..., { readonly: true })`');
   }
@@ -500,6 +555,21 @@ export async function cmdFlow(opts) {
   if (opts.wait && opts.foreground) die('cannot combine `--wait` and `--foreground`');
   if (opts.foreground && opts.json) die('cannot combine `--foreground` and `--json`');
   validatePermissionsFlags(opts);
+}
+
+// --- `cospan flow` CLI entrypoint ---
+
+export async function cmdFlow(opts) {
+  const first = opts._[0] || '';
+  if (first === 'list') return cmdFlowList(opts);
+  if (first === 'info') return cmdFlowInfo(opts, opts._[1]);
+  if (first === 'trace') return runFlowTraceCommand(opts, opts._[1]);
+  if (first === 'spawn') return cmdFlowSpawn(opts, opts._[1]);
+  if (opts.help && first) {
+    const target = first === 'run' || first === 'start' ? opts._[1] : first;
+    return cmdFlowInfo(opts, target);
+  }
+  validateFlowLaunchFlags(opts);
   const created = first === 'continue' ? continueFlow(opts) : startFlow(opts, first);
   const { root, cwd, timeout, flow_name: name, flow_file: file } = created.spec;
   if (opts.foreground) {

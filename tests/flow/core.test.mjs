@@ -336,7 +336,10 @@ test('skill-template renders 4 primitives, Core Flow Principles, and Session exa
     assert.match(text, /coderSession = await refine\(coderSession, \{\s*evaluator: codeReviewer/);
     assert.match(text, /coderSession = await refine\(coderSession, \{\s*evaluator: diffSimplifier/);
     assert.match(text, /Default to `<workspace>\/\.cospan\/flows\/<name>\/` when authoring flows/);
-    assert.match(text, /never downgrade unresolved review blockers/i);
+    assert.match(text, /export const meta/);
+    assert.match(text, /flow info <name>/);
+    assert.match(text, /--param k=v/);
+    assert.match(text, /Let `criteria` own acceptance/i);
     assert.match(text, /Unresolved Review Blockers/);
     assert.match(text, /coderSession\.continue\(openPrPrompt/);
   }

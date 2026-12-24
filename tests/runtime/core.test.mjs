@@ -192,6 +192,32 @@ test('workspace delta and dirty context print file names unescaped', () => {
   }
 });
 
+test('--readonly warns when a job rewrites a file that was already dirty', () => {
+  const repo = makeTempGitRepo();
+  try {
+    fs.writeFileSync(path.join(repo, 'README.md'), 'user uncommitted\n');
+    fs.writeFileSync(path.join(repo, 'নোট new.md'), 'user untracked\n');
+    const run = (file) => {
+      const send = runCospan(
+        ['send', '--to', 'agy', '--readonly', '--json', '--prompt', 'Inspect only'],
+        { cwd: repo, env: { FAKE_AGY_TOUCH_FILE: file } }
+      );
+      const { job_id: id } = JSON.parse(send.stdout);
+      const out = runCospan(['wait', id, '--timeout', '10s'], { cwd: repo });
+      assert.equal(out.code, 0, out.stderr);
+      return out.stdout;
+    };
+
+    assert.match(run('README.md'), /\[cospan warning\][\s\S]*\n- M README\.md/);
+    assert.match(run('নোট new.md'), /\[cospan warning\][\s\S]*\n- \?\? নোট new\.md/);
+    // Writing the same bytes again is not a change.
+    assert.doesNotMatch(run('README.md'), /\[cospan warning\]/);
+  } finally {
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
+  }
+});
+
 test('cancel and resumable timeout (attention exit code 5)', () => {
   const repo = makeTempGitRepo();
   try {

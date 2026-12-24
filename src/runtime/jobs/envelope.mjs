@@ -113,16 +113,24 @@ export function dirtyFileSignature(root, relFile) {
   }
 }
 
+// Returns a check for whether one of `files` changed content since this call.
+export function trackFileContent(root, files) {
+  const before = new Map(Array.from(files, (file) => [file, dirtyFileSignature(root, file)]));
+  return (file) => before.has(file) && before.get(file) !== dirtyFileSignature(root, file);
+}
+
 /**
  * Compute working-tree changes between `before` and `after` porcelain outputs.
+ * `isRewritten` finds files that changed while keeping the same status.
  */
-export function computePorcelainDelta(before, after) {
+export function computePorcelainDelta(before, after, isRewritten = () => false) {
   if (before === null || after === null) return [];
   const prev = parsePorcelainPaths(before);
   const next = parsePorcelainPaths(after);
   const changed = [];
   for (const [file, status] of next) {
-    if (prev.get(file) !== status) changed.push(`${status.trim() || 'M'} ${showPath(file)}`);
+    if (prev.get(file) !== status || isRewritten(file))
+      changed.push(`${status.trim() || 'M'} ${showPath(file)}`);
   }
   for (const [file] of prev) {
     if (!next.has(file)) changed.push(`reverted/cleaned ${showPath(file)}`);

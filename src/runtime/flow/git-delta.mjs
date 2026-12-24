@@ -1,35 +1,15 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { parsePorcelainPaths, sh } from '../jobs/envelope.mjs';
+import { dirtyFileSignature, parsePorcelainPaths, sh } from '../jobs/envelope.mjs';
 import { repoRoot } from '../jobs/store.mjs';
 import { excerpt } from '../observation.mjs';
 
 const DEFAULT_MAX_DIFF_BYTES = 24 * 1024;
 const MAX_MANIFEST_BYTES = 4 * 1024;
-const MAX_HASH_FILE_BYTES = 16 * 1024 * 1024;
 
 export function gitHeadSha(cwd) {
   const root = repoRoot(cwd);
   const r = sh('git', ['rev-parse', '--verify', 'HEAD'], { cwd: root });
   return r.code === 0 && r.out ? r.out.trim() : null;
-}
-
-function dirtyFileSignature(root, relFile) {
-  const absPath = path.join(root, relFile);
-  try {
-    const st = fs.lstatSync(absPath, { bigint: true });
-    if (st.isSymbolicLink()) return `lnk:${fs.readlinkSync(absPath)}`;
-    if (!st.isFile()) return `dir:${st.mode}:${st.mtimeNs}`;
-    if (st.size <= BigInt(MAX_HASH_FILE_BYTES)) {
-      const digest = createHash('sha1').update(fs.readFileSync(absPath)).digest('hex');
-      return `sha1:${st.mode}:${digest}`;
-    }
-    return `stat:${st.mode}:${st.size}:${st.mtimeNs}`;
-  } catch {
-    return 'missing';
-  }
 }
 
 function gitStatusMap(root) {

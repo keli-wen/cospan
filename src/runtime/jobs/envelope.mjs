@@ -1,7 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
 const MAX_DIRTY_STATUS_LINES = 100;
 const MAX_DIRTY_STATUS_BYTES = 16 * 1024;
+const MAX_HASH_FILE_BYTES = 16 * 1024 * 1024;
 export const FOOTER_WARNING_HEADER = '[cospan warning]';
 export const FOOTER_DELTA_HEADER = '[cospan workspace delta]';
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
@@ -91,6 +95,22 @@ export function formatDirtyContext(porcelain) {
     `) — do not revert or touch unrelated edits:\n` +
     shown.map((l) => `  ${l}`).join('\n')
   );
+}
+
+export function dirtyFileSignature(root, relFile) {
+  const absPath = path.join(root, relFile);
+  try {
+    const st = fs.lstatSync(absPath, { bigint: true });
+    if (st.isSymbolicLink()) return `lnk:${fs.readlinkSync(absPath)}`;
+    if (!st.isFile()) return `dir:${st.mode}:${st.mtimeNs}`;
+    if (st.size <= BigInt(MAX_HASH_FILE_BYTES)) {
+      const digest = createHash('sha1').update(fs.readFileSync(absPath)).digest('hex');
+      return `sha1:${st.mode}:${digest}`;
+    }
+    return `stat:${st.mode}:${st.size}:${st.mtimeNs}`;
+  } catch {
+    return 'missing';
+  }
 }
 
 /**

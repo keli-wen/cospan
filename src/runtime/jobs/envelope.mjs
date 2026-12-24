@@ -33,14 +33,15 @@ export function sh(cmd, args, opts = {}) {
 }
 
 // Uses -uall so nested untracked files appear; revisit if huge untracked dirs stall status.
+// Uses -z so names with spaces or non-ASCII characters are not quoted or escaped.
 export function gitPorcelain(cwd) {
-  const r = spawnSync('git', ['--no-optional-locks', 'status', '--porcelain=v1', '-uall'], {
+  const r = spawnSync('git', ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '-uall'], {
     cwd,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     windowsHide: true,
   });
-  return (r.status ?? -1) === 0 ? (r.stdout || '').trimEnd() : null;
+  return (r.status ?? -1) === 0 ? r.stdout || '' : null;
 }
 
 export function gitBranch(cwd) {
@@ -48,23 +49,31 @@ export function gitBranch(cwd) {
   return r.code === 0 && r.out ? r.out : 'none';
 }
 
-export function parsePorcelainPaths(porcelain) {
-  if (!porcelain) return new Map();
-  const map = new Map();
-  for (const line of porcelain.split('\n')) {
-    if (!line.trim()) continue;
-    const status = line.slice(0, 2);
-    const rest = line.slice(3).trim();
-    const arrow = rest.indexOf(' -> ');
-    const file = arrow >= 0 ? rest.slice(arrow + 4) : rest;
-    map.set(file, status);
+// `-z` records are `XY path`; a rename or copy is followed by its source path.
+function parsePorcelain(porcelain) {
+  const records = (porcelain || '').split('\0');
+  const entries = [];
+  for (let i = 0; i < records.length; i++) {
+    const record = records[i];
+    if (!record) continue;
+    const status = record.slice(0, 2);
+    const from = /[RC]/u.test(status) ? records[++i] : null;
+    entries.push({ status, file: record.slice(3), from });
   }
-  return map;
+  return entries;
 }
 
+export function parsePorcelainPaths(porcelain) {
+  return new Map(parsePorcelain(porcelain).map(({ file, status }) => [file, status]));
+}
+
+// A name with a line break or other control character must not spill onto its own line.
+const showPath = (file) => (/\p{Cc}/u.test(file) ? JSON.stringify(file) : file);
+
 export function formatDirtyContext(porcelain) {
-  if (!porcelain) return '';
-  const lines = porcelain.split('\n').filter(Boolean);
+  const lines = parsePorcelain(porcelain).map(
+    ({ status, file, from }) => `${status} ${from ? `${showPath(from)} -> ` : ''}${showPath(file)}`
+  );
   if (!lines.length) return '';
   const shown = [];
   let totalBytes = 0;
@@ -93,10 +102,10 @@ export function computePorcelainDelta(before, after) {
   const next = parsePorcelainPaths(after);
   const changed = [];
   for (const [file, status] of next) {
-    if (prev.get(file) !== status) changed.push(`${status.trim() || 'M'} ${file}`);
+    if (prev.get(file) !== status) changed.push(`${status.trim() || 'M'} ${showPath(file)}`);
   }
   for (const [file] of prev) {
-    if (!next.has(file)) changed.push(`reverted/cleaned ${file}`);
+    if (!next.has(file)) changed.push(`reverted/cleaned ${showPath(file)}`);
   }
   return changed;
 }

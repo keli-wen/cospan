@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { sh } from '../jobs/envelope.mjs';
+import { parsePorcelainPaths, sh } from '../jobs/envelope.mjs';
 import { repoRoot } from '../jobs/store.mjs';
 import { excerpt } from '../observation.mjs';
 
@@ -14,23 +14,6 @@ export function gitHeadSha(cwd) {
   const root = repoRoot(cwd);
   const r = sh('git', ['rev-parse', '--verify', 'HEAD'], { cwd: root });
   return r.code === 0 && r.out ? r.out.trim() : null;
-}
-
-function parsePorcelainZ(raw) {
-  const map = new Map();
-  if (!raw) return map;
-  const tokens = raw.split('\0');
-  for (let i = 0; i < tokens.length; i++) {
-    const entry = tokens[i];
-    if (entry.length < 4) continue;
-    const status = entry.slice(0, 2);
-    const file = entry.slice(3);
-    if (file) map.set(file, status);
-    if (status[0] === 'R' || status[0] === 'C' || status[1] === 'R' || status[1] === 'C') {
-      i += 1;
-    }
-  }
-  return map;
 }
 
 function dirtyFileSignature(root, relFile) {
@@ -57,7 +40,7 @@ function gitStatusMap(root) {
     windowsHide: true,
   });
   if ((r.status ?? -1) !== 0) return null;
-  const rawMap = parsePorcelainZ(r.stdout || '');
+  const rawMap = parsePorcelainPaths(r.stdout);
   const fingerprinted = new Map();
   for (const [file, status] of rawMap) {
     fingerprinted.set(file, { status, sig: dirtyFileSignature(root, file) });

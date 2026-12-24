@@ -1,14 +1,10 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { sh } from '../jobs/envelope.mjs';
+import { dirtyFileSignature, gitPorcelain, parsePorcelainPaths, sh } from '../jobs/envelope.mjs';
 import { repoRoot } from '../jobs/store.mjs';
 import { excerpt } from '../observation.mjs';
 
 const DEFAULT_MAX_DIFF_BYTES = 24 * 1024;
 const MAX_MANIFEST_BYTES = 4 * 1024;
-const MAX_HASH_FILE_BYTES = 16 * 1024 * 1024;
 
 export function gitHeadSha(cwd) {
   const root = repoRoot(cwd);
@@ -16,50 +12,11 @@ export function gitHeadSha(cwd) {
   return r.code === 0 && r.out ? r.out.trim() : null;
 }
 
-function parsePorcelainZ(raw) {
-  const map = new Map();
-  if (!raw) return map;
-  const tokens = raw.split('\0');
-  for (let i = 0; i < tokens.length; i++) {
-    const entry = tokens[i];
-    if (entry.length < 4) continue;
-    const status = entry.slice(0, 2);
-    const file = entry.slice(3);
-    if (file) map.set(file, status);
-    if (status[0] === 'R' || status[0] === 'C' || status[1] === 'R' || status[1] === 'C') {
-      i += 1;
-    }
-  }
-  return map;
-}
-
-function dirtyFileSignature(root, relFile) {
-  const absPath = path.join(root, relFile);
-  try {
-    const st = fs.lstatSync(absPath, { bigint: true });
-    if (st.isSymbolicLink()) return `lnk:${fs.readlinkSync(absPath)}`;
-    if (!st.isFile()) return `dir:${st.mode}:${st.mtimeNs}`;
-    if (st.size <= BigInt(MAX_HASH_FILE_BYTES)) {
-      const digest = createHash('sha1').update(fs.readFileSync(absPath)).digest('hex');
-      return `sha1:${st.mode}:${digest}`;
-    }
-    return `stat:${st.mode}:${st.size}:${st.mtimeNs}`;
-  } catch {
-    return 'missing';
-  }
-}
-
 function gitStatusMap(root) {
-  const r = spawnSync('git', ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '-uall'], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-    windowsHide: true,
-  });
-  if ((r.status ?? -1) !== 0) return null;
-  const rawMap = parsePorcelainZ(r.stdout || '');
+  const raw = gitPorcelain(root);
+  if (raw === null) return null;
   const fingerprinted = new Map();
-  for (const [file, status] of rawMap) {
+  for (const [file, status] of parsePorcelainPaths(raw)) {
     fingerprinted.set(file, { status, sig: dirtyFileSignature(root, file) });
   }
   return fingerprinted;

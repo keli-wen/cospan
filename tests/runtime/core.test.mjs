@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
 import { loadEffectiveConfig, loadJobRetentionLimit } from '../../src/runtime/targets/config.mjs';
+import { formatDirtyContext, gitPorcelain } from '../../src/runtime/jobs/envelope.mjs';
 import { timeoutRecovery } from '../../src/runtime/jobs/diagnostics.mjs';
 import { workspaceStateDir } from '../../src/runtime/jobs/store.mjs';
 import { withTempWorkspace } from '../helpers/sidebar.mjs';
@@ -159,6 +160,58 @@ test('writable dirty context + workspace delta vs --readonly guard warning vs --
     assert.equal(rawOut.code, 0);
     assert.ok(!rawOut.stdout.includes('[cospan delegation context]'));
     assert.match(rawOut.stdout, /prompt_echo=EXACT_RAW_PAYLOAD/);
+  } finally {
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
+  }
+});
+
+test('workspace delta and dirty context print file names unescaped', () => {
+  const repo = makeTempGitRepo();
+  try {
+    fs.writeFileSync(path.join(repo, 'পুরনো নাম.md'), 'kept\n');
+    spawnSync('git', ['add', '-A'], { cwd: repo });
+    spawnSync('git', ['commit', '-q', '-m', 'add'], { cwd: repo });
+    spawnSync('git', ['mv', 'পুরনো নাম.md', '中文 name.md'], { cwd: repo });
+
+    const send = runCospan(['send', '--to', 'agy', '--json', '--prompt', 'Add a file'], {
+      cwd: repo,
+      env: { FAKE_AGY_TOUCH_FILE: 'রিপোর্ট final.md' },
+    });
+    const { job_id: id } = JSON.parse(send.stdout);
+    const out = runCospan(['wait', id, '--timeout', '10s'], { cwd: repo });
+    assert.equal(out.code, 0, out.stderr);
+    assert.ok(out.stdout.includes('- ?? রিপোর্ট final.md'), out.stdout);
+    assert.equal(
+      formatDirtyContext(gitPorcelain(repo)).split('\n').slice(1).join('\n'),
+      '  R  পুরনো নাম.md -> 中文 name.md\n  ?? রিপোর্ট final.md'
+    );
+  } finally {
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
+  }
+});
+
+test('--readonly warns when a job rewrites a file that was already dirty', () => {
+  const repo = makeTempGitRepo();
+  try {
+    fs.writeFileSync(path.join(repo, 'README.md'), 'user uncommitted\n');
+    fs.writeFileSync(path.join(repo, 'নোট new.md'), 'user untracked\n');
+    const run = (file) => {
+      const send = runCospan(
+        ['send', '--to', 'agy', '--readonly', '--json', '--prompt', 'Inspect only'],
+        { cwd: repo, env: { FAKE_AGY_TOUCH_FILE: file } }
+      );
+      const { job_id: id } = JSON.parse(send.stdout);
+      const out = runCospan(['wait', id, '--timeout', '10s'], { cwd: repo });
+      assert.equal(out.code, 0, out.stderr);
+      return out.stdout;
+    };
+
+    assert.match(run('README.md'), /\[cospan warning\][\s\S]*\n- M README\.md/);
+    assert.match(run('নোট new.md'), /\[cospan warning\][\s\S]*\n- \?\? নোট new\.md/);
+    // Writing the same bytes again is not a change.
+    assert.doesNotMatch(run('README.md'), /\[cospan warning\]/);
   } finally {
     rmTree(repo);
     rmTree(`${repo}-cospan-cfg`);

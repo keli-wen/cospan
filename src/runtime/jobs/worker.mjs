@@ -6,6 +6,8 @@ import {
   FOOTER_WARNING_HEADER,
   gitBranch,
   gitPorcelain,
+  parsePorcelainPaths,
+  trackFileContent,
   wrapPrompt,
 } from './envelope.mjs';
 import { getDriver } from '../drivers/index.mjs';
@@ -164,10 +166,11 @@ function finalizeCompletedWorkerJob({
   driver,
   started,
   beforePorcelain,
+  isRewritten,
   runResult,
   root,
 }) {
-  const delta = computePorcelainDelta(beforePorcelain, gitPorcelain(spec.cwd));
+  const delta = computePorcelainDelta(beforePorcelain, gitPorcelain(spec.cwd), isRewritten);
   const { deliverable, hasWarnings } = appendWorkspaceDeltaReport(
     (runResult.payload?.response || '').trimEnd(),
     spec,
@@ -237,6 +240,10 @@ export async function cmdWorker(jobId) {
     async run({ job, spec, root, signal }) {
       const driver = getDriver(spec.target);
       const beforePorcelain = gitPorcelain(spec.cwd);
+      // A rewritten dirty file keeps its status, so remember contents unless no delta is reported.
+      const dirtyPaths =
+        spec.readonly || !spec.raw ? parsePorcelainPaths(beforePorcelain) : new Map();
+      const isRewritten = trackFileContent(spec.root, dirtyPaths.keys());
       const wrappedPrompt = wrapPrompt({
         prompt: spec.prompt,
         cwd: spec.cwd,
@@ -287,6 +294,7 @@ export async function cmdWorker(jobId) {
         driver,
         started,
         beforePorcelain,
+        isRewritten,
         runResult,
         root,
       });

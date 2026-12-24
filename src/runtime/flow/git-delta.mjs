@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { dirtyFileSignature, parsePorcelainPaths, sh } from '../jobs/envelope.mjs';
+import { dirtyFileSignature, gitPorcelain, parsePorcelainPaths, sh } from '../jobs/envelope.mjs';
 import { repoRoot } from '../jobs/store.mjs';
 import { excerpt } from '../observation.mjs';
 
@@ -13,16 +13,10 @@ export function gitHeadSha(cwd) {
 }
 
 function gitStatusMap(root) {
-  const r = spawnSync('git', ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '-uall'], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-    windowsHide: true,
-  });
-  if ((r.status ?? -1) !== 0) return null;
-  const rawMap = parsePorcelainPaths(r.stdout);
+  const raw = gitPorcelain(root);
+  if (raw === null) return null;
   const fingerprinted = new Map();
-  for (const [file, status] of rawMap) {
+  for (const [file, status] of parsePorcelainPaths(raw)) {
     fingerprinted.set(file, { status, sig: dirtyFileSignature(root, file) });
   }
   return fingerprinted;

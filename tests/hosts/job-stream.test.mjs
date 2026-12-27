@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import {
   callerSessionFor,
   canContinueHostJob,
@@ -16,7 +17,7 @@ import {
 } from '../../src/hosts/job-stream.mjs';
 import { getHarness } from '../../src/runtime/harnesses/index.mjs';
 import { atomicJSON } from '../../src/runtime/jobs/state-lock.mjs';
-import { updateJob } from '../../src/runtime/jobs/store.mjs';
+import { pidAlive, updateJob } from '../../src/runtime/jobs/store.mjs';
 import { FAKE_FILES } from '../helpers/paths.mjs';
 import { runCospanInHome, seedTrajectory, withTempWorkspace } from '../helpers/sidebar.mjs';
 
@@ -241,6 +242,7 @@ test('host dispatch and follow-up retain the native session, caller identity and
     };
     process.env.AGY_BIN = FAKE_FILES.agy;
     process.env.COSPAN_CONFIG_DIR = home;
+    const workers = [];
     try {
       const caller = { host: 'test-host', session: 'test-session' };
       assert.ok(listHostTargets().includes('agy'));
@@ -249,11 +251,13 @@ test('host dispatch and follow-up retain the native session, caller identity and
         cwd: repo,
         flags: ['--restricted', '--raw'],
       });
+      workers.push(initial.job.pid);
       assert.equal(hostJobMeta(initial.job).task, 'Check repository');
       assert.equal(canContinueHostJob(initial.job), true);
       const result = (await collect(initial)).at(-1);
       assert.match(result.report, /resumed=false/);
       const next = await continueHostJob(initial, 'Check again', caller);
+      workers.push(next.job.pid);
       assert.equal(next.job.continued_from, initial.job.id);
       assert.equal(callerSessionFor(next.job), caller.session);
       assert.equal(next.job.caller_host, caller.host);
@@ -263,5 +267,8 @@ test('host dispatch and follow-up retain the native session, caller identity and
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }
+      // A settled report can precede the worker's last write to the temporary home.
+      const deadline = Date.now() + 5000;
+      while (workers.some(pidAlive) && Date.now() < deadline) await delay(20);
     }
   }));

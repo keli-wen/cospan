@@ -1,5 +1,5 @@
 import { createActivityTracker, excerpt } from '../observation.mjs';
-import { createSessionCapturer, resolveDriverModelAndEffort, parseJsonStdout } from './shared.mjs';
+import { createSessionCapturer, resolveHarnessModelAndEffort, parseJsonStdout } from './shared.mjs';
 import { createStreamOutcome, assertForegroundExitOk } from './stream-outcome.mjs';
 
 const FILE_MUTATION_TOOL_RE =
@@ -9,7 +9,7 @@ const READONLY_DISALLOWED_TOOLS = 'search_replace,task';
 const READONLY_BASH_DENY_FLAGS = ['--deny', 'Bash(mkdir*)', '--deny', 'Bash(touch*)'];
 
 export function resolveGrokModelAndEffort(options = {}) {
-  return resolveDriverModelAndEffort({
+  return resolveHarnessModelAndEffort({
     ...options,
     targetId: 'grok',
     defaultSendModel: 'inherit',
@@ -232,7 +232,7 @@ function dispatchGrokStreamEvent(event, state) {
   return false;
 }
 
-export const grokDriver = {
+export const grokAdapter = {
   id: 'grok',
 
   humanResumeCommand(conversationId) {

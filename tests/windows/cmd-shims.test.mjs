@@ -117,7 +117,7 @@ test(
           binary: fx.shims.codex,
           version: '0.167.2-fake',
           phase: 1,
-          driverReady: true,
+          harnessReady: true,
         },
       };
       const res = installForCodexHost({

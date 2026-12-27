@@ -1,12 +1,12 @@
 name: Bug Report
-description: Report broken behavior, crashes, driver flag drift, or cross-platform issues in cospan.
+description: Report broken behavior, crashes, harness flag drift, or cross-platform issues in cospan.
 title: 'bug(<area>): '
 labels: ['bug']
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting a bug! For CLI / driver issues, running `cospan doctor --check --json` (zero tokens) helps diagnose most problems immediately.
+        Thanks for reporting a bug! For CLI / harness issues, running `cospan doctor --check --json` (zero tokens) helps diagnose most problems immediately.
 
   - type: dropdown
     id: area
@@ -15,7 +15,7 @@ body:
       description: Which part of cospan is affected?
       options:
         - core (async job runtime, CLI, state store, wait/observe/cancel)
-        - drivers (agy, codex, claude, dsh, grok or additional harness flags/mapping)
+        - harness (agy, codex, claude, dsh, grok or additional harness flags/mapping)
         - hosts (installer, skills, stdio MCP server, DSH plugin)
         - ui (sidebar panel / sidecar / worktree family view)
         - docs / packaging

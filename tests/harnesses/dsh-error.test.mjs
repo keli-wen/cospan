@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { dshDriver } from '../../src/runtime/harnesses/dsh.mjs';
+import { dshAdapter } from '../../src/runtime/harnesses/dsh.mjs';
 import { formatCliFailure } from '../../src/runtime/jobs/diagnostics.mjs';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
 import { rmTree } from '../helpers/windows.mjs';
@@ -15,13 +15,13 @@ test('dsh Windows ACL hint is limited to restricted DLL initialization failures'
   const message = 'Shell failed';
   const format = (overrides) =>
     formatCliFailure(message, 'custom.exe', {
-      driver: dshDriver,
+      adapter: dshAdapter,
       platform: 'win32',
       permissions: 'restricted',
       ...overrides,
     });
 
-  // The driver hook keys off the exit code alone, never `native.target`.
+  // The adapter hook keys off the exit code alone, never `native.target`.
   for (const exit_code of [3221225794, -1073741502]) {
     assert.match(format({ native: { exit_code } }), /^Shell failed\n.*Windows ACL.*--unrestricted/);
     assert.match(format({ native: { target: 'codex', exit_code } }), /Windows ACL/);
@@ -32,14 +32,14 @@ test('dsh Windows ACL hint is limited to restricted DLL initialization failures'
     assert.match(format({ stderr }), /Windows ACL/);
     assert.equal(format({ stderr, permissions: 'unrestricted' }), message);
     assert.equal(format({ stderr, platform: 'linux' }), message);
-    // diagnostics.mjs stays harness-agnostic: no driver hook means no hint.
-    assert.equal(format({ stderr, driver: undefined }), message);
-    assert.equal(format({ stderr, driver: { id: 'codex' } }), message);
+    // diagnostics.mjs stays harness-agnostic: no adapter hook means no hint.
+    assert.equal(format({ stderr, adapter: undefined }), message);
+    assert.equal(format({ stderr, adapter: { id: 'codex' } }), message);
   }
   const msgWithCode = 'Shell failed with 0xC0000142';
   assert.match(
     formatCliFailure(msgWithCode, 'custom.exe', {
-      driver: dshDriver,
+      adapter: dshAdapter,
       platform: 'win32',
       permissions: 'restricted',
     }),
@@ -58,9 +58,9 @@ test('dsh Windows ACL hint is limited to restricted DLL initialization failures'
   assert.equal(formatCliFailure(message, 'custom.exe', {}), message);
   assert.equal(
     formatCliFailure(message, 'custom.exe', {
-      driver: { formatFailureHint: () => 'Custom driver hint' },
+      adapter: { formatFailureHint: () => 'Custom adapter hint' },
     }),
-    'Shell failed\nCustom driver hint'
+    'Shell failed\nCustom adapter hint'
   );
 });
 
@@ -93,7 +93,7 @@ function runCospanDsh(args, { cwd, env = {} }) {
 }
 
 test('dsh terminal final errors surface reason instead of empty done', () => {
-  const s1 = dshDriver.createStreamSession();
+  const s1 = dshAdapter.createStreamSession();
   s1.acceptEvent({
     type: 'final',
     sessionId: 'dsh-e1',
@@ -104,20 +104,20 @@ test('dsh terminal final errors surface reason instead of empty done', () => {
   assert.equal(fin1.streamFailure, 'no API key');
   assert.equal(fin1.native.stream_error, 'no API key');
 
-  const s2 = dshDriver.createStreamSession();
+  const s2 = dshAdapter.createStreamSession();
   s2.acceptEvent({ type: 'final', reason: { kind: 'error', message: 'provider timeout' } });
   const fin2 = s2.finalize(0);
   assert.equal(fin2.payload, null);
   assert.equal(fin2.streamFailure, 'provider timeout');
 
-  const s3 = dshDriver.createStreamSession();
+  const s3 = dshAdapter.createStreamSession();
   s3.acceptEvent({ type: 'text', delta: 'partial ' });
   s3.acceptEvent({ type: 'final', reason: { kind: 'error', error: 'quota exceeded' } });
   const fin3 = s3.finalize(0);
   assert.equal(fin3.payload, null);
   assert.equal(fin3.streamFailure, 'quota exceeded');
 
-  const s4 = dshDriver.createStreamSession();
+  const s4 = dshAdapter.createStreamSession();
   s4.acceptEvent({ type: 'final', reason: { kind: 'error' }, text: 'fallback text error' });
   const fin4 = s4.finalize(0);
   assert.equal(fin4.payload, null);
@@ -125,7 +125,7 @@ test('dsh terminal final errors surface reason instead of empty done', () => {
 
   // Empty error object or null on an otherwise successful final must not falsely fail
   for (const okErr of [{}, null]) {
-    const okSess = dshDriver.createStreamSession();
+    const okSess = dshAdapter.createStreamSession();
     okSess.acceptEvent({ type: 'final', text: 'all good', error: okErr });
     const okFin = okSess.finalize(0);
     assert.equal(okFin.streamFailure, null);
@@ -134,7 +134,7 @@ test('dsh terminal final errors surface reason instead of empty done', () => {
 
   assert.throws(
     () =>
-      dshDriver.parseForegroundOutput({
+      dshAdapter.parseForegroundOutput({
         stdout:
           JSON.stringify({
             type: 'final',
@@ -155,14 +155,14 @@ test('dsh explicit error flags and prior stream error preservation', () => {
     [{ type: 'final', error: { message: 'top-level object error' } }, 'top-level object error'],
   ];
   for (const [ev, expected] of cases) {
-    const sess = dshDriver.createStreamSession();
+    const sess = dshAdapter.createStreamSession();
     sess.acceptEvent(ev);
     const fin = sess.finalize(0);
     assert.equal(fin.payload, null);
     assert.equal(fin.streamFailure, expected);
   }
 
-  const prior = dshDriver.createStreamSession();
+  const prior = dshAdapter.createStreamSession();
   prior.acceptEvent({ type: 'error', message: '401 Unauthorized' });
   prior.acceptEvent({ type: 'final', reason: { kind: 'error' } });
   const priorFin = prior.finalize(0);

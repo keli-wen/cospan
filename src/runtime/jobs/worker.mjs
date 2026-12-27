@@ -10,7 +10,7 @@ import {
   trackFileContent,
   wrapPrompt,
 } from './envelope.mjs';
-import { getDriver } from '../harnesses/index.mjs';
+import { getHarness } from '../harnesses/index.mjs';
 import { formatCliFailure } from './diagnostics.mjs';
 import { runStreaming } from './stream-worker.mjs';
 import { buildSpawnCommand, resolveTargetBinary } from '../targets/registry.mjs';
@@ -40,7 +40,7 @@ import {
 function buildInitialJobRecord(p) {
   return {
     id: p.id,
-    target: p.driverId,
+    target: p.targetId,
     ...p.baseMeta,
     status: 'running',
     pid: p.pid,
@@ -53,11 +53,11 @@ function buildInitialJobRecord(p) {
   };
 }
 
-function resolveRequiredTargetBinary(driver) {
-  const binary = resolveTargetBinary(driver.id);
+function resolveRequiredTargetBinary(adapter) {
+  const binary = resolveTargetBinary(adapter.id);
   if (!binary) {
-    const hint = driver.installHint || '';
-    die(`target CLI "${driver.id}" is not installed or not found on PATH.\n${hint}`);
+    const hint = adapter.installHint || '';
+    die(`target CLI "${adapter.id}" is not installed or not found on PATH.\n${hint}`);
   }
   return binary;
 }
@@ -83,16 +83,16 @@ export function launchDetachedJob(opts) {
     flowMeta = null,
     cwd = process.cwd(),
   } = opts;
-  const driver = getDriver(target);
-  if (conversationId && driver.supportsResume === false) {
-    die(`target "${driver.id}" does not support session continuation`);
+  const adapter = getHarness(target);
+  if (conversationId && adapter.supportsResume === false) {
+    die(`target "${adapter.id}" does not support session continuation`);
   }
-  const binary = resolveRequiredTargetBinary(driver);
+  const binary = resolveRequiredTargetBinary(adapter);
   const root = repoRoot(cwd);
   const { config } = loadEffectiveConfig({ workspaceRoot: root, explicitConfigPath });
-  const effectivePermissions = permissions || resolveEffectivePermissions(config, driver.id);
-  const resolvedCfg = resolveJobModelAndEffort({ driver, model, effort, config, prior });
-  const id = makeJobId(driver.id);
+  const effectivePermissions = permissions || resolveEffectivePermissions(config, adapter.id);
+  const resolvedCfg = resolveJobModelAndEffort({ adapter, model, effort, config, prior });
+  const id = makeJobId(adapter.id);
   const paths = buildJobArtifactPaths(path.join(workspaceStateDir(root), 'jobs'), id);
 
   const baseMeta = {
@@ -103,14 +103,14 @@ export function launchDetachedJob(opts) {
     model: resolvedCfg.model,
     effort: resolvedCfg.effort,
     model_inherit: resolvedCfg.model === null,
-    effort_inherit: driver.id !== 'agy' && resolvedCfg.effort === null,
+    effort_inherit: adapter.id !== 'agy' && resolvedCfg.effort === null,
     timeout,
     cwd,
     ...resolveJobAttribution(callerHost, callerSessionId, flowMeta),
   };
   const spec = {
     id,
-    target: driver.id,
+    target: adapter.id,
     binary,
     prompt,
     ...baseMeta,
@@ -126,7 +126,7 @@ export function launchDetachedJob(opts) {
   const child = spawnDetachedWorkerProcess(id, cwd, paths.log_file);
   const record = buildInitialJobRecord({
     id,
-    driverId: driver.id,
+    targetId: adapter.id,
     baseMeta,
     pid: child.pid,
     conversationId,
@@ -166,7 +166,7 @@ function appendWorkspaceDeltaReport(baseDeliverable, spec, delta, initialWarning
 function finalizeCompletedWorkerJob({
   jobId,
   spec,
-  driver,
+  adapter,
   started,
   beforePorcelain,
   isRewritten,
@@ -184,9 +184,9 @@ function finalizeCompletedWorkerJob({
   const effortTag = spec.effort ? ` effort=${spec.effort}` : '';
   const permTag = spec.permissions || 'unrestricted';
   const sessionTag =
-    (driver.supportsResume !== false && runResult.payload?.conversation_id) || 'none';
+    (adapter.supportsResume !== false && runResult.payload?.conversation_id) || 'none';
   process.stderr.write(
-    `[cospan] target=${driver.id} model=${spec.model || 'default'}${effortTag} ` +
+    `[cospan] target=${adapter.id} model=${spec.model || 'default'}${effortTag} ` +
       `permissions=${permTag} duration=${elapsed}s session=${sessionTag}\n`
   );
 
@@ -208,12 +208,12 @@ function finalizeCompletedWorkerJob({
   }
 }
 
-function rememberWorkerSession(jobId, driverId, convId, root) {
+function rememberWorkerSession(jobId, targetId, convId, root) {
   updateState((state) => {
     const j = state.jobs.find((x) => x.id === jobId);
     if (j) j.conversation_id = convId;
     state.sessions[jobId] = {
-      target: driverId,
+      target: targetId,
       conversation_id: convId,
       updated_at: new Date().toISOString(),
     };
@@ -234,7 +234,7 @@ export async function cmdWorker(jobId) {
     onError({ error, spec }) {
       if (error.reason === 'target_error' || error.reason === 'missing_result') {
         error.message = formatCliFailure(error.message, spec.binary, {
-          driver: getDriver(spec.target),
+          adapter: getHarness(spec.target),
           native: error.native,
           permissions: spec.permissions,
           stderr: error.stderr,
@@ -242,7 +242,7 @@ export async function cmdWorker(jobId) {
       }
     },
     async run({ job, spec, root, signal }) {
-      const driver = getDriver(spec.target);
+      const adapter = getHarness(spec.target);
       const beforePorcelain = gitPorcelain(spec.cwd);
       // A rewritten dirty file keeps its status, so remember contents unless no delta is reported.
       const dirtyPaths =
@@ -257,7 +257,7 @@ export async function cmdWorker(jobId) {
         isContinuation: Boolean(spec.conversation_id),
         raw: spec.raw,
       });
-      const inv = driver.buildInvocation({
+      const inv = adapter.buildInvocation({
         kind: 'send',
         prompt: wrappedPrompt,
         model: spec.model,
@@ -269,13 +269,13 @@ export async function cmdWorker(jobId) {
         conversationId: spec.conversation_id,
       });
       const spawnCmd = buildSpawnCommand(spec.binary, inv.args);
-      const canResume = driver.supportsResume !== false;
+      const canResume = adapter.supportsResume !== false;
       const rememberSession = canResume
-        ? (convId) => rememberWorkerSession(jobId, driver.id, convId, root)
+        ? (convId) => rememberWorkerSession(jobId, adapter.id, convId, root)
         : () => {};
 
       const runResult = await runStreaming({
-        driver,
+        adapter,
         binary: spawnCmd.cmd,
         args: spawnCmd.args,
         windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
@@ -300,7 +300,7 @@ export async function cmdWorker(jobId) {
       finalizeCompletedWorkerJob({
         jobId,
         spec,
-        driver,
+        adapter,
         started,
         beforePorcelain,
         isRewritten,

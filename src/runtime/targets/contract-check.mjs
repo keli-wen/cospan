@@ -94,7 +94,7 @@ export function checkAllInstalledContracts(discovered, { catalog = TARGET_CATALO
   const contracts = {};
   let allOk = true;
   for (const [id, info] of Object.entries(discovered)) {
-    if (!info?.installed || !info.driverReady) continue;
+    if (!info?.installed || !info.harnessReady) continue;
     const report = checkTargetCliContract(id, info.binary, { catalog });
     contracts[id] = report;
     if (!report.ok) allOk = false;

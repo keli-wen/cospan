@@ -9,7 +9,7 @@ import { callTool } from '../../src/mcp/tools.mjs';
 import { COSPAN_BIN, FAKE_FILES } from '../helpers/paths.mjs';
 import { runCospanInHome, withTempWorkspace } from '../helpers/sidebar.mjs';
 
-// Exercise the actual detached CLI, job files and drivers, without an omp/model dependency.
+// Exercise the actual detached CLI, job files and harnesses, without an omp/model dependency.
 function harness(cwd, entries = [], session = 'session-a') {
   const agents = [],
     notices = [],

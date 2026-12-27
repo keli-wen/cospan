@@ -57,7 +57,7 @@ Audit your diff for:
 Run as its own focused PR—never piggybacked onto a bugfix or external contribution.
 
 1. **Name the recurring maintenance tax first**: Cite concrete friction (e.g., "every job-status fix requires parallel edits in three entrypoints" or "two modules maintain divergent workspace resolution").
-2. **Separate shared invariants from legitimate host/harness differences**: Superficial code similarity across `agy`/`codex`/`claude`/`dsh` drivers or host adapters is **not** enough to justify a shared abstraction. Keep divergent upstream protocols explicit when unifying them would trade clarity for branching conditionals.
+2. **Separate shared invariants from legitimate host/harness differences**: Superficial code similarity across `agy`/`codex`/`claude`/`dsh` harness adapters or host adapters is **not** enough to justify a shared abstraction. Keep divergent upstream protocols explicit when unifying them would trade clarity for branching conditionals.
 3. **Ship one reversible step**: Propose the smallest structural collapse that can be tested and reverted independently. **"Keep as-is" is a valid conclusion** when an abstraction adds more indirection than it removes.
 
 ## 5. Proving a Simplification Paid Off

@@ -8,7 +8,7 @@ const TARGET_EFFORT_DEFAULTS = Object.fromEntries(
   ])
 );
 
-export function normalizeDriverEffort(
+export function normalizeHarnessEffort(
   effort,
   fallback,
   { targetId, validEfforts, aliases = {}, expectedLabel }
@@ -33,7 +33,7 @@ function resolveRawTargetModel(model, kind, defaults, defaultSendModel) {
   return model || (kind === 'ask' && defaults.askModel) || sendModel;
 }
 
-export function resolveDriverModelAndEffort({
+export function resolveHarnessModelAndEffort({
   targetId,
   kind = 'send',
   model,
@@ -57,7 +57,7 @@ export function resolveDriverModelAndEffort({
       : defaults.effort || defaults.sendEffort || defaultSendEffort;
   return {
     model: transformModel ? transformModel(mappedModel, defaults) : mappedModel,
-    effort: normalizeDriverEffort(effort, defaultEffort, {
+    effort: normalizeHarnessEffort(effort, defaultEffort, {
       ...TARGET_EFFORT_DEFAULTS[targetId],
       targetId,
       ...effortOptions,
@@ -85,7 +85,7 @@ export function parseJsonStdout(stdout, { selectArray = null, unwrapLine = null 
 }
 
 export function replayForegroundNdjson({
-  driver,
+  adapter,
   stdout,
   stderr,
   exitCode,
@@ -93,7 +93,7 @@ export function replayForegroundNdjson({
   cleanStderr = null,
 }) {
   const detail = cleanStderr ? cleanStderr(stderr) : stderr;
-  const session = driver.createStreamSession();
+  const session = adapter.createStreamSession();
   const parser = createParser(session.acceptEvent, session.warn);
   parser.write(Buffer.from(stdout || '', 'utf8'));
   parser.end();
@@ -102,7 +102,7 @@ export function replayForegroundNdjson({
   if (!payload) {
     const message =
       streamFailure ||
-      `${driver.id} ask did not return a completed turn (exit ${exitCode}): ${detail || stdout}`;
+      `${adapter.id} ask did not return a completed turn (exit ${exitCode}): ${detail || stdout}`;
     throw Object.assign(new Error(message), { native });
   }
   return {

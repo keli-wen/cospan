@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { boundSnapshot } from '../observation.mjs';
-import { getDriver } from '../harnesses/index.mjs';
+import { getHarness } from '../harnesses/index.mjs';
 import {
   DEFAULT_SEND_TIMEOUT,
   durationToMs,
@@ -34,8 +34,8 @@ const CLI_ACCESS_ERRORS = [
 ];
 
 export function formatCliFailure(message, binary, ctx) {
-  const driverHint = ctx?.driver?.formatFailureHint?.({ ...ctx, message });
-  if (driverHint) return `${message}\n${driverHint}`;
+  const adapterHint = ctx?.adapter?.formatFailureHint?.({ ...ctx, message });
+  if (adapterHint) return `${message}\n${adapterHint}`;
 
   const badFlag =
     /\b(unknown|unexpected|unsupported|unrecognized) (cli )?(argument|option|flag)s?\b|no such option/i;
@@ -309,7 +309,7 @@ function formatStoredJobDeliverable(job, status, body) {
   const accessLabel = job.readonly ? 'readonly' : 'writable';
   let resumeCmd = null;
   try {
-    resumeCmd = getDriver(job.target).humanResumeCommand?.(job.conversation_id, job.id) || null;
+    resumeCmd = getHarness(job.target).humanResumeCommand?.(job.conversation_id, job.id) || null;
   } catch {}
   return (
     `# Job ${job.id} (target=${job.target}, ${accessLabel}, status=${status}` +

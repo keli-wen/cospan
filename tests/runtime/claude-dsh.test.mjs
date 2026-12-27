@@ -199,7 +199,9 @@ test('unauthenticated claude/dsh errors surface and doctor --check verifies all 
     const parsedDoc = JSON.parse(docOk.stdout);
     assert.equal(parsedDoc.contracts_ok, true);
     for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok']) {
+      assert.equal(parsedDoc.targets[id].harnessReady, true);
       assert.equal(parsedDoc.targets[id].driverReady, true);
+      assert.equal(parsedDoc.targets[id].phase, 1);
       assert.equal(parsedDoc.contracts[id].ok, true);
     }
   } finally {

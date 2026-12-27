@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { getDriver } from '../../src/runtime/harnesses/index.mjs';
+import { getHarness } from '../../src/runtime/harnesses/index.mjs';
 import { createSessionCapturer, parseJsonStdout } from '../../src/runtime/harnesses/shared.mjs';
 import { createStreamOutcome } from '../../src/runtime/harnesses/stream-outcome.mjs';
 import {
@@ -148,7 +148,7 @@ test('natural exits and signals fail even with confirmed output', () => {
   assert.equal(sigFail.payload, null);
 
   // DSH explicit final error overrides earlier error while blank final preserves prior error.
-  const dshSpecific = getDriver('dsh').createStreamSession();
+  const dshSpecific = getHarness('dsh').createStreamSession();
   dshSpecific.acceptEvent({ type: 'error', message: 'Upstream request failed' });
   dshSpecific.acceptEvent({
     type: 'final',
@@ -206,8 +206,8 @@ const protocols = [
 
 for (const [target, partial, complete] of protocols) {
   test(`${target} requires completion and rejects abnormal foreground exits`, () => {
-    const driver = getDriver(target);
-    const session = driver.createStreamSession();
+    const adapter = getHarness(target);
+    const session = adapter.createStreamSession();
     session.acceptEvent(partial);
     const result = session.finalize(0);
     assert.equal(result.reason, 'missing_result');
@@ -217,12 +217,12 @@ for (const [target, partial, complete] of protocols) {
     assert.equal(session.finalize({ stopReason: 'hard_timeout' }).reason, 'hard_timeout');
 
     const stdout = JSON.stringify(complete);
-    assert.doesNotThrow(() => driver.parseForegroundOutput({ stdout, exitCode: 0 }));
+    assert.doesNotThrow(() => adapter.parseForegroundOutput({ stdout, exitCode: 0 }));
     for (const [ctx, message] of [
       [{ exitCode: null, signal: 'SIGKILL' }, /signal SIGKILL/],
       [{ exitCode: 1 }, /code 1/],
     ]) {
-      assert.throws(() => driver.parseForegroundOutput({ stdout, ...ctx }), message);
+      assert.throws(() => adapter.parseForegroundOutput({ stdout, ...ctx }), message);
     }
   });
 }

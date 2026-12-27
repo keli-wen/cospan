@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { runInstall } from '../../src/hosts/install/installer.mjs';
-import { normalizeDriverEffort } from '../../src/runtime/harnesses/shared.mjs';
+import { normalizeHarnessEffort } from '../../src/runtime/harnesses/shared.mjs';
 import { TARGET_CATALOG } from '../../src/runtime/targets/catalog.mjs';
 import { checkTargetCliContract } from '../../src/runtime/targets/contract-check.mjs';
 import {
@@ -227,14 +227,16 @@ test('unimplemented targets stay hidden and unsupported --effort fails explicitl
   });
   const discovered = discoverAllTargets({ env: { FUTURE_BIN: FAKE_FILES.codex }, catalog });
   assert.equal(Object.hasOwn(discovered, 'future'), false);
+  assert.equal(discovered.codex.harnessReady, true);
+  assert.equal(Object.hasOwn(discovered.codex, 'driverReady'), false);
   const contract = checkTargetCliContract('future', FAKE_FILES.codex, { catalog });
   assert.equal(contract.ok, false);
   assert.match(contract.error, /unknown target future/);
 
-  assert.equal(normalizeDriverEffort('', '', { targetId: 'synth' }), null);
-  assert.equal(normalizeDriverEffort('inherit', '', { targetId: 'synth' }), null);
+  assert.equal(normalizeHarnessEffort('', '', { targetId: 'synth' }), null);
+  assert.equal(normalizeHarnessEffort('inherit', '', { targetId: 'synth' }), null);
   assert.throws(
-    () => normalizeDriverEffort('high', '', { targetId: 'synth' }),
+    () => normalizeHarnessEffort('high', '', { targetId: 'synth' }),
     /--effort "high" is not supported for synth/
   );
 });
@@ -271,14 +273,14 @@ const SYNTH_ADAPTER_SOURCE = `import { createActivityTracker } from '../observat
 import {
   createSessionCapturer,
   replayForegroundNdjson,
-  resolveDriverModelAndEffort,
+  resolveHarnessModelAndEffort,
 } from './shared.mjs';
 import { createStreamOutcome } from './stream-outcome.mjs';
 
-export const synthDriver = {
+export const synthAdapter = {
   id: 'synth',
   resolveConfig({ kind = 'send', model, effort, config } = {}) {
-    return resolveDriverModelAndEffort({ targetId: 'synth', kind, model, effort, config });
+    return resolveHarnessModelAndEffort({ targetId: 'synth', kind, model, effort, config });
   },
   buildInvocation({ kind = 'send', prompt, model, workspace, readonly, permissions }) {
     const args = ['--json', ...(model ? ['--model', model] : [])];
@@ -287,7 +289,7 @@ export const synthDriver = {
     return { args, stdinText: prompt, cwd: workspace };
   },
   parseForegroundOutput(options) {
-    return replayForegroundNdjson({ ...options, driver: synthDriver });
+    return replayForegroundNdjson({ ...options, adapter: synthAdapter });
   },
   createStreamSession({ onConversation, onActivity } = {}) {
     const tracker = createActivityTracker(onActivity);
@@ -363,14 +365,12 @@ function createSyntheticRepoFixture(root) {
   fs.writeFileSync(catalogPath, nextCatalog);
   const indexPath = path.join(pkg, 'src/runtime/harnesses/index.mjs');
   const indexSrc = fs.readFileSync(indexPath, 'utf8');
-  const nextIndex = indexSrc
-    .replace(
-      "import { grokDriver } from './grok.mjs';",
-      "import { grokDriver } from './grok.mjs';\nimport { synthDriver } from './synth.mjs';"
-    )
-    .replace('dshDriver, grokDriver];', 'dshDriver, grokDriver, synthDriver];');
-  assert.notEqual(nextIndex, indexSrc, 'expected harness adapter list anchor');
-  fs.writeFileSync(indexPath, nextIndex);
+  const withAdapter = indexSrc.replace(
+    /const ADAPTERS = \[([^\]]+)\];/,
+    'const ADAPTERS = [$1, synthAdapter];'
+  );
+  assert.notEqual(withAdapter, indexSrc, 'expected harness adapter list anchor');
+  fs.writeFileSync(indexPath, `import { synthAdapter } from './synth.mjs';\n${withAdapter}`);
   const synthBin = path.join(root, 'fake-synth.mjs');
   fs.writeFileSync(synthBin, SYNTH_CLI_SOURCE);
   return { pkg, synthBin };
@@ -491,7 +491,11 @@ test('synthetic additional target wires CLI, doctor, flow, delegate, and copied 
   assert.equal(doc.status, 0, doc.stderr);
   const docJson = JSON.parse(doc.stdout);
   assert.equal(docJson.targets.codex.phase, 1);
+  assert.equal(docJson.targets.codex.harnessReady, true);
+  assert.equal(docJson.targets.codex.driverReady, true);
   assert.equal(docJson.targets.synth.phase, 1);
+  assert.equal(docJson.targets.synth.harnessReady, true);
+  assert.equal(docJson.targets.synth.driverReady, true);
   assert.equal(docJson.targets.synth.installed, true);
   assert.equal(docJson.targets.synth.support, 'best-effort');
   assert.equal(docJson.targets.synth.skill, 'shared');
@@ -553,6 +557,9 @@ test('synthetic additional target wires CLI, doctor, flow, delegate, and copied 
   const inst = cli(['install', '--host', 'all', '--no-codex-cli', '--json'], pkg);
   assert.equal(inst.status, 0, inst.stderr);
   const instJson = JSON.parse(inst.stdout);
+  assert.equal(instJson.discovered.synth.harnessReady, true);
+  assert.equal(instJson.discovered.synth.driverReady, true);
+  assert.equal(instJson.discovered.synth.phase, 1);
   const agyOut = instJson.results.find((r) => r.host === 'agy');
   const codexOut = instJson.results.find((r) => r.host === 'codex');
   assert.ok(agyOut.skills.includes('cospan-delegate'));

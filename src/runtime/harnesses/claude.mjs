@@ -1,11 +1,11 @@
 import { createActivityTracker, excerpt } from '../observation.mjs';
-import { createSessionCapturer, resolveDriverModelAndEffort, parseJsonStdout } from './shared.mjs';
+import { createSessionCapturer, resolveHarnessModelAndEffort, parseJsonStdout } from './shared.mjs';
 import { createStreamOutcome, assertForegroundExitOk } from './stream-outcome.mjs';
 
 const FILE_MUTATION_TOOLS = new Set(['edit', 'write', 'multiedit', 'notebookedit']);
 
 export function resolveClaudeModelAndEffort(options = {}) {
-  return resolveDriverModelAndEffort({
+  return resolveHarnessModelAndEffort({
     ...options,
     targetId: 'claude',
     defaultSendModel: 'sonnet',
@@ -115,7 +115,7 @@ function claudeResultMetadata(resultEvent) {
   };
 }
 
-export const claudeDriver = {
+export const claudeAdapter = {
   id: 'claude',
 
   humanResumeCommand(conversationId) {

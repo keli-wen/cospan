@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agyDriver, resolveAgyModel } from '../../src/runtime/harnesses/agy.mjs';
-import { codexDriver, resolveCodexModelAndEffort } from '../../src/runtime/harnesses/codex.mjs';
+import { agyAdapter, resolveAgyModel } from '../../src/runtime/harnesses/agy.mjs';
+import { codexAdapter, resolveCodexModelAndEffort } from '../../src/runtime/harnesses/codex.mjs';
 import { boundSnapshot, bytes } from '../../src/runtime/observation.mjs';
 import { BUILTIN_CONFIG } from '../../src/runtime/targets/config.mjs';
 
@@ -146,7 +146,7 @@ test('agy neon & helium model resolution: medium default and low|medium|high|xhi
 });
 
 test('agy invocation flags: unrestricted default vs restricted sandbox', () => {
-  const rw = agyDriver.buildInvocation({
+  const rw = agyAdapter.buildInvocation({
     kind: 'send',
     prompt: 'fix bug',
     model: 'gemini-3.8-flash-low',
@@ -160,7 +160,7 @@ test('agy invocation flags: unrestricted default vs restricted sandbox', () => {
   assert.ok(!rw.args.includes('--sandbox'));
   assert.ok(!rw.args.includes('--mode'));
 
-  const ro = agyDriver.buildInvocation({
+  const ro = agyAdapter.buildInvocation({
     kind: 'send',
     prompt: 'review diff',
     model: 'gemini-3.8-flash-low',
@@ -176,7 +176,7 @@ test('agy invocation flags: unrestricted default vs restricted sandbox', () => {
   assert.ok(ro.args.includes('--dangerously-skip-permissions'));
   assert.equal(ro.args[ro.args.indexOf('--conversation') + 1], 'conv-1');
 
-  const askUnrestricted = agyDriver.buildInvocation({
+  const askUnrestricted = agyAdapter.buildInvocation({
     kind: 'ask',
     prompt: 'ping',
     model: 'gemini-3.8-flash-low',
@@ -188,7 +188,7 @@ test('agy invocation flags: unrestricted default vs restricted sandbox', () => {
   assert.ok(askUnrestricted.args.includes('--dangerously-skip-permissions'));
   assert.equal(askUnrestricted.args[askUnrestricted.args.indexOf('--output-format') + 1], 'json');
 
-  const restricted = agyDriver.buildInvocation({
+  const restricted = agyAdapter.buildInvocation({
     kind: 'send',
     prompt: 'sandboxed task',
     model: 'gemini-3.8-flash-low',
@@ -212,7 +212,7 @@ test('codex forwards native max, ultra, and persistent reasoning efforts without
   ]) {
     const resolved = resolveCodexModelAndEffort({ model, effort, config });
     assert.deepEqual(resolved, { model: expectedModel, effort });
-    const { args } = codexDriver.buildInvocation({
+    const { args } = codexAdapter.buildInvocation({
       kind: 'send',
       prompt: 'hi',
       workspace: '/repo',
@@ -225,7 +225,7 @@ test('codex forwards native max, ultra, and persistent reasoning efforts without
       `model_reasoning_effort="${effort}"`,
     ]);
   }
-  const { args } = codexDriver.buildInvocation({
+  const { args } = codexAdapter.buildInvocation({
     kind: 'send',
     prompt: 'follow up',
     workspace: '/repo',
@@ -302,7 +302,7 @@ test('codex model resolution, unrestricted default, and restricted flag asymmetr
   );
 
   // Default (`permissions: "unrestricted"`) bypasses approvals/sandbox for writable & readonly
-  const initialRw = codexDriver.buildInvocation({
+  const initialRw = codexAdapter.buildInvocation({
     kind: 'send',
     prompt: 'apply patch',
     model: 'gpt-6.2-sol',
@@ -313,7 +313,7 @@ test('codex model resolution, unrestricted default, and restricted flag asymmetr
   assert.ok(initialRw.args.includes('--dangerously-bypass-approvals-and-sandbox'));
   assert.ok(!initialRw.args.includes('-s'));
 
-  const initialRoUnrestricted = codexDriver.buildInvocation({
+  const initialRoUnrestricted = codexAdapter.buildInvocation({
     kind: 'send',
     prompt: 'inspect repo across caches',
     model: 'gpt-6.2-sol',
@@ -326,7 +326,7 @@ test('codex model resolution, unrestricted default, and restricted flag asymmetr
 
   // Opt-in `permissions: "restricted"` enables Seatbelt `-s` on exec and `-c sandbox_mode=...`
   // on resume
-  const restrictedRw = codexDriver.buildInvocation({
+  const restrictedRw = codexAdapter.buildInvocation({
     kind: 'send',
     prompt: 'apply patch safely',
     model: 'gpt-6.2-sol',
@@ -339,7 +339,7 @@ test('codex model resolution, unrestricted default, and restricted flag asymmetr
   assert.ok(!restrictedRw.args.includes('--dangerously-bypass-approvals-and-sandbox'));
 
   // Resume MUST NOT pass -C or -s (rejected by codex exec resume) in either permission mode
-  const resumeUnrestricted = codexDriver.buildInvocation({
+  const resumeUnrestricted = codexAdapter.buildInvocation({
     kind: 'send',
     prompt: 'follow up',
     model: 'gpt-6.2-sol',
@@ -353,7 +353,7 @@ test('codex model resolution, unrestricted default, and restricted flag asymmetr
   assert.ok(!resumeUnrestricted.args.includes('-s'));
   assert.ok(resumeUnrestricted.args.includes('--dangerously-bypass-approvals-and-sandbox'));
 
-  const resumeRestrictedRo = codexDriver.buildInvocation({
+  const resumeRestrictedRo = codexAdapter.buildInvocation({
     kind: 'send',
     prompt: 'follow up readonly',
     model: 'gpt-6.2-sol',
@@ -374,7 +374,7 @@ test('codex model resolution, unrestricted default, and restricted flag asymmetr
 
 test('codex stream session projects ThreadEvents and keeps last agent_message', () => {
   let seenThread = null;
-  const session = codexDriver.createStreamSession({
+  const session = codexAdapter.createStreamSession({
     onConversation: (id) => {
       seenThread = id;
     },
@@ -423,7 +423,7 @@ test('codex stream session projects ThreadEvents and keeps last agent_message', 
 });
 
 test('codex stream recovers from transient errors on turn.completed with exit 0', () => {
-  const session = codexDriver.createStreamSession();
+  const session = codexAdapter.createStreamSession();
   session.acceptEvent({ type: 'thread.started', thread_id: 'thr-rec' });
   session.acceptEvent({
     type: 'error',
@@ -452,7 +452,7 @@ test('codex stream recovers from transient errors on turn.completed with exit 0'
   // Finalize must remain idempotent across repeated calls.
   assert.deepEqual(session.finalize(0), fin);
 
-  const fg = codexDriver.parseForegroundOutput({
+  const fg = codexAdapter.parseForegroundOutput({
     exitCode: 0,
     stderr: '',
     stdout: [
@@ -472,7 +472,7 @@ test('codex stream recovers from transient errors on turn.completed with exit 0'
 
 test('codex stream fails on non-zero exit, turn.failed, late or unrecovered errors', () => {
   // Completed turn with natural non-zero exit must fail (stream + foreground).
-  const badExit = codexDriver.createStreamSession();
+  const badExit = codexAdapter.createStreamSession();
   badExit.acceptEvent({ type: 'error', message: 'Reconnecting... 1/5 (drop)' });
   badExit.acceptEvent({
     type: 'item.completed',
@@ -485,7 +485,7 @@ test('codex stream fails on non-zero exit, turn.failed, late or unrecovered erro
   assert.equal(badExitFin.native.recovered_stream_errors, undefined);
   assert.throws(
     () =>
-      codexDriver.parseForegroundOutput({
+      codexAdapter.parseForegroundOutput({
         exitCode: 1,
         stderr: '',
         stdout: [
@@ -500,7 +500,7 @@ test('codex stream fails on non-zero exit, turn.failed, late or unrecovered erro
   );
 
   // Mid-stream error with partial agent_message but no turn.completed must fail even at exit 0.
-  const partial = codexDriver.createStreamSession();
+  const partial = codexAdapter.createStreamSession();
   partial.acceptEvent({ type: 'error', message: 'Reconnecting... 5/5 (disconnected)' });
   partial.acceptEvent({
     type: 'item.completed',
@@ -510,18 +510,18 @@ test('codex stream fails on non-zero exit, turn.failed, late or unrecovered erro
   assert.match(partial.finalize(0).streamFailure, /Reconnecting\.\.\. 5\/5/);
 
   // Sticky turn.failed must not be clobbered by subsequent errors; blank reason falls back.
-  const stickyFail = codexDriver.createStreamSession();
+  const stickyFail = codexAdapter.createStreamSession();
   stickyFail.acceptEvent({ type: 'turn.failed', error: { message: 'quota gone' } });
   stickyFail.acceptEvent({ type: 'error', message: 'Reconnecting... 1/5 (drop)' });
   assert.equal(stickyFail.finalize(1).streamFailure, 'quota gone');
 
-  const blankFail = codexDriver.createStreamSession();
+  const blankFail = codexAdapter.createStreamSession();
   blankFail.acceptEvent({ type: 'error', message: 'auth denied' });
   blankFail.acceptEvent({ type: 'turn.failed', error: { message: '   ' } });
   assert.equal(blankFail.finalize(1).streamFailure, 'auth denied');
 
   // Error arriving after turn.completed must fail (no subsequent completion proof).
-  const postComplete = codexDriver.createStreamSession();
+  const postComplete = codexAdapter.createStreamSession();
   postComplete.acceptEvent({
     type: 'item.completed',
     item: { id: 'm1', type: 'agent_message', text: 'Done' },
@@ -532,7 +532,7 @@ test('codex stream fails on non-zero exit, turn.failed, late or unrecovered erro
   assert.equal(postComplete.finalize(0).streamFailure, 'late transport error');
 
   // Unexpected second turn.started invalidates prior completion.
-  const secondTurn = codexDriver.createStreamSession();
+  const secondTurn = codexAdapter.createStreamSession();
   secondTurn.acceptEvent({
     type: 'item.completed',
     item: { id: 'm1', type: 'agent_message', text: 'Turn 1' },
@@ -545,7 +545,7 @@ test('codex stream fails on non-zero exit, turn.failed, late or unrecovered erro
 
   // Signal termination (exitCode === null) preserves completed payload for worker hard_timeout
   // policy while suppressing recovered_stream_errors.
-  const sigCleanup = codexDriver.createStreamSession();
+  const sigCleanup = codexAdapter.createStreamSession();
   sigCleanup.acceptEvent({ type: 'error', message: 'Reconnecting... 1/5 (drop)' });
   sigCleanup.acceptEvent({
     type: 'item.completed',
@@ -559,7 +559,7 @@ test('codex stream fails on non-zero exit, turn.failed, late or unrecovered erro
 });
 
 test('codex stream bounds recovered_stream_errors so terminal observe keeps collection', () => {
-  const session = codexDriver.createStreamSession();
+  const session = codexAdapter.createStreamSession();
   session.acceptEvent({ type: 'thread.started', thread_id: 'thr-many' });
   for (let i = 1; i <= 160; i += 1) {
     session.acceptEvent({

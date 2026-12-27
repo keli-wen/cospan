@@ -157,7 +157,7 @@ function buildUpdatedLatestText(current, { key, stepIndex, text, delta, status, 
   return current;
 }
 
-/** Shared bounded activity/text tracker used by target drivers (`agy`, `codex`, etc.). */
+/** Shared bounded activity/text tracker used by target harnesses (`agy`, `codex`, etc.). */
 export function createActivityTracker(onActivity) {
   const data = {
     phase: 'starting',

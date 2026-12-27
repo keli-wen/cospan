@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
-import { getDriver, listActiveTargetIds } from '../runtime/harnesses/index.mjs';
+import { getHarness, listActiveTargetIds } from '../runtime/harnesses/index.mjs';
 import { getTargetSpec } from '../runtime/targets/catalog.mjs';
 import { buildSpawnCommand, resolveTargetBinary } from '../runtime/targets/registry.mjs';
 import { buildTargetEnv } from '../runtime/targets/spawn-env.mjs';
@@ -158,20 +158,20 @@ async function stopForegroundTree(child, killSignal, initialRows = null) {
   }
 }
 
-function runForegroundChild(spawnCmd, { cwd, stdinText, driverId, timeout, timeoutMs }) {
+function runForegroundChild(spawnCmd, { cwd, stdinText, targetId, timeout, timeoutMs }) {
   return new Promise((resolve) => {
     const hasStdin = stdinText !== null && stdinText !== undefined;
     let child;
     try {
       child = spawn(spawnCmd.cmd, spawnCmd.args, {
         cwd,
-        env: buildTargetEnv(process.env, null, process.platform, loadGlobalTargetEnv(driverId)),
+        env: buildTargetEnv(process.env, null, process.platform, loadGlobalTargetEnv(targetId)),
         stdio: [hasStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
         windowsHide: true,
         windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
       });
     } catch (err) {
-      resolve({ failure: { message: `failed to launch ${driverId}: ${err.message}`, code: 1 } });
+      resolve({ failure: { message: `failed to launch ${targetId}: ${err.message}`, code: 1 } });
       return;
     }
 
@@ -232,7 +232,7 @@ function runForegroundChild(spawnCmd, { cwd, stdinText, driverId, timeout, timeo
     };
 
     child.once('error', (err) => {
-      fail(`failed to launch ${driverId}: ${err.message}`, 1, { killSignal: null });
+      fail(`failed to launch ${targetId}: ${err.message}`, 1, { killSignal: null });
     });
 
     child.once('exit', (code, signal) => {
@@ -273,20 +273,20 @@ function runForegroundChild(spawnCmd, { cwd, stdinText, driverId, timeout, timeo
   });
 }
 
-async function executeForegroundAsk(driver, binary, inv, options) {
+async function executeForegroundAsk(adapter, binary, inv, options) {
   const { workspace, timeout, timeoutMs, permissions } = options;
   const spawnCmd = buildSpawnCommand(binary, inv.args);
   const res = await runForegroundChild(spawnCmd, {
     cwd: inv.cwd || workspace,
     stdinText: inv.stdinText,
-    driverId: driver.id,
+    targetId: adapter.id,
     timeout,
     timeoutMs,
   });
   if (res.failure) die(res.failure.message, res.failure.code);
   let parsed;
   try {
-    parsed = driver.parseForegroundOutput({
+    parsed = adapter.parseForegroundOutput({
       stdout: res.stdout,
       stderr: res.stderr,
       exitCode: res.exitCode,
@@ -295,7 +295,7 @@ async function executeForegroundAsk(driver, binary, inv, options) {
   } catch (err) {
     die(
       formatCliFailure(err.message, binary, {
-        driver,
+        adapter,
         native: err.native,
         permissions,
         stderr: res.stderr,
@@ -306,7 +306,7 @@ async function executeForegroundAsk(driver, binary, inv, options) {
     const detail = res.stdinError
       ? res.stdinError.message
       : 'stdin did not finish writing before exit';
-    die(`failed to write prompt to ${driver.id}: ${detail}`);
+    die(`failed to write prompt to ${adapter.id}: ${detail}`);
   }
   return parsed;
 }
@@ -315,11 +315,11 @@ export async function cmdAsk(opts) {
   if (!opts.to) die(`\`ask\` requires \`--to <${listActiveTargetIds().join('|')}>\``);
   validatePermissionsFlags(opts);
   validateOutputPath(opts.output);
-  const driver = getDriver(opts.to);
-  const binary = resolveTargetBinary(driver.id);
+  const adapter = getHarness(opts.to);
+  const binary = resolveTargetBinary(adapter.id);
   if (!binary) {
-    const hint = driver.installHint || '';
-    die(`target CLI "${driver.id}" is not installed or not found on PATH.\n${hint}`);
+    const hint = adapter.installHint || '';
+    die(`target CLI "${adapter.id}" is not installed or not found on PATH.\n${hint}`);
   }
   const prompt = readTaskPrompt(opts);
   const timeout = opts.timeout || DEFAULT_ASK_TIMEOUT;
@@ -331,17 +331,17 @@ export async function cmdAsk(opts) {
     workspaceRoot: workspace,
     explicitConfigPath: opts.config,
   });
-  const permissions = resolveEffectivePermissions(config, driver.id, {
+  const permissions = resolveEffectivePermissions(config, adapter.id, {
     restricted: Boolean(opts.restricted),
     unrestricted: Boolean(opts.unrestricted),
   });
-  const resolvedCfg = driver.resolveConfig({
+  const resolvedCfg = adapter.resolveConfig({
     kind: 'ask',
     model: opts.model,
     effort: opts.effort,
     config,
   });
-  const inv = driver.buildInvocation({
+  const inv = adapter.buildInvocation({
     kind: 'ask',
     prompt,
     model: resolvedCfg.model,
@@ -354,11 +354,11 @@ export async function cmdAsk(opts) {
 
   const t0 = Date.now();
   const options = { workspace, timeout, timeoutMs, permissions };
-  const parsed = await executeForegroundAsk(driver, binary, inv, options);
+  const parsed = await executeForegroundAsk(adapter, binary, inv, options);
   const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
   maybeEmitUpdateNotice(config);
   process.stderr.write(
-    `[cospan] ask target=${driver.id} model=${resolvedCfg.model || 'default'}` +
+    `[cospan] ask target=${adapter.id} model=${resolvedCfg.model || 'default'}` +
       (resolvedCfg.effort ? ` effort=${resolvedCfg.effort}` : '') +
       ` permissions=${permissions} duration=${elapsed}s\n`
   );

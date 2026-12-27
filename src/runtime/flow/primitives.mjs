@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_SEND_TIMEOUT, durationToMs, parseValidSendTimeout } from '../jobs/contract.mjs';
-import { getDriver } from '../harnesses/index.mjs';
+import { getHarness } from '../harnesses/index.mjs';
 import { cliCommandPrefix, resolveCospanBinPath } from '../targets/package-bin.mjs';
 import { workspaceStateDir } from '../jobs/store.mjs';
 import { excerpt } from '../observation.mjs';
@@ -90,7 +90,7 @@ export function agent(spec, options = {}) {
     throw new Error('agent(spec, options) expects an options object.');
   }
   const { target, model } = parseAgentSpec(spec, options);
-  const driver = getDriver(target);
+  const adapter = getHarness(target);
   const validatedTimeout =
     options.timeout !== undefined && options.timeout !== null
       ? parseValidSendTimeout(options.timeout)
@@ -101,7 +101,7 @@ export function agent(spec, options = {}) {
   Object.defineProperties(preset, {
     isCospanAgent: { value: true, enumerable: true },
     run: { value: preset, enumerable: true },
-    target: { value: driver.id, enumerable: true },
+    target: { value: adapter.id, enumerable: true },
     model: { value: model, enumerable: true },
     effort: { value: options.effort, enumerable: true },
     readonly: { value: Boolean(options.readonly), enumerable: true },

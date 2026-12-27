@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { checkAllInstalledContracts } from '../runtime/targets/contract-check.mjs';
-import { getDriver, listActiveTargetIds } from '../runtime/harnesses/index.mjs';
+import { getHarness, listActiveTargetIds } from '../runtime/harnesses/index.mjs';
 import { runInstall } from '../hosts/install/installer.mjs';
 import { excerpt } from '../runtime/observation.mjs';
 import { buildSpawnCommand, discoverAllTargets } from '../runtime/targets/registry.mjs';
@@ -31,11 +31,11 @@ import {
 } from './update-check.mjs';
 
 function pingTarget(targetId, binary, config) {
-  const driver = getDriver(targetId);
-  const resolvedCfg = driver.resolveConfig({ kind: 'ask', config });
+  const adapter = getHarness(targetId);
+  const resolvedCfg = adapter.resolveConfig({ kind: 'ask', config });
   const workspace = repoRoot();
   const permissions = resolveEffectivePermissions(config, targetId);
-  const inv = driver.buildInvocation({
+  const inv = adapter.buildInvocation({
     kind: 'ask',
     prompt: 'Reply with the exact word OK and nothing else.',
     model: resolvedCfg.model,
@@ -103,10 +103,10 @@ function pingTarget(targetId, binary, config) {
     child.once('close', (code) => {
       clearTimeout(timer);
       const result = { latency_ms: Date.now() - t0, exit_code: code };
-      // Scrub before a driver can truncate stderr. Keep stdout intact for protocol parsing.
+      // Scrub before an adapter can truncate stderr. Keep stdout intact for protocol parsing.
       const safeStderr = redact(stderr);
       try {
-        const out = driver.parseForegroundOutput({
+        const out = adapter.parseForegroundOutput({
           stdout,
           stderr: safeStderr,
           exitCode: code ?? 1,
@@ -131,8 +131,18 @@ function pingTarget(targetId, binary, config) {
 
 function formatTargetStatusLabel(info) {
   if (!info.installed) return 'NOT FOUND';
-  if (!info.driverReady) return 'UNAVAILABLE';
+  if (!info.harnessReady) return 'UNAVAILABLE';
   return info.support === 'best-effort' ? 'READY (best-effort)' : 'READY';
+}
+
+function serializePublicDiscoveredTargets(discovered) {
+  return Object.fromEntries(
+    Object.entries(discovered).map(([id, info]) => [
+      id,
+      // Keep legacy `driverReady` strictly at the public JSON boundary alongside `harnessReady`.
+      { ...info, driverReady: Boolean(info?.harnessReady) },
+    ])
+  );
 }
 
 function formatContractLine(c) {
@@ -228,7 +238,7 @@ export async function cmdDoctor(opts) {
   if (opts.json) {
     const out = {
       installation,
-      targets: discovered,
+      targets: serializePublicDiscoveredTargets(discovered),
       proxy_env: proxyInfo,
       env_keys: envKeys,
       warnings,
@@ -355,7 +365,11 @@ export function cmdInstall(opts) {
   });
 
   if (opts.json) {
-    process.stdout.write(JSON.stringify(outcome, null, 2) + '\n');
+    const publicOutcome = {
+      ...outcome,
+      discovered: serializePublicDiscoveredTargets(outcome.discovered),
+    };
+    process.stdout.write(JSON.stringify(publicOutcome, null, 2) + '\n');
     return;
   }
 

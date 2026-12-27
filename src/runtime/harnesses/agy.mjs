@@ -245,7 +245,7 @@ function projectAgyStepUpdate(step, conversationId, tracker) {
   }
 }
 
-export const agyDriver = {
+export const agyAdapter = {
   id: 'agy',
   // Serialize macOS launches until `init` so concurrent expired-token refreshes
   // do not collide in Keychain and evict Antigravity Desktop's shared session.

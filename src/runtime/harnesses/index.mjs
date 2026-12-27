@@ -1,11 +1,11 @@
 import { getTargetSpec, listActiveTargetIds } from '../targets/catalog.mjs';
-import { agyDriver } from './agy.mjs';
-import { claudeDriver } from './claude.mjs';
-import { codexDriver } from './codex.mjs';
-import { dshDriver } from './dsh.mjs';
-import { grokDriver } from './grok.mjs';
+import { agyAdapter } from './agy.mjs';
+import { claudeAdapter } from './claude.mjs';
+import { codexAdapter } from './codex.mjs';
+import { dshAdapter } from './dsh.mjs';
+import { grokAdapter } from './grok.mjs';
 
-const ADAPTERS = [agyDriver, codexDriver, claudeDriver, dshDriver, grokDriver];
+const ADAPTERS = [agyAdapter, codexAdapter, claudeAdapter, dshAdapter, grokAdapter];
 
 function buildHarnessRegistry(adapters) {
   const byId = new Map();
@@ -41,7 +41,7 @@ export const HARNESSES = buildHarnessRegistry(ADAPTERS);
 
 export { listActiveTargetIds };
 
-export function getDriver(targetId) {
+export function getHarness(targetId) {
   const activeIds = listActiveTargetIds();
   if (!targetId) {
     throw new Error(`missing target harness: pass \`--to <${activeIds.join('|')}>\``);

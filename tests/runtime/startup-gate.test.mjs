@@ -9,7 +9,7 @@ import {
   isStartupGateEnabled,
   resolveStartupGateDir,
 } from '../../src/runtime/jobs/startup-gate.mjs';
-import { agyDriver } from '../../src/runtime/harnesses/agy.mjs';
+import { agyAdapter } from '../../src/runtime/harnesses/agy.mjs';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
 import { buildChildEnv, makeTempGitRepo, rmTree } from '../helpers/windows.mjs';
 
@@ -70,8 +70,8 @@ test('startup gate defaults to darwin and honors env overrides', () => {
     resolveStartupGateDir({ COSPAN_HOME: '/custom/home' }),
     path.join('/custom/home', 'locks')
   );
-  assert.equal(agyDriver.startupGate?.isReady({ event: 'init' }), true);
-  assert.equal(agyDriver.startupGate?.isReady({ event: 'step_update' }), false);
+  assert.equal(agyAdapter.startupGate?.isReady({ event: 'init' }), true);
+  assert.equal(agyAdapter.startupGate?.isReady({ event: 'step_update' }), false);
 });
 
 test('acquireStartupGate serializes same target while keeping others independent', async () => {

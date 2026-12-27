@@ -14,9 +14,9 @@ import {
 } from './dsh-profile.mjs';
 import {
   createSessionCapturer,
-  normalizeDriverEffort,
+  normalizeHarnessEffort,
   replayForegroundNdjson,
-  resolveDriverModelAndEffort,
+  resolveHarnessModelAndEffort,
 } from './shared.mjs';
 import { createStreamOutcome } from './stream-outcome.mjs';
 
@@ -46,7 +46,7 @@ const DSH_EFFORT = {
 };
 
 export function normalizeDshEffort(effort, fallback) {
-  return normalizeDriverEffort(effort, fallback, DSH_EFFORT);
+  return normalizeHarnessEffort(effort, fallback, DSH_EFFORT);
 }
 
 function encodeDshModelWithProvider(mappedModel, provider) {
@@ -55,7 +55,7 @@ function encodeDshModelWithProvider(mappedModel, provider) {
 }
 
 export function resolveDshModelAndEffort(options = {}) {
-  return resolveDriverModelAndEffort({
+  return resolveHarnessModelAndEffort({
     ...options,
     ...DSH_EFFORT,
     defaultSendModel: 'inherit',
@@ -276,7 +276,7 @@ function applyDshTerminalEvent(event, { tracker, outcome, session }) {
     tracker.updateText({ key: `${session.id || 'dsh'}:final`, text, status: 'done' });
 }
 
-export const dshDriver = {
+export const dshAdapter = {
   id: 'dsh',
 
   humanResumeCommand(conversationId, jobId) {
@@ -342,7 +342,7 @@ export const dshDriver = {
   },
 
   parseForegroundOutput(options) {
-    return replayForegroundNdjson({ ...options, driver: dshDriver, cleanStderr: cleanDshStderr });
+    return replayForegroundNdjson({ ...options, adapter: dshAdapter, cleanStderr: cleanDshStderr });
   },
 
   createStreamSession({ onConversation, onActivity } = {}) {

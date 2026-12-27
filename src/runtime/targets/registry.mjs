@@ -301,7 +301,7 @@ export function discoverAllTargets({
     result[spec.id] = {
       id: spec.id,
       phase: 1,
-      driverReady: true,
+      harnessReady: true,
       support: spec.support,
       skill: spec.skill,
       installed,

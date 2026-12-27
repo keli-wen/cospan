@@ -281,36 +281,36 @@ export function writeConfigTemplate(targetFile) {
   return targetFile;
 }
 
-function resolvePriorEffortInput(driver, prior) {
-  const priorEffortInherit = prior.effort_inherit ?? (driver.id !== 'agy' && prior.effort == null);
+function resolvePriorEffortInput(adapter, prior) {
+  const priorEffortInherit = prior.effort_inherit ?? (adapter.id !== 'agy' && prior.effort == null);
   if (priorEffortInherit) return 'inherit';
   return prior.effort || undefined;
 }
 
-export function resolveJobModelAndEffort({ driver, model, effort, config, prior = null }) {
-  if (!prior) return driver.resolveConfig({ kind: 'send', model, effort, config });
+export function resolveJobModelAndEffort({ adapter, model, effort, config, prior = null }) {
+  if (!prior) return adapter.resolveConfig({ kind: 'send', model, effort, config });
   const hasModel = model !== undefined;
   const hasEffort = effort !== undefined;
-  if (hasModel && hasEffort) return driver.resolveConfig({ kind: 'send', model, effort, config });
+  if (hasModel && hasEffort) return adapter.resolveConfig({ kind: 'send', model, effort, config });
   if (!hasModel && !hasEffort) {
     return { model: prior.model ?? null, effort: prior.effort ?? null };
   }
   if (hasModel) {
-    return driver.resolveConfig({
+    return adapter.resolveConfig({
       kind: 'send',
       model,
-      effort: resolvePriorEffortInput(driver, prior),
+      effort: resolvePriorEffortInput(adapter, prior),
       config,
     });
   }
   const priorModelInherit = prior.model_inherit ?? prior.model == null;
   if (priorModelInherit) {
-    const modelInput = driver.id === 'agy' ? undefined : 'inherit';
-    return driver.resolveConfig({ kind: 'send', model: modelInput, effort, config });
+    const modelInput = adapter.id === 'agy' ? undefined : 'inherit';
+    return adapter.resolveConfig({ kind: 'send', model: modelInput, effort, config });
   }
-  if (driver.id === 'agy') {
-    return driver.resolveConfig({ kind: 'send', model: prior.model, effort, config });
+  if (adapter.id === 'agy') {
+    return adapter.resolveConfig({ kind: 'send', model: prior.model, effort, config });
   }
-  const effortOnly = driver.resolveConfig({ kind: 'send', model: 'inherit', effort, config });
+  const effortOnly = adapter.resolveConfig({ kind: 'send', model: 'inherit', effort, config });
   return { model: prior.model, effort: effortOnly.effort };
 }

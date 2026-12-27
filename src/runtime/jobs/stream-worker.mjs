@@ -63,9 +63,9 @@ async function drainChildStreams(child, closed, session, displayName) {
   }
 }
 
-function buildMissingResultError({ driver, job, outcome, stdoutTail, stderr, native }) {
+function buildMissingResultError({ adapter, job, outcome, stdoutTail, stderr, native }) {
   let message =
-    `${driver.id} did not return a parseable JSON result ` +
+    `${adapter.id} did not return a parseable JSON result ` +
     `(exit ${outcome.exit}, signal ${outcome.killedSignal || 'none'}). ` +
     `stdout: see ${job.events_file}\nstderr: ${stderr || '(empty)'}`;
   if (/operation not permitted/i.test(stderr)) {
@@ -81,7 +81,7 @@ function buildMissingResultError({ driver, job, outcome, stdoutTail, stderr, nat
 }
 
 function evaluateFinalizedStream({
-  driver,
+  adapter,
   binary,
   job,
   session,
@@ -110,9 +110,9 @@ function evaluateFinalizedStream({
   }
 
   if (reason === 'launch_error') {
-    const hint = spawnError.code === 'ENOENT' ? `\n${driver.installHint || ''}` : '';
+    const hint = spawnError.code === 'ENOENT' ? `\n${adapter.installHint || ''}` : '';
     throw Object.assign(
-      new Error(`failed to launch ${driver.id} (${binary}): ${spawnError.message}${hint}`),
+      new Error(`failed to launch ${adapter.id} (${binary}): ${spawnError.message}${hint}`),
       {
         reason,
         native,
@@ -129,7 +129,7 @@ function evaluateFinalizedStream({
   }
   if (reason === 'missing_result') {
     throw buildMissingResultError({
-      driver,
+      adapter,
       job,
       outcome,
       stdoutTail,
@@ -163,12 +163,12 @@ function spawnTargetChild(binary, args, { cwd, env, stdinText, windowsVerbatimAr
   return child;
 }
 
-function createStreamLifecycle({ job, driver, session, procTracker, state }) {
+function createStreamLifecycle({ job, adapter, session, procTracker, state }) {
   const publish = () => {
     state.lastPublish = Date.now();
     atomicJSON(
       job.progress_file,
-      boundSnapshot({ job_id: job.id, target: driver.id, ...session.snapshot() })
+      boundSnapshot({ job_id: job.id, target: adapter.id, ...session.snapshot() })
     );
   };
   const cleanup = async (initialRows = null) => {
@@ -301,7 +301,7 @@ function startChildTracking(opts, ctx, rawFd, budget) {
 }
 
 async function finishChildExecution(opts, ctx, { exited, closed, parser }) {
-  const { driver, binary, job } = opts;
+  const { adapter, binary, job } = opts;
   const { state, session, procTracker, publish, cleanup, safely } = ctx;
   const outcome = await exited;
   state.exitCode = outcome.exit;
@@ -309,7 +309,7 @@ async function finishChildExecution(opts, ctx, { exited, closed, parser }) {
   clearInterval(state.trackingTimer);
   if (!state.stopping) state.stopping = cleanup(procTracker.track());
   await state.stopping;
-  await drainChildStreams(state.child, closed, session, driver.displayName);
+  await drainChildStreams(state.child, closed, session, adapter.displayName);
   safely(() => parser.end());
   const finalized = session.finalize({
     exitCode: outcome.exit,
@@ -326,7 +326,7 @@ async function finishChildExecution(opts, ctx, { exited, closed, parser }) {
     );
   }
   try {
-    return evaluateFinalizedStream({ ...state, driver, binary, job, session, finalized, outcome });
+    return evaluateFinalizedStream({ ...state, adapter, binary, job, session, finalized, outcome });
   } finally {
     publish();
   }
@@ -334,23 +334,23 @@ async function finishChildExecution(opts, ctx, { exited, closed, parser }) {
 
 /**
  * Execute a target harness CLI in a detached process group, streaming NDJSON
- * events through `driver.createStreamSession` while tracking descendant PIDs.
+ * events through `adapter.createStreamSession` while tracking descendant PIDs.
  */
 export async function runStreaming(opts) {
-  const { driver, job, budget, signal, conversation, env = process.env } = opts;
+  const { adapter, job, budget, signal, conversation, env = process.env } = opts;
   const rawFd = fs.openSync(job.events_file, 'a');
-  const session = driver.createStreamSession({ onConversation: conversation });
+  const session = adapter.createStreamSession({ onConversation: conversation });
   const state = createStreamState();
   const procTracker = createDescendantTracker(() => state.child?.pid);
-  const life = createStreamLifecycle({ job, driver, session, procTracker, state });
+  const life = createStreamLifecycle({ job, adapter, session, procTracker, state });
   const ctx = { state, session, procTracker, ...life, onEvent: null };
   let gate = null;
 
   try {
     life.publish();
-    if (driver.startupGate) {
+    if (adapter.startupGate) {
       gate = await acquireStartupGate({
-        target: driver.id,
+        target: adapter.id,
         signal,
         env,
         onWarn: (msg) => {
@@ -367,7 +367,7 @@ export async function runStreaming(opts) {
       }
       if (gate.acquired) {
         ctx.onEvent = (event) => {
-          if (driver.startupGate.isReady(event)) gate.release();
+          if (adapter.startupGate.isReady(event)) gate.release();
         };
       }
     }

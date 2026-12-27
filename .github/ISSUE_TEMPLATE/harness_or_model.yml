@@ -1,7 +1,7 @@
 name: Target Harness or Model Mapping (Add / Update / Retire)
 description: Request support for a new CLI harness, or add/repoint/retire a model shortcut or default.
-title: 'drivers(<target>): '
-labels: ['feature', 'drivers']
+title: 'harness(<target>): '
+labels: ['feature', 'harness']
 body:
   - type: markdown
     attributes:

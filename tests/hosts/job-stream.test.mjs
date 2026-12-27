@@ -14,7 +14,7 @@ import {
   lookupHostJob,
   watchJob,
 } from '../../src/hosts/job-stream.mjs';
-import { getDriver } from '../../src/runtime/harnesses/index.mjs';
+import { getHarness } from '../../src/runtime/harnesses/index.mjs';
 import { atomicJSON } from '../../src/runtime/jobs/state-lock.mjs';
 import { updateJob } from '../../src/runtime/jobs/store.mjs';
 import { FAKE_FILES } from '../helpers/paths.mjs';
@@ -29,7 +29,7 @@ function agyStep(step_index, state, tool_name = 'read_file', tool_info = {}) {
 
 test('agy delivers late tool completions without displacing the five observed activities', () => {
   const seen = [];
-  const stream = getDriver('agy').createStreamSession({
+  const stream = getHarness('agy').createStreamSession({
     onActivity: (item) => seen.push([item.step_index, item.status]),
   });
   for (let i = 1; i <= 6; ++i) stream.acceptEvent(agyStep(i, 'ACTIVE'));
@@ -206,7 +206,7 @@ test('running worker and flow watches never spawn synchronous process inspectors
     }
   }));
 
-test('five drivers stream paired JSON-safe events without raw diagnostics', () =>
+test('five harnesses stream paired JSON-safe events without raw diagnostics', () =>
   withTempWorkspace(async ({ repo, home }) => {
     for (const [target, bin] of Object.entries(FAKE_FILES)) {
       const launch = runCospanInHome(['send', '--to', target, '--prompt', 'Inspect', '--json'], {

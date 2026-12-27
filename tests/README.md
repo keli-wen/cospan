@@ -18,13 +18,13 @@ node tests/run.mjs --test-timeout=60000     # pass node --test flags directly
 
 Keep `tests/` root limited to `run.mjs` and this README. Append new regression cases to the matching domain file instead of creating per-PR or per-round files:
 
-| Directory        | Owns                                                                                                                                     |
-| :--------------- | :--------------------------------------------------------------------------------------------------------------------------------------- |
-| `tests/drivers/` | Target harness adapters (`src/runtime/harnesses/*`), flag mapping, error propagation, model/effort resolution                            |
-| `tests/flow/`    | Programmable `.mjs` workflows (`cospan/flow` primitives `agent`/`synthesize`/`orchestrate`/`refine`, loader, git-delta, trace, MCP/CLI)  |
-| `tests/hosts/`   | Host bundles & sidebars (`dsh/index.mjs`, `dsh/client.js`, Antigravity sidecar, `cospan-board.js` polling, installer, MCP, version sync) |
-| `tests/runtime/` | CLI commands, detached workers, job store, `wait` / `observe` / `cancel`, `repo-family`, `state-lock`                                    |
-| `tests/windows/` | Windows `.cmd` shim unwrapping, `windowsHide: true` invariants, Windows process/runtime behavior                                         |
+| Directory          | Owns                                                                                                                                     |
+| :----------------- | :--------------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/harnesses/` | Target harness adapters (`src/runtime/harnesses/*`), flag mapping, error propagation, model/effort resolution                            |
+| `tests/flow/`      | Programmable `.mjs` workflows (`cospan/flow` primitives `agent`/`synthesize`/`orchestrate`/`refine`, loader, git-delta, trace, MCP/CLI)  |
+| `tests/hosts/`     | Host bundles & sidebars (`dsh/index.mjs`, `dsh/client.js`, Antigravity sidecar, `cospan-board.js` polling, installer, MCP, version sync) |
+| `tests/runtime/`   | CLI commands, detached workers, job store, `wait` / `observe` / `cancel`, `repo-family`, `state-lock`                                    |
+| `tests/windows/`   | Windows `.cmd` shim unwrapping, `windowsHide: true` invariants, Windows process/runtime behavior                                         |
 
 ## 3. Shared Helpers & Deterministic Fakes
 
@@ -45,7 +45,7 @@ The preview simulates `--vscode-font-size`. Antigravity 2.40.0 omits font size f
 | Check                                       | Cost / Isolation                       | Proves                                                                                                                                        | Known Blind Spots                                                                                 |
 | :------------------------------------------ | :------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------ |
 | `npm run lint` & `npm run format:check`     | ~2s, static                            | ESM imports, Prettier, modularity caps (`<= 600` lines, `<= 120` lines/fn, `<= 20` complexity, zero cycles)                                   | No runtime behavior                                                                               |
-| `npm test`                                  | Seconds, 100% offline, 0 tokens        | CLI/MCP contracts, workers, locks, drivers, host sidebars against deterministic fakes                                                         | Real upstream CLI flags, real Electron/DSH/browser rendering, Windows-only handle locking on Unix |
+| `npm test`                                  | Seconds, 100% offline, 0 tokens        | CLI/MCP contracts, workers, locks, harnesses, host sidebars against deterministic fakes                                                       | Real upstream CLI flags, real Electron/DSH/browser rendering, Windows-only handle locking on Unix |
 | `node bin/cospan.mjs doctor --check`        | Seconds, 0 tokens, local CLIs          | Real installed CLI `--help` flag contracts (`src/runtime/targets/contract-check.mjs`)                                                         | Skips CLIs not installed locally; no live model inference                                         |
 | `npm run sync:bundles`                      | Seconds, deterministic local codegen   | Regenerates checked-in `src/mcp/targets-metadata.mjs`, `dsh/client.js`, `skills/*`, `.codex-plugin/plugin.json`, and `.mcp.json` from sources | Live host loading and registration                                                                |
 | `Tests (Windows)` CI (`windows-latest`)     | Automatic on non-draft PRs & `master`  | `.cmd` shims, `windowsHide`, file-handle release, Windows lock retries                                                                        | Skipped while PR is Draft; first-time external PRs require one-click maintainer CI approval       |

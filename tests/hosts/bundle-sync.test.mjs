@@ -294,9 +294,9 @@ function parseQuotedFrontmatterDescription(markdown) {
 
 function assertMixedDelegateInstall(tmp, catalog) {
   const discovered = {
-    codex: { id: 'codex', installed: true, binary: FAKE_FILES.codex, driverReady: true },
-    alpha: { id: 'alpha', installed: true, binary: '/fake/alpha', driverReady: true },
-    beta: { id: 'beta', installed: false, binary: null, driverReady: true },
+    codex: { id: 'codex', installed: true, binary: FAKE_FILES.codex, harnessReady: true },
+    alpha: { id: 'alpha', installed: true, binary: '/fake/alpha', harnessReady: true },
+    beta: { id: 'beta', installed: false, binary: null, harnessReady: true },
   };
   for (const platform of ['darwin', 'win32']) {
     const agyRes = installForAgyHost({
@@ -421,7 +421,7 @@ test('shared delegate skill covers mixed, empty, forced installs and stale clean
 
   // Empty shared reinstall removes stale delegate skill cleanly across both hosts.
   const onlyCodex = {
-    codex: { id: 'codex', installed: true, binary: FAKE_FILES.codex, driverReady: true },
+    codex: { id: 'codex', installed: true, binary: FAKE_FILES.codex, harnessReady: true },
   };
   const agyEmpty = installForAgyHost({ discovered: onlyCodex, catalog, pluginsRoot: forcedAgy });
   assert.equal(agyEmpty.skills.includes('cospan-delegate'), false);

@@ -276,7 +276,7 @@ test('host installer mounts all detected targets and adheres to host schemas', a
       binary,
       version,
       phase: 1,
-      driverReady: true,
+      harnessReady: true,
     });
     const discovered = {
       agy: mkTarget('agy', FAKE_AGY, '1.5.5-fake'),

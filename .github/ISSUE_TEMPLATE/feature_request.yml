@@ -14,7 +14,7 @@ body:
       label: Area
       options:
         - core (CLI lifecycle, wait/observe/cancel, state/worktree)
-        - drivers (model/effort resolution, streaming projection)
+        - harness (model/effort resolution, streaming projection)
         - hosts (installer, skills, stdio MCP, DSH Cordis bundle)
         - ui (sidebar panel / sidecar)
         - flow (programmable multi-agent orchestration)

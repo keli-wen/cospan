@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { checkTargetCliContract } from '../../src/runtime/targets/contract-check.mjs';
-import { grokDriver, resolveGrokModelAndEffort } from '../../src/runtime/harnesses/grok.mjs';
+import { grokAdapter, resolveGrokModelAndEffort } from '../../src/runtime/harnesses/grok.mjs';
 import { BUILTIN_CONFIG } from '../../src/runtime/targets/config.mjs';
 import { COSPAN_BIN as BIN, FAKE_FILES, SRC_DIR } from '../helpers/paths.mjs';
 import { rmTree } from '../helpers/windows.mjs';
@@ -101,7 +101,7 @@ test('grok model/effort resolution handles inherit, shortcuts, max, and config v
 
 test('grok 4-quadrant flags keep trailing -p, read-only filtering, and sandboxes', () => {
   const flag = (inv, name) => inv.args[inv.args.indexOf(name) + 1];
-  const rwUnres = grokDriver.buildInvocation({
+  const rwUnres = grokAdapter.buildInvocation({
     kind: 'send',
     prompt: 'fix bug',
     model: 'grok-4.7',
@@ -116,7 +116,7 @@ test('grok 4-quadrant flags keep trailing -p, read-only filtering, and sandboxes
   assert.equal(flag(rwUnres, '--reasoning-effort'), 'max');
   assert.equal(flag(rwUnres, '--output-format'), 'streaming-json');
 
-  const roUnres = grokDriver.buildInvocation({
+  const roUnres = grokAdapter.buildInvocation({
     kind: 'send',
     prompt: 'audit code',
     workspace: '/repo',
@@ -131,7 +131,7 @@ test('grok 4-quadrant flags keep trailing -p, read-only filtering, and sandboxes
   const denyValues = roUnres.args.flatMap((arg, i, arr) => (arg === '--deny' ? [arr[i + 1]] : []));
   assert.deepEqual(denyValues, ['Bash(mkdir*)', 'Bash(touch*)']);
 
-  const rwRes = grokDriver.buildInvocation({
+  const rwRes = grokAdapter.buildInvocation({
     kind: 'send',
     prompt: 'edit safely',
     workspace: '/repo',
@@ -141,7 +141,7 @@ test('grok 4-quadrant flags keep trailing -p, read-only filtering, and sandboxes
   assert.equal(flag(rwRes, '--permission-mode'), 'acceptEdits');
   assert.equal(flag(rwRes, '--sandbox'), 'workspace');
 
-  const askRes = grokDriver.buildInvocation({
+  const askRes = grokAdapter.buildInvocation({
     kind: 'ask',
     prompt: 'ping',
     workspace: '/repo',
@@ -177,13 +177,13 @@ test('grok foreground and stream protocol enforce end_turn and correlate tool ca
   ];
   for (const [obj, stderr, exitCode, re] of askFailCases) {
     assert.throws(
-      () => grokDriver.parseForegroundOutput({ stdout: JSON.stringify(obj), stderr, exitCode }),
+      () => grokAdapter.parseForegroundOutput({ stdout: JSON.stringify(obj), stderr, exitCode }),
       re
     );
   }
 
   let seenId = null;
-  const session = grokDriver.createStreamSession({ onConversation: (id) => (seenId = id) });
+  const session = grokAdapter.createStreamSession({ onConversation: (id) => (seenId = id) });
   session.acceptEvent({ type: 'available_commands', tools: ['read_file'] });
   session.acceptEvent({
     type: 'tool_call',
@@ -265,7 +265,7 @@ test('grok foreground and stream protocol enforce end_turn and correlate tool ca
 });
 
 test('grok stream failures reject hook_stopped, structured error, max_tokens, and crash', () => {
-  const hookSess = grokDriver.createStreamSession();
+  const hookSess = grokAdapter.createStreamSession();
   hookSess.acceptEvent({
     type: 'end',
     stopReason: 'hook_stopped',
@@ -277,7 +277,7 @@ test('grok stream failures reject hook_stopped, structured error, max_tokens, an
     { p: null, f: 'Stopped by guard' }
   );
 
-  const objErrSess = grokDriver.createStreamSession();
+  const objErrSess = grokAdapter.createStreamSession();
   objErrSess.acceptEvent({
     type: 'end',
     stopReason: 'end_turn',
@@ -288,28 +288,28 @@ test('grok stream failures reject hook_stopped, structured error, max_tokens, an
   assert.equal(objErrFin.payload, null);
   assert.equal(objErrFin.streamFailure, 'post-hook failed');
 
-  const maxSess = grokDriver.createStreamSession();
+  const maxSess = grokAdapter.createStreamSession();
   maxSess.acceptEvent({ type: 'text', data: 'partial output' });
   maxSess.acceptEvent({ type: 'end', stopReason: 'max_tokens', sessionId: 'g-m' });
   const maxFin = maxSess.finalize(0);
   assert.equal(maxFin.payload, null);
   assert.match(maxFin.streamFailure, /max_tokens/);
 
-  const crashSess = grokDriver.createStreamSession();
+  const crashSess = grokAdapter.createStreamSession();
   crashSess.writeStderr('connection reset');
   crashSess.acceptEvent({ type: 'text', data: 'partial' });
   const crashFin = crashSess.finalize(1);
   assert.equal(crashFin.payload, null);
   assert.match(crashFin.streamFailure, /code 1: connection reset/);
 
-  const truncSess = grokDriver.createStreamSession();
+  const truncSess = grokAdapter.createStreamSession();
   truncSess.acceptEvent({ type: 'text', data: 'partial without end' });
   assert.deepEqual(
     { p: truncSess.finalize(0).payload, f: truncSess.finalize(0).streamFailure },
     { p: null, f: null }
   );
 
-  const errSess = grokDriver.createStreamSession();
+  const errSess = grokAdapter.createStreamSession();
   errSess.acceptEvent({ type: 'error', message: 'backend boom' });
   errSess.acceptEvent({ type: 'error' });
   errSess.acceptEvent({ type: 'end', stopReason: 'cancelled', sessionId: 'g-e' });

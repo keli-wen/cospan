@@ -163,94 +163,32 @@ Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the u
 
   <p><img src="assets/cuj-flow-automation.svg" width="580" alt="Schedule a nightly 02:00 AM audit with /cospan-flow nightly-audit in the Composer UI, then watch the 02:00 AM clock trigger wake up Flow · nightly-audit across Claude (opus), Antigravity (neon), DeepSeek (flash), Grok (build), and Codex (sol)"></p>
 
-_Need fast, low-cost scouts to protect flagship quota? Fan out repo scans and race checks across `agy` (`helium`), `dsh` (`flash`), or `grok` (`fast`) in one prompt—or codify multi-stage pipelines in [`cospan-flow`](#cospan-flow) below._
+_Need fast, low-cost scouts to protect flagship quota? Fan out repo scans and race checks across `agy` (`helium`), `dsh` (`flash`), or `grok` (`fast`) in one prompt._
 
 <a id="cospan-flow"></a>
 
 ## <img src="assets/icons/cospan-flow.svg" width="22" height="22" alt=""> cospan-flow: Workflows &amp; Automation
 
-Unlike vendor-locked workflows tied to a single coding app or proprietary DSL, `cospan-flow` is an open, cross-harness workflow layer: write a routine once in `<workspace>/.cospan/flows/<name>/flow.mjs` (default for repo-scoped workflows so prompts and pipelines live in git; global `~/.cospan/flows/` is reserved for personal repo-agnostic utilities, plain `.mjs` with native `.md` prompt imports and zero runtime dependencies), trigger it from any host or schedule (`cospan flow <name>`), and compose across any `Model × Harness` using four primitives mapped to foundational [effective agent workflow patterns](https://www.anthropic.com/research/building-effective-agents):
-
-| Primitive                       | What it does                                                                                                                                                                                                                                                                   |
-| :------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`agent(spec, opts)`**         | **Prompt chaining, routing & sectioning** — stateless `Model × Harness` unit (`effort`, `readonly`, JSON `schema` self-repair, `{ cwd }`). `.run()` returns a resumable `Session` (`.continue()`, `.touches()`, `.diff`) composed with plain `await`, `if`, and `Promise.all`. |
-| **`synthesize(prompt, opts)`**  | **Parallelization (voting)** — runs diverse `agents` independently in parallel (`readonly`) without anchoring each other, then merges consensus and trade-offs via `synthesizer`.                                                                                              |
-| **`orchestrate(prompt, opts)`** | **Orchestrator-workers** — a central `lead` dynamically breaks down open-ended tasks at runtime, delegates `0..N` parallel subtasks across `workers`, and returns `lead`'s resumable `Session`.                                                                                |
-| **`refine(session, opts)`**     | **Evaluator-optimizer** — iterative loop where `evaluator` (agent or JS fn) audits L0 git manifests and feeds rework back into the generator's `session` via `.continue()` until it passes, exhausts its rounds, or needs external help.                                       |
-
-> `/cospan-flow` _"Run `ship` to fix retry lock bounds (#20)."_
-
-![Programmable cross-harness workflow with cospan-flow: define ship.mjs once on the left while Cospan Flow orchestrates parallel specialists across Claude (sonnet), Antigravity (neon), DeepSeek (flash), and Grok (build), runs an automated Codex (sol) refine loop, and ships verified code](assets/cuj-cospan-flow.svg)
-
-Your host agent runs the workflow detached out-of-process (or can author a new flow for you), keeps your context window clean, and profiles stage bottlenecks automatically (with optional PR-ready Mermaid traces via `trace.upsertIn(prBody)`). Cospan dogfoods its own development workflows in [`.cospan/flows/`](.cospan/flows/).
-
-**Try a different reviewer without editing the flow.** In this repository, [`review`](.cospan/flows/review/flow.mjs) runs two read-only checks in parallel. Inspect its defaults, then override either role for one run.
+Save a routine in `.cospan/flows/<name>/flow.mjs` and run it from your coding agent, terminal, or scheduler. This repository’s [`review` flow](.cospan/flows/review/flow.mjs) checks for bugs and suggests simplifications in parallel, without editing files. Use `--param` to change the reviewer for one run.
 
 ```sh
 cospan flow list
 cospan flow info review
-cospan flow review --param reviewer=codex/astra --param simplifier=agy/helium --prompt "Review the working tree"
+cospan flow review --param reviewer=codex/astra --prompt "Review the working tree" --wait
 ```
 
-Declare an optional `export const meta` object with literal values so callers can discover your flow. The runner receives `params` as strings. When `meta.params` is declared, unknown keys fail. The MCP tool `cospan_flow` accepts `info: "review"` for discovery or `flow: "review"` with a `params` object for execution. Overrides carry over to `flow continue`.
+![A lead delegates work to several agents, then a reviewer checks the changes and sends fixes back to the lead](assets/cuj-cospan-flow.svg)
 
-**Resume a halted or failed flow** with `cospan flow continue <flow-id> --prompt "Keep the existing API" --wait` (or omit `--prompt` to retry a failed step, and add `--extra-rounds N` when a flow halted at an exhausted `refine()` stage). Both coder and evaluator receive the decision, and completed prior turns reuse their saved sessions under the same flow ID (keep other JS side effects idempotent). If the flow script changed or the flow already completed past its final stage, start a new flow or continue a child job directly with `cospan continue --id <job-id>`. Inspect the full history with `cospan flow trace <flow-id>`.
+Build your own flow with four [workflow patterns](https://www.anthropic.com/research/building-effective-agents).
 
-`refine()` gives a fresh reviewer a bounded excerpt of the task and repeats `criteria` on each round. JS evaluators can read `task` and `manifest` from their second argument. Return `pass` when the criteria are met, `revise` for work the author can do, or `blocked` for external prerequisites such as a human decision. Set `allowBlocked: false` to accept only `pass` and `revise`.
+| Primitive     | What it does                                                                                  |
+| :------------ | :-------------------------------------------------------------------------------------------- |
+| `agent`       | Pairs a harness with a model. Start a session with `.run()` and follow up with `.continue()`. |
+| `synthesize`  | Combines independent, read-only analyses into one answer.                                     |
+| `orchestrate` | Lets a lead split the task and delegate work as needed.                                       |
+| `refine`      | Asks the original author to address review findings in the same session.                      |
 
-<details>
-<summary>Full example: end-to-end feature workflow composing all 4 primitives (<code>.cospan/flows/ship/flow.mjs</code>)</summary>
-
-```js
-import { agent, synthesize, orchestrate, refine } from 'cospan/flow';
-import specPrompt from './spec.md'; // colocated .md/.txt files import directly as UTF-8 strings
-
-export const meta = {
-  description: 'Plan, implement and review a feature.',
-  guidance: 'Use reviewer to select the auditor for planning and review.',
-  params: { architect: 'agy/carbon', reviewer: 'codex/sol', lead: 'agy/neon', coder: 'agy/helium' },
-};
-
-export default async ({ prompt: taskPrompt, params }) => {
-  const architect = agent(params.architect, { effort: 'high', readonly: true });
-  const secAuditor = agent(params.reviewer, { effort: 'high', readonly: true });
-  const techLead = agent(params.lead, { effort: 'high' });
-  const moduleCoder = agent(params.coder, {
-    effort: 'high',
-    description: 'Implement scoped module edits and unit tests.',
-  });
-
-  // 1. Parallelization (voting): unanchored multi-model analysis -> unified plan
-  const plan = await synthesize(`${specPrompt}\n\n${taskPrompt}`, {
-    agents: [architect, secAuditor],
-    synthesizer: architect,
-    stage: 'plan',
-  });
-
-  // 2. Orchestrator-workers: central lead dynamically delegates to workers -> resumable Session
-  let leadSession = await orchestrate(plan.text, {
-    lead: techLead,
-    workers: { coder: moduleCoder, explorer: architect },
-    stage: 'implement',
-  });
-
-  // 3. Evaluator-optimizer: iterative audit & rework over compact L0 git manifests
-  leadSession = await refine(leadSession, {
-    evaluator: secAuditor,
-    criteria: 'Follow REVIEW.md.',
-    maxRounds: 2,
-    stage: 'review',
-  });
-  if (leadSession.blocked) return leadSession; // halt for an external decision or dependency
-
-  // 4. Prompt chaining: resume the same lead session to run gates & summarize
-  return await leadSession.continue('Run full test gates and summarize the changes.', {
-    stage: 'verify',
-  });
-};
-```
-
-</details>
+[Browse working flows](.cospan/flows/) · [Flow authoring guide](skills/flow/SKILL.md) · [Resume a flow](skills/flow/SKILL.md#resume-a-flow)
 
 ## Harnesses
 
@@ -307,7 +245,7 @@ Yes. Cospan supports bidirectional, peer-to-peer delegation across **Antigravity
 
 ### How do I orchestrate Claude Code, Codex, and Antigravity together in one workflow?
 
-Use `/cospan-<harness>` for ad-hoc background dispatches, or save recurring multi-step pipelines in `.cospan/flows/<name>/flow.mjs` with `cospan/flow` (`agent`, `synthesize`, `orchestrate`, `refine`) and trigger them via `cospan flow <name>` or from any host (`/cospan:flow` in Claude Code and Grok Build, `$cospan:flow` in Codex, `/cospan-flow` in Antigravity and DSH).
+Run a [shared workflow](#cospan-flow) with `/cospan-flow` in Antigravity or DSH, `/cospan:flow` in Claude Code or Grok Build, or `$cospan:flow` in Codex.
 
 ### Does Cospan require a new IDE, API keys, or reverse proxies?
 

@@ -160,94 +160,32 @@ Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端�
 
   <p><img src="assets/cuj-flow-automation.svg" width="580" alt="在输入框中设置每天 02:00 AM 的 /cospan-flow nightly-audit 定时任务，时间到达 02:00 AM 时顶部时钟自动唤醒休眠的 Flow · nightly-audit，跨 Claude (opus)、Antigravity (neon)、DeepSeek (flash)、Grok (build) 与 Codex (sol) 完成并发巡检、自动修复与交叉复核"></p>
 
-_想替主力旗舰模型省上下文和额度？也可以一句话把扫库和并发核查同时拆给 `agy`（`helium`）、`dsh`（`flash`）或 `grok`（`fast`）；固定重复的多阶段接力则可以直接写成下面的 [`cospan-flow`](#cospan-flow)。_
+_想替主力旗舰模型省上下文和额度？也可以一句话把扫库和并发核查同时拆给 `agy`（`helium`）、`dsh`（`flash`）或 `grok`（`fast`）。_
 
 <a id="cospan-flow"></a>
 
 ## <img src="assets/icons/cospan-flow.svg" width="22" height="22" alt=""> cospan-flow：工作流与自动化
 
-各家客户端内置的工作流一般只能调自家模型；`cospan-flow` 不绑定特定宿主或私有 DSL，默认把仓库级工作流写在 `<workspace>/.cospan/flows/<name>/flow.mjs` 随项目进 Git（全局 `~/.cospan/flows/` 仅用于跨仓库的个人通用工具；纯 `.mjs` 零运行时依赖，同目录 `.md` 可直接 `import`），写好后就能从任意客户端或定时任务（`cospan flow <name>`）发起。`cospan/flow` 提供的四个原语直接对应 [_Building Effective Agents_](https://www.anthropic.com/research/building-effective-agents) 里的几类基础工作流模式：
-
-| 原语                            | 说明                                                                                                                                                                                                                                                                                                   |
-| :------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`agent(spec, opts)`**         | **Prompt Chaining / Routing / Sectioning**：声明无状态的 `Model × Harness` 单元（支持 `effort`、`readonly`、JSON `schema` 校验重试与 `{ cwd }`）。`.run()` 返回可续接的 `Session`（含 `.continue()`、`.touches()`、`.diff`），直接配合 JS 原生 `await`、`if`、`Promise.all` 串联、分支或并行拆分任务。 |
-| **`synthesize(prompt, opts)`**  | **Parallelization (Voting)**：让多个 `agents` 在 `readonly` 下各自独立分析同一问题、互不锚定，再由 `synthesizer` 汇总共识与取舍。                                                                                                                                                                      |
-| **`orchestrate(prompt, opts)`** | **Orchestrator-Workers**：由 `lead` 在运行时按需拆解复杂任务，从 `workers` 名册动态并发派发 `0..N` 个子任务，执行完返回 `lead` 自身可继续追问的 `Session`。                                                                                                                                            |
-| **`refine(session, opts)`**     | **Evaluator-Optimizer**：由 `evaluator`（独立评审模型或 JS 校验函数）基于轻量 L0 Git 变更清单做审查，未通过时通过 `.continue()` 把修改意见带回原 `session` 迭代修复，直到通过、用完修复轮次或需要外部协助。                                                                                            |
-
-> `/cospan-flow` _“运行 `ship` 修复重试锁边界问题（#20）。”_
-
-![cospan-flow 跨客户端工作流演示：左侧定义一次 ship.mjs 三阶段流水线，Cospan Flow 自动通过 orchestrate() 并行调度 Claude (sonnet)、Antigravity (neon)、DeepSeek (flash) 与 Grok (build)，经 Codex (sol) refine() 审查修复闭环后输出已验证结果](assets/cuj-cospan-flow.svg)
-
-宿主会在后台独立进程跑完整个流程（也可以直接让 AI 帮你写好工作流脚本），不占主对话上下文，跑完自动附带阶段耗时与瓶颈画像（支持通过 `trace.upsertIn(prBody)` 将 Mermaid 执行图直接写入 PR 描述）。Cospan 日常迭代自身的工作流见 [`.cospan/flows/`](.cospan/flows/)。
-
-**想换个模型做评审？** 本仓库的 [`review`](.cospan/flows/review/flow.mjs) 会并行执行两项只读检查。先看默认分工，再按需替换本次运行的代码评审和精简检查所用的模型。
+把常用流程写进 `.cospan/flows/<name>/flow.mjs`，就能从编程助手、终端或定时任务启动。本仓库的 [`review` 工作流](.cospan/flows/review/flow.mjs) 会并行查找代码缺陷和可精简之处，整个过程只读。用 `--param` 可以只为本次评审更换模型。
 
 ```sh
 cospan flow list
 cospan flow info review
-cospan flow review --param reviewer=codex/astra --param simplifier=agy/helium --prompt "评审工作区改动"
+cospan flow review --param reviewer=codex/astra --prompt "评审工作区改动" --wait
 ```
 
-编写工作流时，可以用 `export const meta` 导出由字面量组成的配置，方便调用者查看。入口函数收到的 `params` 值均为字符串。声明 `meta.params` 后，传入未声明的参数名会报错。MCP 工具 `cospan_flow` 可用 `info: "review"` 查看详情，或用 `flow: "review"` 搭配 `params` 对象运行。`flow continue` 会沿用启动时传入的参数。
+![主控将任务分给多个 Agent，评审者检查改动后将修改意见发回主控会话](assets/cuj-cospan-flow.svg)
 
-**继续中途暂停或失败的流程**时，运行 `cospan flow continue <flow-id> --prompt "保留现有 API" --wait`（普通失败重试可省略 `--prompt`；若流程停在用完轮次的 `refine()` 阶段，可传 `--extra-rounds N` 或 `--prompt` 追加修复轮次）。编码者与评审者都会收到这项决定，已完成的步骤会在同一流程 ID 下复用保存的会话（请确保其他 JS 副作用可安全重复执行）。若入口脚本已修改或流程已跑完最终阶段，请启动新流程或用 `cospan continue --id <job-id>` 续接子任务。用 `cospan flow trace <flow-id>` 查看完整记录。
+编写自己的工作流时，可以组合四种[工作流模式](https://www.anthropic.com/research/building-effective-agents)。
 
-`refine()` 会给新评审会话提供原始任务节选，并在每轮附上 `criteria`。JS 评估函数可以从第二个参数读取 `task` 和 `manifest`。满足标准时返回 `pass`，作者能自行修复时返回 `revise`，需要人工决策等外部条件时返回 `blocked`。设置 `allowBlocked: false` 后，只接受 `pass` 和 `revise`。
+| 原语          | 作用                                                            |
+| :------------ | :-------------------------------------------------------------- |
+| `agent`       | 选定客户端和模型，用 `.run()` 开始会话，用 `.continue()` 追问。 |
+| `synthesize`  | 让多个模型并行做只读分析，再汇总各自的结论。                    |
+| `orchestrate` | 让主控按需拆解任务、分派工作。                                  |
+| `refine`      | 把评审意见发回原会话，让作者继续修改。                          |
 
-<details>
-<summary>完整示例：串起全部 4 个原语的端到端开发工作流（<code>.cospan/flows/ship/flow.mjs</code>）</summary>
-
-```js
-import { agent, synthesize, orchestrate, refine } from 'cospan/flow';
-import specPrompt from './spec.md'; // 同目录 .md/.txt 提示词可直接按 UTF-8 字符串 import
-
-export const meta = {
-  description: '制定方案、实现功能并评审改动。',
-  guidance: '通过 reviewer 选择参与方案分析和最终评审的模型。',
-  params: { architect: 'agy/carbon', reviewer: 'codex/sol', lead: 'agy/neon', coder: 'agy/helium' },
-};
-
-export default async ({ prompt: taskPrompt, params }) => {
-  const architect = agent(params.architect, { effort: 'high', readonly: true });
-  const secAuditor = agent(params.reviewer, { effort: 'high', readonly: true });
-  const techLead = agent(params.lead, { effort: 'high' });
-  const moduleCoder = agent(params.coder, {
-    effort: 'high',
-    description: 'Implement scoped module edits and unit tests.',
-  });
-
-  // 1. Parallelization (Voting)：跨模型独立分析 -> 汇总统一设计方案
-  const plan = await synthesize(`${specPrompt}\n\n${taskPrompt}`, {
-    agents: [architect, secAuditor],
-    synthesizer: architect,
-    stage: 'plan',
-  });
-
-  // 2. Orchestrator-Workers：lead 运行时动态拆单派发 -> 返回可续接的 Session
-  let leadSession = await orchestrate(plan.text, {
-    lead: techLead,
-    workers: { coder: moduleCoder, explorer: architect },
-    stage: 'implement',
-  });
-
-  // 3. Evaluator-Optimizer：基于轻量 L0 Git 清单做审查并打回原会话迭代修复
-  leadSession = await refine(leadSession, {
-    evaluator: secAuditor,
-    criteria: 'Follow REVIEW.md.',
-    maxRounds: 2,
-    stage: 'review',
-  });
-  if (leadSession.blocked) return leadSession; // 需要外部决策或资源时暂停
-
-  // 4. Prompt Chaining：在同一会话里跑完验证门禁并输出总结
-  return await leadSession.continue('Run full test gates and summarize the changes.', {
-    stage: 'verify',
-  });
-};
-```
-
-</details>
+[查看仓库里的工作流](.cospan/flows/) · [编写指南](skills/flow/SKILL.md) · [续跑指南](skills/flow/SKILL.md#resume-a-flow)
 
 ## 支持的工具与模型
 
@@ -306,7 +244,7 @@ _更详细的架构取舍对比可参考深度介绍文中的 [Appendix：与常
 
 ### 怎么把 Claude Code、Codex、Antigravity 串成一个工作流？
 
-临时派活直接用 `/cospan-<工具>`；固定重复的多阶段配合（如跨模型方案评审 → 并行开发 → 独立 Review 回炉）可以写成 `.cospan/flows/<name>/flow.mjs`，用 `cospan/flow` 的四个原语（`agent`、`synthesize`、`orchestrate`、`refine`）编排，通过 `cospan flow <name>` 或从任意客户端（Claude Code 与 Grok Build 用 `/cospan:flow`，Codex 用 `$cospan:flow`，Antigravity 与 DSH 用 `/cospan-flow`）后台拉起。
+用[工作流](#cospan-flow)把多个客户端串起来。Antigravity 和 DSH 用 `/cospan-flow`，Claude Code 和 Grok Build 用 `/cospan:flow`，Codex 用 `$cospan:flow`。
 
 ### 需要换 IDE、额外配 API Key 或搭反向代理吗？
 

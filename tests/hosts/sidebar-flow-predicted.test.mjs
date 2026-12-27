@@ -211,3 +211,54 @@ test('shortModelLabel unifies embedded agy effort suffixes with separate efforts
   assert.equal(shortModelLabel('qwen-max', null), 'qwen-max');
   assert.equal(shortModelLabel('', 'high'), 'default · high');
 });
+
+test('predicted parameterized stages show overrides and never misidentify unknowns', async () => {
+  const source = `import { agent, refine } from 'cospan/flow';
+export const meta = {
+  params: {
+    reviewer: 'codex/gpt-6.2-sol',
+    dynamic: { required: true },
+  },
+};
+export default async ({ prompt, params }) => {
+  const dyn = agent(params.dynamic);
+  const rev = agent(params.reviewer, { effort: 'high', readonly: true, role: 'reviewer' });
+  const s = await dyn.run(prompt, { stage: 'draft' });
+  return refine(s, { evaluator: rev, maxRounds: 1, stage: 'review' });
+};`;
+  await withBoardDom(async ({ CospanBoard, container }) => {
+    const flowId = 'flow-param-1';
+    const board = CospanBoard.mount(container, {
+      host: 'agy',
+      getInitialState: () => ({ workspaceLabel: '/ws', sessionId: 's1' }),
+      ...jobListing(() => [{ id: flowId, target: 'flow', status: 'running', caller_match: true }]),
+      fetchDetail: async () => ({
+        ok: true,
+        flow_graph: {
+          name: 'param-flow',
+          plan: scanFlowPlan(source, { reviewer: 'claude/opus' }),
+          steps: [],
+        },
+      }),
+    });
+    try {
+      await settle();
+      board.openFlow(flowId);
+      await settle();
+      const stages = new Map(
+        [...container.querySelectorAll('.fp-stage')].map((el) => [
+          el.querySelector('.fp-sname').textContent,
+          el,
+        ])
+      );
+      const draftGhost = stages.get('draft').querySelector('.fp-row.is-ghost');
+      assert.equal(draftGhost.querySelector('.px-slot').innerHTML, '');
+      assert.equal(draftGhost.querySelector('.fp-model').textContent, '');
+      const reviewGhost = stages.get('review').querySelector('.fp-row.is-ghost');
+      assert.match(reviewGhost.querySelector('.px-slot').innerHTML, /<svg/);
+      assert.equal(reviewGhost.querySelector('.fp-model').textContent, 'opus · high');
+    } finally {
+      board.destroy();
+    }
+  });
+});

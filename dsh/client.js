@@ -5841,7 +5841,9 @@ ol.cospan-md-list {
               hv(
                 'div',
                 { class: 'fp-row is-ghost', attrs: { title: opts.note || L().state.predicted } },
-                this.pxV(a.target),
+                a.target
+                  ? this.pxV(a.target)
+                  : hv('span', { class: 'px-slot', attrs: { 'aria-hidden': 'true' } }),
                 hv(
                   'span',
                   { class: 'fp-line1' },

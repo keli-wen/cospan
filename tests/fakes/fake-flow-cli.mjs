@@ -318,6 +318,9 @@ function respondAndExit(text) {
   process.exit(0);
 }
 
+if (prompt.includes('PASS_IMMEDIATELY') && prompt.includes('scopedConstraints')) {
+  emitJsonVerdict({ action: 'skip', reason: 'Scope is explicit' });
+}
 if (prompt.includes('TRIGGER_STEP_FAIL')) {
   process.stderr.write('Simulated analyst failure\n');
   process.exit(1);

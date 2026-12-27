@@ -111,12 +111,20 @@ function flowError(text) {
   return { isError: true, content: [{ type: 'text', text }] };
 }
 
+const MCP_PARAM_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/u;
+
 function appendFlowParamArgs(cliArgs, params) {
   if (params === undefined || params === null) return null;
   if (typeof params !== 'object' || Array.isArray(params)) {
     return 'cospan_flow: `params` must be a plain key/value object.';
   }
   for (const [key, val] of Object.entries(params)) {
+    if (!MCP_PARAM_KEY_RE.test(key)) {
+      return `cospan_flow: invalid param key "${key}" (allowed: letters, digits, "_", ".", "-").`;
+    }
+    if (val !== null && val !== undefined && typeof val === 'object') {
+      return `cospan_flow: param "${key}" value must be a string, number, or boolean.`;
+    }
     cliArgs.push('--param', `${key}=${String(val ?? '')}`);
   }
   return null;

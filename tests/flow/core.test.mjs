@@ -339,6 +339,9 @@ test('skill-template renders 4 primitives, Core Flow Principles, and Session exa
     assert.match(text, /export const meta/);
     assert.match(text, /flow info <name>/);
     assert.match(text, /--param k=v/);
+    assert.match(text, /when to reuse vs\. start fresh/i);
+    assert.match(text, /Start a fresh session/i);
+    assert.match(text, /\{ round, stage, criteria, task, manifest \}/);
     assert.match(text, /Let `criteria` own acceptance/i);
     assert.match(text, /Unresolved Review Blockers/);
     assert.match(text, /coderSession\.continue\(openPrPrompt/);

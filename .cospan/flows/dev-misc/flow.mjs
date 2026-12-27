@@ -1,29 +1,43 @@
-// Track: misc (web/ & dsh/ sidebar UI, docs, assets, mixed full-stack)
-// Pipeline: Neon dev -> Neon simplify (<=1 fix, non-blocking) -> Sol review (<=2 fixes, Scope Freeze) -> deliver
 import { agent, refine } from 'cospan/flow';
 
-const coderAgent = agent(
-  process.env.COSPAN_DEV_MISC_CODER || process.env.COSPAN_DEV_CODER || 'agy/gemini-4-neon',
-  {
-    effort: process.env.COSPAN_DEV_MISC_EFFORT || process.env.COSPAN_DEV_EFFORT || 'high',
-    role: 'coder',
-    instructions:
-      'Follow AGENTS.md, CONTRIBUTING.md, tests/README.md, and SIMPLIFY.md. ' +
-      'Run targeted offline checks (and `npm run sync:ui` whenever web/ or dsh/client-bridge.js changes) and leave a concise summary.',
-  }
-);
-const diffSimplifier = agent('agy/gemini-4-neon', {
-  effort: 'high',
-  readonly: true,
-  role: 'simplifier',
-});
-const codeReviewer = agent('codex/gpt-6.2-sol', {
-  effort: 'high',
-  readonly: true,
-  role: 'reviewer',
-});
+export const meta = {
+  description: 'Implement, simplify and review UI, documentation or mixed changes.',
+  guidance: 'Use dev-backend for runtime or CLI work. The coder also handles fixes and delivery.',
+  params: {
+    coder: {
+      description: 'Overrides the coder environment settings (fallback agy/gemini-4-neon).',
+    },
+    simplifier: 'agy/gemini-4-neon',
+    reviewer: 'codex/gpt-6.2-sol',
+  },
+};
 
-export default async ({ prompt: issuePrompt }) => {
+// Older hosts omit params. Keep the coder environment fallback on those hosts.
+export default async ({ prompt: issuePrompt, params = { ...meta.params, coder: undefined } }) => {
+  const coderAgent = agent(
+    params.coder ||
+      process.env.COSPAN_DEV_MISC_CODER ||
+      process.env.COSPAN_DEV_CODER ||
+      'agy/gemini-4-neon',
+    {
+      effort: process.env.COSPAN_DEV_MISC_EFFORT || process.env.COSPAN_DEV_EFFORT || 'high',
+      role: 'coder',
+      instructions:
+        'Follow AGENTS.md, CONTRIBUTING.md, tests/README.md, and SIMPLIFY.md. ' +
+        'Run targeted offline checks (and `npm run sync:bundles` whenever web/ or dsh/client-bridge.js changes) and leave a concise summary.',
+    }
+  );
+  const diffSimplifier = agent(params.simplifier, {
+    effort: 'high',
+    readonly: true,
+    role: 'simplifier',
+  });
+  const codeReviewer = agent(params.reviewer, {
+    effort: 'high',
+    readonly: true,
+    role: 'reviewer',
+  });
+
   let coderSession = await coderAgent.run(issuePrompt, { stage: 'dev' });
   const simplificationNotes = [];
   const unresolvedBlockers = [];
@@ -56,7 +70,7 @@ export default async ({ prompt: issuePrompt }) => {
     : '';
 
   const deliveredSession = await coderSession.continue(
-    `Run AGENTS.md Base Verification Gate (plus \`npm run sync:ui\` if web/ or dsh/client-bridge.js changed and CONTRIBUTING.md surface checks), commit cleanly on the current branch (do not push or open a PR unless authorized), and return a <=15-line delivery summary.${blockerSection}${simplifySection}`,
+    `Run AGENTS.md Base Verification Gate (plus \`npm run sync:bundles\` if web/ or dsh/client-bridge.js changed and CONTRIBUTING.md surface checks), commit cleanly on the current branch (do not push or open a PR unless authorized), and return a <=15-line delivery summary.${blockerSection}${simplifySection}`,
     { stage: 'deliver' }
   );
 

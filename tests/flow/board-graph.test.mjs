@@ -528,3 +528,83 @@ test('orchestrate keeps concurrent same-template workers distinct and preserves 
   assert.equal(top[0].placeholder, true);
   assert.equal(top[0].elapsed_ms, 40_000);
 });
+
+test('scanFlowPlan and readFlowGraph resolve params per job cleanly', () => {
+  const devBackendFile = path.join(ROOT_DIR, '.cospan', 'flows', 'dev-backend', 'flow.mjs');
+  const devBackendSrc = fs.readFileSync(devBackendFile, 'utf8');
+  const defaultStages = new Map(
+    scanFlowPlan(devBackendSrc)
+      .flat()
+      .map((s) => [s.name, s])
+  );
+  assert.equal(defaultStages.get('scope').agent.target, 'agy');
+  assert.equal(defaultStages.get('scope').agent.model, 'gemini-4-neon');
+  assert.equal(defaultStages.get('dev').agent.target, 'codex');
+  assert.equal(defaultStages.get('dev').agent.model, 'gpt-6.2-sol');
+  assert.equal(defaultStages.get('simplify').evaluator.model, 'gemini-4-neon');
+  assert.equal(defaultStages.get('review').evaluator.model, 'gpt-6.2-sol');
+
+  // Two jobs on the same file with different spec.params get independent predictions.
+  const jobA = { id: 'flow-a', target: 'flow', model: 'dev-backend' };
+  const jobB = { id: 'flow-b', target: 'flow', model: 'dev-backend' };
+  const graphA = readFlowGraph({
+    job: jobA,
+    spec: {
+      flow_name: 'dev-backend',
+      flow_file: devBackendFile,
+      params: { coder: 'agy/gemini-helium', reviewer: 'codex/astra', scope: 'claude/opus' },
+    },
+  });
+  const graphB = readFlowGraph({
+    job: jobB,
+    spec: {
+      flow_name: 'dev-backend',
+      flow_file: devBackendFile,
+      params: { reviewer: 'claude/sonnet' },
+    },
+  });
+  const stagesA = new Map(graphA.plan.flat().map((s) => [s.name, s]));
+  const stagesB = new Map(graphB.plan.flat().map((s) => [s.name, s]));
+  assert.equal(stagesA.get('scope').agent.model, 'opus');
+  assert.equal(stagesA.get('dev').agent.model, 'gemini-helium');
+  assert.equal(stagesA.get('review').evaluator.model, 'astra');
+  assert.equal(stagesA.get('review').fixer.model, 'gemini-helium');
+  assert.equal(stagesA.get('deliver').agent.model, 'gemini-helium');
+  assert.equal(stagesB.get('scope').agent.model, 'gemini-4-neon');
+  assert.equal(stagesB.get('dev').agent.model, 'gpt-6.2-sol');
+  assert.equal(stagesB.get('review').evaluator.model, 'sonnet');
+
+  // Dynamic, conditional, unknown-target, or reassigned agents never invent phantom models.
+  const tricky = `import { agent } from 'cospan/flow';
+export const meta = { params: { requiredModel: { required: true }, 'dev.effort': 'xhigh' } };
+export default async ({ prompt, params }) => {
+  const missing = agent(params.requiredModel, { effort: params['dev.effort'] });
+  const ternary = agent(params.flag ? 'agy/gemini-4-neon' : 'codex/gpt-6.2-sol');
+  const unknownPrefix = agent(prefix + '/gpt-6.2-sol');
+  const badTarget = agent('unknown-harness/foo');
+  let branch = agent('codex/astra');
+  branch = agent('agy/gemini-4-neon');
+  await missing.run(prompt, { stage: 'missing' });
+  await ternary.run(prompt, { stage: 'ternary' });
+  await unknownPrefix.run(prompt, { stage: 'concat' });
+  await badTarget.run(prompt, { stage: 'bad' });
+  await branch.run(prompt, { stage: 'branch' });
+};`;
+  const trickyStages = new Map(
+    scanFlowPlan(tricky)
+      .flat()
+      .map((s) => [s.name, s])
+  );
+  assert.deepEqual(trickyStages.get('missing').agent, {
+    target: null,
+    model: null,
+    role: null,
+    effort: 'xhigh',
+    readonly: false,
+  });
+  for (const name of ['ternary', 'concat', 'bad']) {
+    assert.equal(trickyStages.get(name).agent.target, null, name);
+    assert.equal(trickyStages.get(name).agent.model, null, name);
+  }
+  assert.equal(trickyStages.get('branch').agent, null);
+});

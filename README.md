@@ -184,9 +184,19 @@ Unlike vendor-locked workflows tied to a single coding app or proprietary DSL, `
 
 Your host agent runs the workflow detached out-of-process (or can author a new flow for you), keeps your context window clean, and profiles stage bottlenecks automatically (with optional PR-ready Mermaid traces via `trace.upsertIn(prBody)`). Cospan dogfoods its own development workflows in [`.cospan/flows/`](.cospan/flows/).
 
+**Try a different reviewer without editing the flow.** In this repository, [`review`](.cospan/flows/review/flow.mjs) runs two read-only checks in parallel. Inspect its defaults, then override either role for one run.
+
+```sh
+cospan flow list
+cospan flow info review
+cospan flow review --param reviewer=codex/astra --param simplifier=agy/helium --prompt "Review the working tree"
+```
+
+Declare an optional `export const meta` object with literal values so callers can discover your flow. The runner receives `params` as strings. When `meta.params` is declared, unknown keys fail. The MCP tool `cospan_flow` accepts `info: "review"` for discovery or `flow: "review"` with a `params` object for execution. Overrides carry over to `flow continue`.
+
 **Resume a halted or failed flow** with `cospan flow continue <flow-id> --prompt "Keep the existing API" --wait` (or omit `--prompt` to retry a failed step, and add `--extra-rounds N` when a flow halted at an exhausted `refine()` stage). Both coder and evaluator receive the decision, and completed prior turns reuse their saved sessions under the same flow ID (keep other JS side effects idempotent). If the flow script changed or the flow already completed past its final stage, start a new flow or continue a child job directly with `cospan continue --id <job-id>`. Inspect the full history with `cospan flow trace <flow-id>`.
 
-`refine()` uses `revise` for all fixable defects, including P0 security and data-loss bugs. It reserves `blocked` for external issues such as missing authorization or a human decision. Set `allowBlocked: false` to accept only `pass` and `revise`.
+`refine()` gives a fresh reviewer a bounded excerpt of the task and repeats `criteria` on each round. JS evaluators can read `task` and `manifest` from their second argument. Return `pass` when the criteria are met, `revise` for work the author can do, or `blocked` for external prerequisites such as a human decision. Set `allowBlocked: false` to accept only `pass` and `revise`.
 
 <details>
 <summary>Full example: end-to-end feature workflow composing all 4 primitives (<code>.cospan/flows/ship/flow.mjs</code>)</summary>
@@ -195,15 +205,21 @@ Your host agent runs the workflow detached out-of-process (or can author a new f
 import { agent, synthesize, orchestrate, refine } from 'cospan/flow';
 import specPrompt from './spec.md'; // colocated .md/.txt files import directly as UTF-8 strings
 
-const architect = agent('agy/carbon', { effort: 'high', readonly: true });
-const secAuditor = agent('codex/sol', { effort: 'high', readonly: true });
-const techLead = agent('agy/neon', { effort: 'high' });
-const moduleCoder = agent('agy/helium', {
-  effort: 'high',
-  description: 'Implement scoped module edits and unit tests.',
-});
+export const meta = {
+  description: 'Plan, implement and review a feature.',
+  guidance: 'Use reviewer to select the auditor for planning and review.',
+  params: { architect: 'agy/carbon', reviewer: 'codex/sol', lead: 'agy/neon', coder: 'agy/helium' },
+};
 
-export default async ({ prompt: taskPrompt }) => {
+export default async ({ prompt: taskPrompt, params }) => {
+  const architect = agent(params.architect, { effort: 'high', readonly: true });
+  const secAuditor = agent(params.reviewer, { effort: 'high', readonly: true });
+  const techLead = agent(params.lead, { effort: 'high' });
+  const moduleCoder = agent(params.coder, {
+    effort: 'high',
+    description: 'Implement scoped module edits and unit tests.',
+  });
+
   // 1. Parallelization (voting): unanchored multi-model analysis -> unified plan
   const plan = await synthesize(`${specPrompt}\n\n${taskPrompt}`, {
     agents: [architect, secAuditor],
@@ -221,7 +237,7 @@ export default async ({ prompt: taskPrompt }) => {
   // 3. Evaluator-optimizer: iterative audit & rework over compact L0 git manifests
   leadSession = await refine(leadSession, {
     evaluator: secAuditor,
-    criteria: 'Follow REVIEW.md. Flag real bugs and race conditions only.',
+    criteria: 'Follow REVIEW.md.',
     maxRounds: 2,
     stage: 'review',
   });

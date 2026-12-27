@@ -10,8 +10,9 @@ import {
 import { formatStandingInstructions } from '../runtime/jobs/envelope.mjs';
 import {
   listFlows,
-  loadFlowMetaSafe,
   loadFlowModule,
+  readFlowMetaSafe,
+  readFlowMetaStatic,
   resolveFlowFile,
 } from '../runtime/flow/loader.mjs';
 import {
@@ -312,20 +313,17 @@ export async function cmdFlowWorker(flowJobId) {
 
 // --- `cospan flow list` & `cospan flow spawn` ---
 
-async function cmdFlowList(opts) {
+function cmdFlowList(opts) {
   const root = repoRoot(process.cwd());
-  const rawFlows = listFlows(root);
-  const flows = await Promise.all(
-    rawFlows.map(async (f) => {
-      const meta = await loadFlowMetaSafe(f.path);
-      return {
-        ...f,
-        ...(meta?.description ? { description: meta.description } : {}),
-        ...(meta?.guidance ? { has_guidance: true } : {}),
-        ...(meta?.params ? { param_keys: Object.keys(meta.params) } : {}),
-      };
-    })
-  );
+  const flows = listFlows(root).map((f) => {
+    const meta = readFlowMetaSafe(f.path);
+    return {
+      ...f,
+      ...(meta?.description ? { description: meta.description } : {}),
+      ...(meta?.guidance ? { has_guidance: true } : {}),
+      ...(meta?.params ? { param_keys: Object.keys(meta.params) } : {}),
+    };
+  });
   if (opts.json) {
     process.stdout.write(JSON.stringify({ workspace: root, flows }, null, 2) + '\n');
     return;
@@ -341,7 +339,7 @@ async function cmdFlowList(opts) {
   }
 }
 
-async function cmdFlowInfo(opts, specifier) {
+function cmdFlowInfo(opts, specifier) {
   if (!specifier) die('`flow info` requires `<flow-name-or-path.mjs>`');
   const root = repoRoot(process.cwd());
   let resolved;
@@ -352,7 +350,7 @@ async function cmdFlowInfo(opts, specifier) {
   }
   let meta = null;
   try {
-    ({ meta } = await loadFlowModule(resolved.filePath));
+    meta = readFlowMetaStatic(resolved.filePath);
   } catch (err) {
     die(err.message);
   }
@@ -510,6 +508,8 @@ function startFlow(opts, first) {
   try {
     resolved = resolveFlowFile(specifier, root);
     params = parseParamArgs(opts.param);
+    const staticMeta = readFlowMetaSafe(resolved.filePath);
+    if (staticMeta) resolveFlowParams(staticMeta, params);
   } catch (err) {
     die(err.message);
   }

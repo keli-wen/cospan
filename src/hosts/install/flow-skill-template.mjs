@@ -5,7 +5,6 @@ import { cliCommandPrefix, COSPAN_BIN_PATH } from '../../runtime/targets/package
 
 const agyBaseModel = (shortcut) =>
   stripAgyEffortSuffix(BUILTIN_CONFIG.mappings.agy[shortcut] || shortcut);
-const AGY_HELIUM_MODEL = agyBaseModel('helium');
 const AGY_NEON_MODEL = agyBaseModel('neon');
 const CODEX_SOL_MODEL = BUILTIN_CONFIG.mappings.codex.sol || BUILTIN_CONFIG.defaults.codex.model;
 const CLAUDE_SONNET_MODEL = agyBaseModel('sonnet');
@@ -21,9 +20,9 @@ const FLOW_EXAMPLE_SNIPPET = [
   '  guidance:',
   "    'Use default coder for scoped tasks; pass --param coder=codex/astra for complex work.',",
   '  params: {',
-  `    coder: 'agy/${AGY_HELIUM_MODEL}',`,
+  `    coder: 'agy/${AGY_NEON_MODEL}',`,
   "    coderEffort: 'high',",
-  `    reviewer: 'agy/${AGY_NEON_MODEL}',`,
+  `    reviewer: 'codex/${CODEX_SOL_MODEL}',`,
   `    simplifier: 'agy/${AGY_NEON_MODEL}',`,
   "    evalEffort: 'high',",
   '  },',
@@ -100,19 +99,27 @@ const CORE_FLOW_PRINCIPLES =
   `flow-specific prompt text and import it via \`import taskPrompt from './task.md'\` ` +
   `(\`.md\` and \`.txt\` resolve to UTF-8 strings natively).\n` +
   `3. **Self-describing progressive disclosure & params (\`export const meta\`)**: ` +
-  `Expose replaceable stage models and knobs via \`export const meta = { description, guidance, ` +
-  `params }\` (plain default strings in \`params\`; put incremental **how-to-use / ` +
-  `when-to-escalate** judgment in \`guidance\`—skip redundant boilerplate for self-evident ` +
-  `defaults). Before launching or authoring a flow, run \`flow list\` (L0) and \`flow info ` +
-  `<name>\` (L1), and swap models via repeatable \`--param k=v\` (or MCP \`params\`) instead of ` +
-  `duplicating \`flow.mjs\`.\n` +
+  `Expose replaceable stage models and knobs via a static \`export const meta = { description, ` +
+  `guidance, params }\` literal so passive discovery (\`flow list\` / \`flow info <name>\`) ` +
+  `never executes flow code (plain default strings or \`{ default?, description?, required? }\` ` +
+  `in \`params\`; put incremental **how-to-use / when-to-escalate** judgment in \`guidance\`—` +
+  `skip redundant boilerplate for self-evident defaults). Before launching or authoring a flow, ` +
+  `run \`flow list\` (L0) and \`flow info <name>\` (L1), and swap models via repeatable ` +
+  `\`--param k=v\` (or MCP \`params\`) instead of duplicating \`flow.mjs\`.\n` +
   `4. **Progressive disclosure over prompt stuffing**: Pass compact L0 pointers/manifests ` +
   `(issue ID, \`baseHead\`, changed/untracked file list, \`diff --stat\`) and let agents ` +
   `fetch diffs and files via commands on demand instead of pasting raw diffs or full ` +
   `manuals.\n` +
-  `5. **Closed session pipelines**: Chain \`let coderSession = await coderAgent.run(...); ` +
-  `coderSession = await refine(coderSession, ...); ` +
-  `return await coderSession.continue(...)\` directly with zero wrapper unwrapping.\n` +
+  `5. **Closed session pipelines — when to reuse vs. start fresh**: Chain ` +
+  `\`let coderSession = await coderAgent.run(...); coderSession = await refine(coderSession, ` +
+  `...); return await coderSession.continue(...)\` directly with zero wrapper unwrapping. ` +
+  `**Reuse a session** (\`.continue()\` / \`refine()\`) when the same worker iterates on its ` +
+  `own changes (\`dev -> fix -> simplify -> deliver\`) or an evaluator re-checks prior findings ` +
+  `on confirmation rounds—preserving edit history, reasoning, and verification state without ` +
+  `re-reading the repo. **Start a fresh session** (\`agent.run()\`) for independent evaluation ` +
+  `or review (avoids author anchoring and confirmation bias), when switching models/roles or ` +
+  `entering an unrelated phase where prior chatter pollutes context, or for parallel read-only ` +
+  `lenses.\n` +
   `6. **Occam's Razor on primitives**: Use plain JS \`await\` / \`if\` / \`Promise.all\` ` +
   `for simple chaining, branching, and fan-out; reach for \`synthesize\`, \`orchestrate\`, ` +
   `or \`refine\` only when blind deliberation, dynamic fan-out, or stateful ` +
@@ -190,8 +197,10 @@ function renderPrimitivesBody() {
     `with \`.passed\`, \`.blocked\`, \`.verdict\` (\`'pass' | 'revise' | 'blocked'\`), ` +
     `\`.rounds\` (fix cycles executed, \`0..=maxRounds\`), \`.summary\`, \`.feedback\`, and ` +
     `\`.evaluations\`. \`evaluator\` accepts an \`agent(...)\` preset (\`readonly: true\`, ` +
-    `L0 git workspace pointer with \`baseHead\` and evaluator session reuse via \`.continue()\`) ` +
-    `or a JS function \`(session, { round, stage, criteria }) => { pass, summary?, feedback? }\` ` +
+    `bounded \`## Task\` excerpt on a new evaluator, retained \`## Criteria\` on confirmation ` +
+    `rounds, L0 git workspace pointer with \`baseHead\`, and evaluator session reuse via ` +
+    `\`.continue()\`) or a JS function ` +
+    `\`(session, { round, stage, criteria, task, manifest }) => { pass, summary?, feedback? }\` ` +
     `for deterministic shell/test checks. Set \`maxRounds: 0\` for one-shot ` +
     `evaluation without rework. Set \`allowBlocked: false\` to accept only \`pass\` and ` +
     `\`revise\` in the schema and JS evaluator (default \`true\` permits all three).\n\n` +

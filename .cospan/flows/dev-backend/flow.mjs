@@ -1,5 +1,3 @@
-// Track: backend / core (runtime, CLI, MCP, hosts/install, sidecar)
-// Pipeline: Neon scope -> Sol dev -> Neon simplify (<=1 fix, non-blocking) -> Sol review (<=2 fixes, Scope Freeze) -> deliver
 import { agent, refine } from 'cospan/flow';
 
 const SCOPE_SCHEMA = {
@@ -12,39 +10,57 @@ const SCOPE_SCHEMA = {
   },
 };
 
-const scopeTightener = agent('agy/gemini-4-neon', {
-  effort: 'high',
-  readonly: true,
-  role: 'architect',
-  timeout: '5m',
-  schema: SCOPE_SCHEMA,
-  instructions:
-    'Follow AGENTS.md and CONTRIBUTING.md. ' +
-    'In <=5 fast reads, return action="skip" if file boundaries and invariants are already explicit; ' +
-    'otherwise return action="tighten" with <=20 concise bullet lines in scopedConstraints locking touched files, contract invariants, anti-bloat limits, and non-goals.',
-});
-const coderAgent = agent(
-  process.env.COSPAN_DEV_BACKEND_CODER || process.env.COSPAN_DEV_CODER || 'codex/gpt-6.2-sol',
-  {
-    effort: process.env.COSPAN_DEV_BACKEND_EFFORT || process.env.COSPAN_DEV_EFFORT || 'high',
-    role: 'coder',
-    instructions:
-      'Follow AGENTS.md, CONTRIBUTING.md, tests/README.md, and SIMPLIFY.md. ' +
-      'Run targeted offline checks for touched surfaces and leave a concise summary.',
-  }
-);
-const diffSimplifier = agent('agy/gemini-4-neon', {
-  effort: 'high',
-  readonly: true,
-  role: 'simplifier',
-});
-const codeReviewer = agent('codex/gpt-6.2-sol', {
-  effort: 'high',
-  readonly: true,
-  role: 'reviewer',
-});
+export const meta = {
+  description: 'Check scope, implement and review changes to the CLI, runtime or hosts.',
+  guidance:
+    'Use for core changes that need a scope check before coding. The coder also handles fixes and delivery.',
+  params: {
+    scope: 'agy/gemini-4-neon',
+    coder: {
+      description: 'Overrides the coder environment settings (fallback codex/gpt-6.2-sol).',
+    },
+    simplifier: 'agy/gemini-4-neon',
+    reviewer: 'codex/gpt-6.2-sol',
+  },
+};
 
-export default async ({ prompt: issuePrompt }) => {
+// Older hosts omit params. Keep the coder environment fallback on those hosts.
+export default async ({ prompt: issuePrompt, params = { ...meta.params, coder: undefined } }) => {
+  const scopeTightener = agent(params.scope, {
+    effort: 'high',
+    readonly: true,
+    role: 'architect',
+    timeout: '5m',
+    schema: SCOPE_SCHEMA,
+    instructions:
+      'Follow AGENTS.md and CONTRIBUTING.md. ' +
+      'In <=5 fast reads, return action="skip" if file boundaries and invariants are already explicit; ' +
+      'otherwise return action="tighten" with <=20 concise bullet lines in scopedConstraints locking touched files, contract invariants, anti-bloat limits, and non-goals.',
+  });
+  const coderAgent = agent(
+    params.coder ||
+      process.env.COSPAN_DEV_BACKEND_CODER ||
+      process.env.COSPAN_DEV_CODER ||
+      'codex/gpt-6.2-sol',
+    {
+      effort: process.env.COSPAN_DEV_BACKEND_EFFORT || process.env.COSPAN_DEV_EFFORT || 'high',
+      role: 'coder',
+      instructions:
+        'Follow AGENTS.md, CONTRIBUTING.md, tests/README.md, and SIMPLIFY.md. ' +
+        'Run targeted offline checks for touched surfaces and leave a concise summary.',
+    }
+  );
+  const diffSimplifier = agent(params.simplifier, {
+    effort: 'high',
+    readonly: true,
+    role: 'simplifier',
+  });
+  const codeReviewer = agent(params.reviewer, {
+    effort: 'high',
+    readonly: true,
+    role: 'reviewer',
+  });
+
   const scopeTurn = await scopeTightener.run(issuePrompt, { stage: 'scope' });
   const scopedConstraints = scopeTurn.data?.scopedConstraints?.trim();
   const devPrompt =

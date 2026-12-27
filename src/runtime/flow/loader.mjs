@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { cospanHomeDir } from '../targets/config.mjs';
 import { PACKAGE_ROOT } from '../targets/package-bin.mjs';
 import { normalizeFlowMeta } from './params.mjs';
+import { readFlowMetaSafe, readFlowMetaStatic } from './static-parse.mjs';
 
 let importHookRegistered = false;
 
@@ -194,12 +195,4 @@ export async function loadFlowRunner(flowFile, opts = {}) {
   return (await loadFlowModule(flowFile, opts)).runner;
 }
 
-export async function loadFlowMetaSafe(flowFile, opts = {}) {
-  try {
-    await ensureFlowImportHook(opts);
-    const mod = await import(pathToFileURL(flowFile).href);
-    return normalizeFlowMeta(mod?.meta, flowFile);
-  } catch {
-    return null;
-  }
-}
+export { readFlowMetaSafe, readFlowMetaStatic };

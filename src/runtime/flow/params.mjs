@@ -144,7 +144,11 @@ export function formatFlowInfo(info) {
     const width = Math.min(28, Math.max(...paramEntries.map(([k]) => k.length)));
     for (const [key, def] of paramEntries) {
       const tag =
-        def.default !== undefined ? `default=${def.default}` : def.required ? 'required' : '';
+        def.default !== undefined
+          ? `default=${def.default}`
+          : def.required
+            ? 'required'
+            : 'optional';
       const desc = def.description ? `  ${def.description}` : '';
       const padded = key.padEnd(width);
       lines.push(`  ${padded}  ${tag}${desc}`.trimEnd());

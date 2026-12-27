@@ -181,9 +181,19 @@ _想替主力旗舰模型省上下文和额度？也可以一句话把扫库和�
 
 宿主会在后台独立进程跑完整个流程（也可以直接让 AI 帮你写好工作流脚本），不占主对话上下文，跑完自动附带阶段耗时与瓶颈画像（支持通过 `trace.upsertIn(prBody)` 将 Mermaid 执行图直接写入 PR 描述）。Cospan 日常迭代自身的工作流见 [`.cospan/flows/`](.cospan/flows/)。
 
+**想换个模型做评审？** 本仓库的 [`review`](.cospan/flows/review/flow.mjs) 会并行执行两项只读检查。先看默认分工，再按需替换本次运行的代码评审和精简检查所用的模型。
+
+```sh
+cospan flow list
+cospan flow info review
+cospan flow review --param reviewer=codex/astra --param simplifier=agy/helium --prompt "评审工作区改动"
+```
+
+编写工作流时，可以用 `export const meta` 导出由字面量组成的配置，方便调用者查看。入口函数收到的 `params` 值均为字符串。声明 `meta.params` 后，传入未声明的参数名会报错。MCP 工具 `cospan_flow` 可用 `info: "review"` 查看详情，或用 `flow: "review"` 搭配 `params` 对象运行。`flow continue` 会沿用启动时传入的参数。
+
 **继续中途暂停或失败的流程**时，运行 `cospan flow continue <flow-id> --prompt "保留现有 API" --wait`（普通失败重试可省略 `--prompt`；若流程停在用完轮次的 `refine()` 阶段，可传 `--extra-rounds N` 或 `--prompt` 追加修复轮次）。编码者与评审者都会收到这项决定，已完成的步骤会在同一流程 ID 下复用保存的会话（请确保其他 JS 副作用可安全重复执行）。若入口脚本已修改或流程已跑完最终阶段，请启动新流程或用 `cospan continue --id <job-id>` 续接子任务。用 `cospan flow trace <flow-id>` 查看完整记录。
 
-`refine()` 对所有可以修复的缺陷均使用 `revise`，包括 P0 安全漏洞和数据丢失问题。只有缺少授权、等待人工决策等外部问题才会触发 `blocked`。设置 `allowBlocked: false` 后，只接受 `pass` 和 `revise`。
+`refine()` 会给新评审会话提供原始任务节选，并在每轮附上 `criteria`。JS 评估函数可以从第二个参数读取 `task` 和 `manifest`。满足标准时返回 `pass`，作者能自行修复时返回 `revise`，需要人工决策等外部条件时返回 `blocked`。设置 `allowBlocked: false` 后，只接受 `pass` 和 `revise`。
 
 <details>
 <summary>完整示例：串起全部 4 个原语的端到端开发工作流（<code>.cospan/flows/ship/flow.mjs</code>）</summary>
@@ -192,15 +202,21 @@ _想替主力旗舰模型省上下文和额度？也可以一句话把扫库和�
 import { agent, synthesize, orchestrate, refine } from 'cospan/flow';
 import specPrompt from './spec.md'; // 同目录 .md/.txt 提示词可直接按 UTF-8 字符串 import
 
-const architect = agent('agy/carbon', { effort: 'high', readonly: true });
-const secAuditor = agent('codex/sol', { effort: 'high', readonly: true });
-const techLead = agent('agy/neon', { effort: 'high' });
-const moduleCoder = agent('agy/helium', {
-  effort: 'high',
-  description: 'Implement scoped module edits and unit tests.',
-});
+export const meta = {
+  description: '制定方案、实现功能并评审改动。',
+  guidance: '通过 reviewer 选择参与方案分析和最终评审的模型。',
+  params: { architect: 'agy/carbon', reviewer: 'codex/sol', lead: 'agy/neon', coder: 'agy/helium' },
+};
 
-export default async ({ prompt: taskPrompt }) => {
+export default async ({ prompt: taskPrompt, params }) => {
+  const architect = agent(params.architect, { effort: 'high', readonly: true });
+  const secAuditor = agent(params.reviewer, { effort: 'high', readonly: true });
+  const techLead = agent(params.lead, { effort: 'high' });
+  const moduleCoder = agent(params.coder, {
+    effort: 'high',
+    description: 'Implement scoped module edits and unit tests.',
+  });
+
   // 1. Parallelization (Voting)：跨模型独立分析 -> 汇总统一设计方案
   const plan = await synthesize(`${specPrompt}\n\n${taskPrompt}`, {
     agents: [architect, secAuditor],
@@ -218,7 +234,7 @@ export default async ({ prompt: taskPrompt }) => {
   // 3. Evaluator-Optimizer：基于轻量 L0 Git 清单做审查并打回原会话迭代修复
   leadSession = await refine(leadSession, {
     evaluator: secAuditor,
-    criteria: 'Follow REVIEW.md. Flag real bugs and race conditions only.',
+    criteria: 'Follow REVIEW.md.',
     maxRounds: 2,
     stage: 'review',
   });

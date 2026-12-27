@@ -4,15 +4,33 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { listActiveTargetIds } from '../targets/catalog.mjs';
 import { readTextRetry } from '../jobs/state-lock.mjs';
+import {
+  identOf,
+  isId,
+  isP,
+  literalOf,
+  matchClose,
+  MAX_FLOW_SOURCE_BYTES,
+  parseFlowMetaFromTokens,
+  readObjectEntries,
+  splitTopLevel,
+  splitTopLevelOp,
+  stripParens,
+  tokenizeFlowSource,
+} from './static-parse.mjs';
 import { supersededStepIndices } from './trace-render.mjs';
 
-const MAX_SOURCE_BYTES = 256 * 1024;
+export { tokenizeFlowSource };
+
 const MAX_TRACE_STEPS = 120;
 const MAX_PLAN_STAGES = 24;
 const MAX_ROSTER = 12;
 const SUMMARY_MAX_CHARS = 280;
 const PLAN_CACHE_LIMIT = 64;
 const KNOWN_TARGETS = new Set(listActiveTargetIds());
+const ABSENT_VALUE = Symbol('absent');
+const FALLBACK_OPS = new Set(['||', '??']);
+const CONCAT_OPS = new Set(['+']);
 const DEFAULT_STAGE = {
   run: 'agent',
   continue: 'agent',
@@ -22,156 +40,211 @@ const DEFAULT_STAGE = {
 };
 const planCache = new Map();
 
-// --- tokenizer: identifiers, strings, numbers, punctuation; comments skipped ---
+// --- param-aware expression evaluator ---
 
-const PUNCT_RE = /[()[\]{},.:;=]/u;
-const IDENT_RE = /[A-Za-z0-9_$]/u;
-
-function skipComment(src, i) {
-  if (src[i] !== '/') return i;
-  if (src[i + 1] === '/') {
-    const end = src.indexOf('\n', i);
-    return end === -1 ? src.length : end;
-  }
-  if (src[i + 1] === '*') {
-    const end = src.indexOf('*/', i + 2);
-    return end === -1 ? src.length : end + 2;
-  }
-  return i;
+function isEnvLookup(tokens, [s, e]) {
+  const isBase =
+    isId(tokens[s], 'process') && isP(tokens[s + 1], '.') && isId(tokens[s + 2], 'env');
+  if (!isBase) return false;
+  if (e - s === 5) return isP(tokens[s + 3], '.') && isId(tokens[s + 4]);
+  return (
+    e - s === 6 &&
+    isP(tokens[s + 3], '[') &&
+    tokens[s + 4].t === 'str' &&
+    tokens[s + 4].v !== null &&
+    isP(tokens[s + 5], ']')
+  );
 }
 
-function readString(src, i) {
-  const quote = src[i];
-  let j = i + 1;
-  let value = '';
-  while (j < src.length && src[j] !== quote) {
-    if (src[j] === '\\') {
-      value += src[j + 1] || '';
-      j += 2;
-      continue;
+function lookupParamMember(tokens, [s, e], env) {
+  const paramIdent = env?.paramIdent || 'params';
+  if (!isId(tokens[s], paramIdent)) return { matched: false, value: null };
+  let key = null;
+  if (e - s === 3 && isP(tokens[s + 1], '.') && isId(tokens[s + 2])) key = tokens[s + 2].v;
+  else if (
+    e - s === 4 &&
+    isP(tokens[s + 1], '[') &&
+    tokens[s + 2].t === 'str' &&
+    tokens[s + 2].v !== null &&
+    isP(tokens[s + 3], ']')
+  ) {
+    key = tokens[s + 2].v;
+  }
+  if (key === null) return { matched: false, value: null };
+  return { matched: true, value: env?.params?.has(key) ? env.params.get(key) : ABSENT_VALUE };
+}
+
+function evalParamStringExpr(tokens, range, env) {
+  const clean = stripParens(tokens, range);
+  if (!clean || clean[1] <= clean[0]) return null;
+  const [s, e] = clean;
+
+  const fallbackParts = splitTopLevelOp(tokens, clean, FALLBACK_OPS);
+  if (fallbackParts) {
+    for (const part of fallbackParts) {
+      const val = evalParamStringExpr(tokens, part.range, env);
+      if (typeof val === 'string') {
+        if (part.op === '||' && val === '') continue;
+        return val;
+      }
+      if (val === ABSENT_VALUE) continue;
+      return null;
     }
-    value += src[j];
-    j += 1;
+    return null;
   }
-  return {
-    token: { t: 'str', v: quote === '`' && value.includes('${') ? null : value },
-    end: j + 1,
-  };
-}
 
-function readWord(src, i) {
-  let j = i;
-  while (j < src.length && IDENT_RE.test(src[j])) j += 1;
-  const word = src.slice(i, j);
-  return { token: { t: /^\d/u.test(word) ? 'num' : 'id', v: word }, end: j };
-}
-
-export function tokenizeFlowSource(src) {
-  const tokens = [];
-  let i = 0;
-  while (i < src.length) {
-    const afterComment = skipComment(src, i);
-    if (afterComment !== i) {
-      i = afterComment;
-      continue;
+  const concatParts = splitTopLevelOp(tokens, clean, CONCAT_OPS);
+  if (concatParts) {
+    let joined = '';
+    for (const part of concatParts) {
+      const val = evalParamStringExpr(tokens, part.range, env);
+      if (typeof val !== 'string') return null;
+      joined += val;
     }
-    const ch = src[i];
-    if (ch === '"' || ch === "'" || ch === '`') {
-      const { token, end } = readString(src, i);
-      tokens.push(token);
-      i = end;
-    } else if (IDENT_RE.test(ch)) {
-      const { token, end } = readWord(src, i);
-      tokens.push(token);
-      i = end;
-    } else {
-      if (PUNCT_RE.test(ch)) tokens.push({ t: 'p', v: ch });
-      i += 1;
-    }
+    return joined;
   }
-  return tokens;
+
+  if (e - s === 1) {
+    if (tokens[s].t === 'str') return tokens[s].v;
+    if (tokens[s].t === 'id' && env?.consts?.has(tokens[s].v)) return env.consts.get(tokens[s].v);
+    return null;
+  }
+
+  const paramHit = lookupParamMember(tokens, clean, env);
+  if (paramHit.matched) return paramHit.value;
+  return isEnvLookup(tokens, clean) ? ABSENT_VALUE : null;
 }
 
-// --- token helpers ---
+function resolveParamString(tokens, range, env) {
+  const val = evalParamStringExpr(tokens, range, env);
+  return typeof val === 'string' && val ? val : null;
+}
 
-const isP = (tok, v) => Boolean(tok) && tok.t === 'p' && tok.v === v;
-const isId = (tok, v) => Boolean(tok) && tok.t === 'id' && (v === undefined || tok.v === v);
-const CLOSER = { '(': ')', '[': ']', '{': '}' };
+// --- param environment for static predictions ---
 
-function matchClose(tokens, openIdx) {
-  const open = tokens[openIdx]?.v;
-  const close = CLOSER[open];
-  if (!close) return -1;
+function detectParamIdent(tokens) {
+  for (let i = 0; i + 4 < tokens.length; i += 1) {
+    if (!isId(tokens[i], 'export') || !isId(tokens[i + 1], 'default')) continue;
+    let p = i + 2;
+    if (isId(tokens[p], 'async')) p += 1;
+    if (isId(tokens[p], 'function')) {
+      p += 1;
+      if (isId(tokens[p])) p += 1;
+    }
+    if (!isP(tokens[p], '(')) continue;
+    const close = matchClose(tokens, p);
+    if (close === -1) continue;
+    const args = splitTopLevel(tokens, p, close);
+    if (!args.length || !isP(tokens[args[0][0]], '{')) continue;
+    const entries = readObjectEntries(tokens, args[0]);
+    const alias = identOf(tokens, entries.get('params'));
+    if (alias) return alias;
+  }
+  return 'params';
+}
+
+function findAssignEnd(tokens, start) {
   let depth = 0;
-  for (let i = openIdx; i < tokens.length; i += 1) {
-    if (tokens[i].t !== 'p') continue;
-    if (tokens[i].v === open) depth += 1;
-    else if (tokens[i].v === close) depth -= 1;
-    if (depth === 0) return i;
-  }
-  return -1;
-}
-
-// Splits (open, close) exclusive into top-level comma-separated [start, end) ranges.
-function splitTopLevel(tokens, open, close) {
-  const parts = [];
-  let start = open + 1;
-  let depth = 0;
-  for (let i = open + 1; i < close; i += 1) {
+  for (let i = start; i < tokens.length; i += 1) {
     const tok = tokens[i];
-    if (tok.t !== 'p') continue;
-    if (tok.v === '(' || tok.v === '[' || tok.v === '{') depth += 1;
-    else if (tok.v === ')' || tok.v === ']' || tok.v === '}') depth -= 1;
-    else if (tok.v === ',' && depth === 0) {
-      parts.push([start, i]);
-      start = i + 1;
+    if (tok.t === 'p') {
+      if (tok.v === '(' || tok.v === '[' || tok.v === '{') depth += 1;
+      else if (tok.v === ')' || tok.v === ']' || tok.v === '}') {
+        if (depth === 0) return i;
+        depth -= 1;
+      } else if (depth === 0 && (tok.v === ';' || tok.v === ',')) return i;
+    } else if (
+      depth === 0 &&
+      i > start &&
+      isId(tok) &&
+      ['const', 'let', 'var', 'return'].includes(tok.v)
+    ) {
+      return i;
     }
   }
-  if (start < close) parts.push([start, close]);
-  return parts;
+  return tokens.length;
 }
 
-// Reads `{ key: value, ... }` top-level entries as raw token ranges keyed by name.
-function readObjectEntries(tokens, [start, end]) {
-  const entries = new Map();
-  if (!isP(tokens[start], '{')) return entries;
-  const close = matchClose(tokens, start);
-  if (close === -1 || close >= end) return entries;
-  for (const [s, e] of splitTopLevel(tokens, start, close)) {
+function collectParamDestructure(tokens, openBrace, env, assignedCounts) {
+  const close = matchClose(tokens, openBrace);
+  if (close === -1 || !isP(tokens[close + 1], '=') || !isId(tokens[close + 2], env.paramIdent)) {
+    return close;
+  }
+  for (const [s, e] of splitTopLevel(tokens, openBrace, close)) {
     const keyTok = tokens[s];
-    if (!keyTok || (keyTok.t !== 'id' && keyTok.t !== 'str')) continue;
-    if (isP(tokens[s + 1], ':')) entries.set(keyTok.v, [s + 2, e]);
-    else if (s + 1 === e) entries.set(keyTok.v, [s, e]);
+    if (!isId(keyTok)) continue;
+    let localName = keyTok.v;
+    let defaultRange = null;
+    if (isP(tokens[s + 1], ':') && isId(tokens[s + 2])) {
+      localName = tokens[s + 2].v;
+      if (isP(tokens[s + 3], '=')) defaultRange = [s + 4, e];
+    } else if (isP(tokens[s + 1], '=')) {
+      defaultRange = [s + 2, e];
+    }
+    const count = (assignedCounts.get(localName) || 0) + 1;
+    assignedCounts.set(localName, count);
+    if (count > 1) {
+      env.consts.set(localName, null);
+      continue;
+    }
+    if (env.params.has(keyTok.v)) {
+      env.consts.set(localName, env.params.get(keyTok.v));
+    } else if (defaultRange) {
+      env.consts.set(localName, evalParamStringExpr(tokens, defaultRange, env));
+    } else {
+      env.consts.set(localName, ABSENT_VALUE);
+    }
   }
-  return entries;
+  return close + 2;
 }
 
-function literalOf(tokens, range) {
-  if (!range || range[1] - range[0] !== 1) return undefined;
-  const tok = tokens[range[0]];
-  if (tok.t === 'str') return tok.v;
-  if (tok.t === 'num') return Number(tok.v);
-  if (isId(tok, 'true')) return true;
-  if (isId(tok, 'false')) return false;
-  return undefined;
-}
-
-function identOf(tokens, range) {
-  if (!range) return null;
-  const tok = tokens[range[0]];
-  return isId(tok) ? tok.v : null;
-}
-
-function pickString(tokens, range) {
-  if (!range) return null;
-  let [s, e] = range;
-  while (s + 1 < e && isP(tokens[s], '(') && matchClose(tokens, s) === e - 1) {
-    s += 1;
-    e -= 1;
+function collectStringBindings(tokens, env) {
+  const counts = new Map();
+  for (let i = 0; i + 2 < tokens.length; i += 1) {
+    if (isId(tokens[i], 'const') || isId(tokens[i], 'let') || isId(tokens[i], 'var')) {
+      if (isP(tokens[i + 1], '{')) {
+        const end = collectParamDestructure(tokens, i + 1, env, counts);
+        if (end > i) i = end;
+        continue;
+      }
+    }
+    if (!isId(tokens[i]) || !isP(tokens[i + 1], '=') || isP(tokens[i - 1], '.')) continue;
+    if (isId(tokens[i + 2], 'agent') && isP(tokens[i + 3], '(')) continue;
+    if (isId(tokens[i + 2], 'await')) continue;
+    const name = tokens[i].v;
+    const count = (counts.get(name) || 0) + 1;
+    counts.set(name, count);
+    if (count > 1) {
+      env.consts.set(name, null);
+      continue;
+    }
+    const rhsEnd = findAssignEnd(tokens, i + 2);
+    const val = evalParamStringExpr(tokens, [i + 2, rhsEnd], env);
+    if (typeof val === 'string' || val === ABSENT_VALUE) env.consts.set(name, val);
   }
-  if (e <= s) return null;
-  const last = tokens[e - 1];
-  return last.t === 'str' && last.v ? last.v : null;
+}
+
+function buildParamEnv(tokens, jobParams) {
+  let meta;
+  try {
+    meta = parseFlowMetaFromTokens(tokens);
+  } catch {
+    meta = null;
+  }
+  const params = new Map();
+  if (meta?.params) {
+    for (const [key, def] of Object.entries(meta.params)) {
+      if (def.default !== undefined) params.set(key, def.default);
+    }
+  }
+  if (jobParams && typeof jobParams === 'object' && !Array.isArray(jobParams)) {
+    for (const [key, val] of Object.entries(jobParams)) {
+      if (val !== undefined && val !== null) params.set(key, String(val));
+    }
+  }
+  const env = { params, paramIdent: detectParamIdent(tokens), consts: new Map() };
+  collectStringBindings(tokens, env);
+  return env;
 }
 
 // --- agent presets ---
@@ -180,9 +253,9 @@ function presetFromSpec(spec, opts) {
   const raw = String(spec || '').trim();
   const slash = raw.indexOf('/');
   let target = slash === -1 ? raw : raw.slice(0, slash);
-  let model = slash === -1 ? null : raw.slice(slash + 1) || null;
+  let model = slash === -1 ? (opts.model ?? null) : raw.slice(slash + 1) || null;
   if (!KNOWN_TARGETS.has(target)) {
-    model = raw || null;
+    model = null;
     target = null;
   }
   return {
@@ -194,29 +267,51 @@ function presetFromSpec(spec, opts) {
   };
 }
 
-function parseAgentCall(tokens, openIdx) {
+function parseAgentCall(tokens, openIdx, env) {
   const close = matchClose(tokens, openIdx);
   if (close === -1) return null;
   const args = splitTopLevel(tokens, openIdx, close);
   if (!args.length) return null;
   const opts = args[1] ? readObjectEntries(tokens, args[1]) : new Map();
   const readonly = literalOf(tokens, opts.get('readonly'));
-  return presetFromSpec(pickString(tokens, args[0]), {
-    role: pickString(tokens, opts.get('role')),
-    effort: pickString(tokens, opts.get('effort')),
+  return presetFromSpec(resolveParamString(tokens, args[0], env), {
+    model: resolveParamString(tokens, opts.get('model'), env),
+    role: resolveParamString(tokens, opts.get('role'), env),
+    effort: resolveParamString(tokens, opts.get('effort'), env),
     readonly: readonly === true,
   });
 }
 
-function collectAgentBindings(tokens) {
+function collectAgentBindings(tokens, env) {
   const agents = new Map();
+  const counts = new Map();
   for (let i = 0; i + 3 < tokens.length; i += 1) {
-    if (!isId(tokens[i]) || !isP(tokens[i + 1], '=')) continue;
-    if (!isId(tokens[i + 2], 'agent') || !isP(tokens[i + 3], '(')) continue;
-    const preset = parseAgentCall(tokens, i + 3);
-    if (preset) agents.set(tokens[i].v, preset);
+    if (!isId(tokens[i]) || !isP(tokens[i + 1], '=') || isP(tokens[i - 1], '.')) continue;
+    const name = tokens[i].v;
+    if (!isId(tokens[i + 2], 'agent') || !isP(tokens[i + 3], '(')) {
+      if (agents.has(name)) agents.set(name, null);
+      continue;
+    }
+    const count = (counts.get(name) || 0) + 1;
+    counts.set(name, count);
+    if (count > 1) {
+      agents.set(name, null);
+      continue;
+    }
+    const preset = parseAgentCall(tokens, i + 3, env);
+    if (preset) agents.set(name, preset);
   }
   return agents;
+}
+
+function resolveAgentExpr(tokens, range, agents, env) {
+  if (!range || range[1] <= range[0]) return null;
+  const [s, e] = range;
+  if (isId(tokens[s], 'agent') && isP(tokens[s + 1], '(') && matchClose(tokens, s + 1) === e - 1) {
+    return parseAgentCall(tokens, s + 1, env);
+  }
+  if (e - s === 1 && isId(tokens[s])) return agents.get(tokens[s].v) || null;
+  return null;
 }
 
 // --- call sites ---
@@ -227,22 +322,22 @@ function stageOption(tokens, entries, kind) {
   return typeof value === 'string' && value ? value : null;
 }
 
-function receiverOf(tokens, dotIdx) {
+function receiverOf(tokens, dotIdx, env) {
   const prev = tokens[dotIdx - 1];
   if (isId(prev)) return { name: prev.v };
   if (!isP(prev, ')')) return null;
   for (let i = dotIdx - 2; i >= 1; i -= 1) {
     if (!isP(tokens[i], '(') || matchClose(tokens, i) !== dotIdx - 1) continue;
-    return isId(tokens[i - 1], 'agent') ? { preset: parseAgentCall(tokens, i) } : null;
+    return isId(tokens[i - 1], 'agent') ? { preset: parseAgentCall(tokens, i, env) } : null;
   }
   return null;
 }
 
-function methodCall(tokens, i) {
+function methodCall(tokens, i, env) {
   const method = tokens[i + 1]?.v;
   if (method !== 'run' && method !== 'continue') return null;
   if (!isP(tokens[i + 2], '(')) return null;
-  const receiver = receiverOf(tokens, i);
+  const receiver = receiverOf(tokens, i, env);
   if (!receiver) return null;
   const close = matchClose(tokens, i + 2);
   if (close === -1) return null;
@@ -257,27 +352,34 @@ function methodCall(tokens, i) {
   };
 }
 
-function rosterEntries(tokens, range, agents) {
+function rosterEntries(tokens, range, agents, env) {
   const roster = [];
   for (const [name, valueRange] of readObjectEntries(tokens, range)) {
-    let agentName = identOf(tokens, valueRange);
-    if (isP(tokens[valueRange[0]], '{')) {
-      agentName = identOf(tokens, readObjectEntries(tokens, valueRange).get('agent'));
+    let resolved = resolveAgentExpr(tokens, valueRange, agents, env);
+    if (!resolved && isP(tokens[valueRange[0]], '{')) {
+      resolved = resolveAgentExpr(
+        tokens,
+        readObjectEntries(tokens, valueRange).get('agent'),
+        agents,
+        env
+      );
     }
-    roster.push({ name, agent: agents.get(agentName) || null });
+    roster.push({ name, agent: resolved });
     if (roster.length >= MAX_ROSTER) break;
   }
   return roster;
 }
 
-function listIdents(tokens, range) {
+function listAgents(tokens, range, agents, env) {
   if (!range || !isP(tokens[range[0]], '[')) return [];
   const close = matchClose(tokens, range[0]);
   if (close === -1) return [];
-  return splitTopLevel(tokens, range[0], close).map((part) => identOf(tokens, part));
+  return splitTopLevel(tokens, range[0], close).map((part) =>
+    resolveAgentExpr(tokens, part, agents, env)
+  );
 }
 
-function primitiveCall(tokens, i, agents) {
+function primitiveCall(tokens, i, agents, env) {
   const kind = tokens[i].v;
   const close = matchClose(tokens, i + 1);
   if (close === -1) return null;
@@ -287,14 +389,16 @@ function primitiveCall(tokens, i, agents) {
   if (kind === 'refine') {
     const max = literalOf(tokens, opts.get('maxRounds'));
     call.max = Number.isInteger(max) ? max : opts.has('maxRounds') ? null : 2;
-    call.evaluator = agents.get(identOf(tokens, opts.get('evaluator'))) || null;
+    call.evaluator = resolveAgentExpr(tokens, opts.get('evaluator'), agents, env);
     call.session = args[0] ? identOf(tokens, args[0]) : null;
   } else if (kind === 'orchestrate') {
-    call.lead = agents.get(identOf(tokens, opts.get('lead'))) || null;
-    call.roster = opts.has('workers') ? rosterEntries(tokens, opts.get('workers'), agents) : [];
+    call.lead = resolveAgentExpr(tokens, opts.get('lead'), agents, env);
+    call.roster = opts.has('workers')
+      ? rosterEntries(tokens, opts.get('workers'), agents, env)
+      : [];
   } else {
-    call.analysts = listIdents(tokens, opts.get('agents')).map((n) => agents.get(n) || null);
-    call.synthesizer = agents.get(identOf(tokens, opts.get('synthesizer'))) || null;
+    call.analysts = listAgents(tokens, opts.get('agents'), agents, env);
+    call.synthesizer = resolveAgentExpr(tokens, opts.get('synthesizer'), agents, env);
   }
   return call;
 }
@@ -312,15 +416,15 @@ function parallelRegions(tokens) {
   return regions;
 }
 
-function collectCalls(tokens, agents) {
+function collectCalls(tokens, agents, env) {
   const calls = [];
   for (let i = 0; i + 2 < tokens.length; i += 1) {
     const tok = tokens[i];
     let call = null;
-    if (isP(tok, '.') && isId(tokens[i + 1])) call = methodCall(tokens, i);
+    if (isP(tok, '.') && isId(tokens[i + 1])) call = methodCall(tokens, i, env);
     else if (isId(tok) && DEFAULT_STAGE[tok.v] && tok.v !== 'run' && tok.v !== 'continue') {
       if (isP(tokens[i + 1], '(') && !isP(tokens[i - 1], '.')) {
-        call = primitiveCall(tokens, i, agents);
+        call = primitiveCall(tokens, i, agents, env);
       }
     }
     if (call && call.stage) calls.push(call);
@@ -410,10 +514,11 @@ function toPlanStage(call) {
   return { ...base, analysts: call.analysts, synthesizer: call.synthesizer };
 }
 
-export function scanFlowPlan(source) {
+export function scanFlowPlan(source, params = null) {
   const tokens = tokenizeFlowSource(String(source || ''));
-  const agents = collectAgentBindings(tokens);
-  const calls = collectCalls(tokens, agents);
+  const env = buildParamEnv(tokens, params);
+  const agents = collectAgentBindings(tokens, env);
+  const calls = collectCalls(tokens, agents, env);
   for (const call of calls) call.pos = callStartPos(tokens, call);
   calls.sort((a, b) => a.pos - b.pos);
   const regions = parallelRegions(tokens);
@@ -437,17 +542,26 @@ export function scanFlowPlan(source) {
   return tiers.length ? tiers : null;
 }
 
-function readFlowPlan(flowFile) {
+function canonicalParamsKey(params) {
+  if (!params || typeof params !== 'object' || Array.isArray(params)) return '';
+  const entries = Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== null)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return entries.length ? JSON.stringify(entries) : '';
+}
+
+function readFlowPlan(flowFile, params) {
   if (!flowFile) return null;
   try {
     const stat = fs.statSync(flowFile);
-    if (!stat.isFile() || stat.size > MAX_SOURCE_BYTES) return null;
-    const cached = planCache.get(flowFile);
+    if (!stat.isFile() || stat.size > MAX_FLOW_SOURCE_BYTES) return null;
+    const cacheKey = `${flowFile}\0${canonicalParamsKey(params)}`;
+    const cached = planCache.get(cacheKey);
     if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached.plan;
-    const plan = scanFlowPlan(fs.readFileSync(flowFile, 'utf8'));
-    // Clear at 64 entries instead of LRU; revisit if a sidecar opens >64 distinct flows.
+    const plan = scanFlowPlan(fs.readFileSync(flowFile, 'utf8'), params);
+    // Clear at 64 entries instead of LRU; revisit if a sidecar opens >64 distinct flow+param pairs.
     if (planCache.size >= PLAN_CACHE_LIMIT) planCache.clear();
-    planCache.set(flowFile, { mtimeMs: stat.mtimeMs, size: stat.size, plan });
+    planCache.set(cacheKey, { mtimeMs: stat.mtimeMs, size: stat.size, plan });
     return plan;
   } catch {
     return null;
@@ -487,7 +601,7 @@ export function readFlowGraph({ job, spec }) {
   const jobsDir = job?.spec_file ? path.dirname(job.spec_file) : null;
   return {
     name: spec?.flow_name || job?.model || null,
-    plan: readFlowPlan(spec?.flow_file || null),
+    plan: readFlowPlan(spec?.flow_file || null, spec?.params || null),
     steps: jobsDir ? readTraceSteps(path.join(jobsDir, `${job.id}.trace.json`)) : [],
   };
 }

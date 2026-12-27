@@ -523,7 +523,15 @@ async function runJsEvaluation(params) {
     });
   let normalized;
   try {
-    const options = { round, stage, criteria, ...(guidance ? { guidance } : {}) };
+    const manifest = collectGitManifest(params.workCwd, params.originBaseline);
+    const options = {
+      round,
+      stage,
+      criteria,
+      task: params.task || '',
+      manifest,
+      ...(guidance ? { guidance } : {}),
+    };
     normalized = normalizeEvalVerdict(await evaluator(session, options), params.allowBlocked);
   } catch (err) {
     record({

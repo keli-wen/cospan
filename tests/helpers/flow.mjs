@@ -49,7 +49,7 @@ export function runFlowCospan(args, { cwd, env = {}, input } = {}) {
 // Group continuation cases by behavior to stay within Windows CI’s per-file timeout.
 export const readFlowJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 
-export function startCheckpointFlow(t, body) {
+export function startCheckpointFlow(t, body, prompt = 'CODER_DEV_TASK') {
   const cwd = makeTempGitRepo();
   const home = cwd + '-cospan-cfg';
   const file = path.join(cwd, 'flow.mjs');
@@ -85,7 +85,7 @@ export function startCheckpointFlow(t, body) {
     assert.equal(r.code, code, r.stderr + r.stdout);
     return r;
   };
-  const launch = run(0, 'flow', file, '--restricted', '--json', '--prompt', 'CODER_DEV_TASK');
+  const launch = run(0, 'flow', file, '--restricted', '--json', '--prompt', prompt);
   const id = JSON.parse(launch.stdout).flow_id;
   const dir = path.join(home, 'trajectories', path.basename(workspaceTrajectoryDir(cwd)));
   const jobs = () => loadTrajectoryJobs(dir, { strict: true });

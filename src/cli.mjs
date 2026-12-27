@@ -28,6 +28,15 @@ const SUBCOMMAND_HANDLERS = {
   _flow_worker: async (opts) => (await import('./cli/flow.mjs')).cmdFlowWorker(opts._[0]),
 };
 
+const FLOW_META_SUBCMDS = new Set(['list', 'info', 'trace', 'spawn', 'continue']);
+
+function isFlowTargetHelp(subcmd, opts) {
+  if (subcmd !== 'flow' || !opts.help) return false;
+  const flowSub = opts._[0] || '';
+  if (!flowSub || FLOW_META_SUBCMDS.has(flowSub)) return false;
+  return Boolean(flowSub === 'run' || flowSub === 'start' ? opts._[1] : flowSub);
+}
+
 export async function main(argv = process.argv.slice(2)) {
   try {
     const { subcmd, opts } = parseCliArgs(argv);
@@ -35,12 +44,7 @@ export async function main(argv = process.argv.slice(2)) {
       process.stdout.write(`cospan ${PACKAGE_VERSION}\n`);
       return;
     }
-    const isFlowTargetHelp =
-      subcmd === 'flow' &&
-      opts.help &&
-      opts._[0] &&
-      !['list', 'info', 'trace', 'spawn', 'continue'].includes(opts._[0]);
-    if (!subcmd || subcmd === 'help' || (opts.help && !isFlowTargetHelp)) {
+    if (!subcmd || subcmd === 'help' || (opts.help && !isFlowTargetHelp(subcmd, opts))) {
       printHelp();
       return;
     }

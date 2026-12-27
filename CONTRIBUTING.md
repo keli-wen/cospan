@@ -104,13 +104,14 @@ Every target has **one authoritative registration** in [`src/runtime/targets/cat
    - Validate permission behavior in code (`--readonly` intent vs `--restricted` sandbox enforcement) and never silently relax a requested protection.
    - Check terminal stream/JSON events when the upstream CLI can exit `0` on provider errors, and fail explicitly on unsupported capabilities (such as unsupported `--effort` or `continue`).
 2. **Register metadata & wire the adapter:** Add the target entry to [`src/runtime/targets/catalog.mjs`](src/runtime/targets/catalog.mjs) (setting `availability`, `support: 'core' | 'best-effort'`, `skill: 'dedicated' | 'shared'`, `discovery`, `config`, `--help` `contracts`, `resume: { supported: true | false, flag? }`—which controls whether session IDs are persisted for `continue`/Flow/timeout attention—and concise `docs` fields including `permissionsNote`) and add the adapter to `ADAPTERS` in [`src/runtime/harnesses/index.mjs`](src/runtime/harnesses/index.mjs). New targets default to `support: 'best-effort'` and `skill: 'shared'` (routed via the shared `delegate` skill and generated `delegate/references/<id>.md`); promoting a target to a dedicated skill is an independent product decision.
-   - **Discover models on demand.** If the CLI can list models, document the command in `docs.notes` for the generated reference. Query it only to list models or resolve a model choice. Otherwise inherit defaults or pass explicit IDs through. Never guess IDs or hardcode the full model list.
+   - **Core harnesses** maintain curated shortcuts and model ID mappings in the catalog. Follow the [model checklist](#model-update--retire-checklist) when updating them.
+   - **Additional harnesses** should prefer native defaults and pass explicit model IDs through. If the CLI can list models, document the command in `docs.notes` for the generated reference. Use it on request or when existing mappings cannot resolve a model choice. Never guess IDs.
 3. **Sync generated bundles:** Run `npm run sync:bundles` to deterministically regenerate `src/mcp/targets-metadata.mjs`, `skills/`, `.codex-plugin/plugin.json`, and `.mcp.json` (never hand-edit generated files).
 4. **Verify offline & against local CLI `--help`:** Add an offline fake CLI in `tests/fakes/` and tests covering flags, permissions, exit-0 provider errors, contract checks, and host/MCP routing; verify with `npm run lint`, `npm run format:check`, `npm test`, and `node bin/cospan.mjs doctor --check`.
 
 ### Model Update & Retire Checklist
 
-Classify every model change first so shortcuts, defaults, and compatibility stay coherent:
+Use this checklist for changes to maintained shortcuts, mappings, or defaults.
 
 - **Add**: upstream ships a new model family/tier → add shortcut, mapping, effort metadata (if new), and tests.
 - **Repoint**: same-line generational upgrade (e.g. `sol: gpt-6.1-sol → gpt-6.2-sol`) → keep the shortcut name stable and update its mapping (and defaults, if applicable).

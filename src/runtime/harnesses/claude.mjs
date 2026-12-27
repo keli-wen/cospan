@@ -117,10 +117,6 @@ function claudeResultMetadata(resultEvent) {
 
 export const claudeDriver = {
   id: 'claude',
-  displayName: 'Anthropic Claude Code CLI',
-  installHint:
-    'Claude Code CLI was not found. Install `@anthropic-ai/claude-code` or `brew install claude`' +
-    ' and verify with `claude --version`.',
 
   humanResumeCommand(conversationId) {
     return conversationId ? `claude --resume ${conversationId}` : null;

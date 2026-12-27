@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readTextRetry, replaceFile } from '../file-io.mjs';
+import { getTargetSpec, listActiveTargetSpecs, TARGET_CATALOG } from './catalog.mjs';
 import { targetsFilePath } from './config.mjs';
 
 export function loadTargets() {
@@ -32,68 +33,6 @@ export function saveTargets(targets) {
     return null;
   }
 }
-
-const CANDIDATE_SPECS = {
-  agy: {
-    envVar: 'AGY_BIN',
-    binName: 'agy',
-    phase: 1,
-    winProgramSubpath: ['Antigravity', 'bin', 'agy'],
-    posixFallbacks: (home) => [
-      path.join(home, '.local', 'bin', 'agy'),
-      '/opt/homebrew/bin/agy',
-      '/usr/local/bin/agy',
-    ],
-  },
-  codex: {
-    envVar: 'CODEX_BIN',
-    binName: 'codex',
-    phase: 1,
-    winProgramSubpath: ['Codex', 'bin', 'codex'],
-    posixFallbacks: (home) => [
-      '/opt/homebrew/bin/codex',
-      path.join(home, '.local', 'bin', 'codex'),
-      '/usr/local/bin/codex',
-      '/Applications/Codex.app/Contents/Resources/codex',
-      '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
-    ],
-  },
-  claude: {
-    envVar: 'CLAUDE_BIN',
-    binName: 'claude',
-    phase: 1,
-    winProgramSubpath: ['claude', 'bin', 'claude'],
-    posixFallbacks: (home) => [
-      '/opt/homebrew/bin/claude',
-      path.join(home, '.local', 'bin', 'claude'),
-      '/usr/local/bin/claude',
-    ],
-  },
-  dsh: {
-    envVar: 'DSH_BIN',
-    binName: 'dsh',
-    phase: 1,
-    winProgramSubpath: ['DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin', 'dsh'],
-    posixFallbacks: (home) => [
-      path.join(home, '.local', 'bin', 'dsh'),
-      '/opt/homebrew/bin/dsh',
-      '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh',
-    ],
-  },
-  grok: {
-    envVar: 'GROK_BIN',
-    binName: 'grok',
-    phase: 1,
-    winProgramSubpath: ['Grok', 'bin', 'grok'],
-    winFallbacks: (home) => [path.join(home, '.grok', 'bin', 'grok')],
-    posixFallbacks: (home) => [
-      path.join(home, '.grok', 'bin', 'grok'),
-      path.join(home, '.local', 'bin', 'grok'),
-      '/opt/homebrew/bin/grok',
-      '/usr/local/bin/grok',
-    ],
-  },
-};
 
 function isExecutableFile(filePath, { allowNodeScript = true, platform = process.platform } = {}) {
   if (typeof filePath !== 'string' || !filePath) return false;
@@ -135,36 +74,44 @@ function whichBinary(binName, env = process.env, platform = process.platform) {
   return null;
 }
 
-function fallbackCandidates(spec, platform, env) {
+function fallbackCandidates(discovery, platform, env) {
   const home =
     envValue(env, platform === 'win32' ? 'USERPROFILE' : 'HOME', platform) || os.homedir();
-  if (platform !== 'win32') return spec.posixFallbacks(home);
+  if (platform !== 'win32') {
+    return discovery.posixFallbacks ? discovery.posixFallbacks(home) : [];
+  }
   const appData = envValue(env, 'APPDATA', platform) || path.join(home, 'AppData', 'Roaming');
   const localAppData =
     envValue(env, 'LOCALAPPDATA', platform) || path.join(home, 'AppData', 'Local');
   return [
-    ...(spec.winFallbacks ? spec.winFallbacks(home) : []),
-    path.join(appData, 'npm', spec.binName),
-    path.join(home, '.local', 'bin', spec.binName),
-    path.join(localAppData, 'Programs', ...spec.winProgramSubpath),
+    ...(discovery.winFallbacks ? discovery.winFallbacks(home) : []),
+    path.join(appData, 'npm', discovery.binName),
+    path.join(home, '.local', 'bin', discovery.binName),
+    ...(discovery.winProgramSubpath
+      ? [path.join(localAppData, 'Programs', ...discovery.winProgramSubpath)]
+      : []),
   ];
 }
 
-export function resolveTarget(id, { env = process.env, platform = process.platform } = {}) {
+export function resolveTarget(
+  id,
+  { env = process.env, platform = process.platform, catalog = TARGET_CATALOG } = {}
+) {
   const missing = { binary: null, selection: null };
-  if (!Object.hasOwn(CANDIDATE_SPECS, id)) return missing;
-  const spec = CANDIDATE_SPECS[id];
-  const override = envValue(env, spec.envVar, platform);
+  const targetSpec = getTargetSpec(id, catalog);
+  if (!targetSpec?.discovery) return missing;
+  const { discovery } = targetSpec;
+  const override = discovery.envVar ? envValue(env, discovery.envVar, platform) : undefined;
   if (override) return { binary: override, selection: 'env' };
 
-  const saved = loadTargets()?.[id];
+  const saved = loadTargets()?.[targetSpec.id];
   if (saved?.pinned === true && isExecutableFile(saved.binary, { platform })) {
     return { binary: saved.binary, selection: 'pinned' };
   }
-  const fromPath = whichBinary(spec.binName, env, platform);
+  const fromPath = whichBinary(discovery.binName, env, platform);
   if (fromPath) return { binary: fromPath, selection: 'path' };
 
-  for (const stem of fallbackCandidates(spec, platform, env)) {
+  for (const stem of fallbackCandidates(discovery, platform, env)) {
     const binary = resolveWithExts(stem, platform);
     if (binary) return { binary, selection: 'fallback' };
   }
@@ -342,15 +289,21 @@ export function probeTargetVersion(binary) {
   }
 }
 
-export function discoverAllTargets() {
+export function discoverAllTargets({
+  catalog = TARGET_CATALOG,
+  env = process.env,
+  platform = process.platform,
+} = {}) {
   const result = {};
-  for (const [id, spec] of Object.entries(CANDIDATE_SPECS)) {
-    const { binary, selection } = resolveTarget(id);
-    const installed = !!binary && isExecutableFile(binary);
-    result[id] = {
-      id,
-      phase: spec.phase,
-      driverReady: spec.phase === 1,
+  for (const spec of listActiveTargetSpecs(catalog)) {
+    const { binary, selection } = resolveTarget(spec.id, { env, platform, catalog });
+    const installed = !!binary && isExecutableFile(binary, { platform });
+    result[spec.id] = {
+      id: spec.id,
+      phase: 1,
+      driverReady: true,
+      support: spec.support,
+      skill: spec.skill,
       installed,
       selection,
       binary: installed ? binary : null,

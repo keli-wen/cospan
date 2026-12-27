@@ -2,7 +2,7 @@
 // token scan of the flow source that predicts stages not reached yet (no AST dependency).
 import fs from 'node:fs';
 import path from 'node:path';
-import { TARGET_MODEL_SHORTCUTS } from '../targets/config.mjs';
+import { listActiveTargetIds } from '../targets/catalog.mjs';
 import { readTextRetry } from '../jobs/state-lock.mjs';
 import { supersededStepIndices } from './trace-render.mjs';
 
@@ -12,7 +12,7 @@ const MAX_PLAN_STAGES = 24;
 const MAX_ROSTER = 12;
 const SUMMARY_MAX_CHARS = 280;
 const PLAN_CACHE_LIMIT = 64;
-const KNOWN_TARGETS = new Set(Object.keys(TARGET_MODEL_SHORTCUTS));
+const KNOWN_TARGETS = new Set(listActiveTargetIds());
 const DEFAULT_STAGE = {
   run: 'agent',
   continue: 'agent',

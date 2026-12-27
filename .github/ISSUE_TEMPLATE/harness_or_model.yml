@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Use this template to request a new target CLI driver (e.g. Gemini CLI, OpenCode, Pi) or to add, repoint, or retire a model shortcut / default for an existing driver (`agy`, `codex`, `claude`, `dsh`). When implementing a model change, follow [`CONTRIBUTING.md` (§5 Model Update & Retire Checklist)](../../CONTRIBUTING.md#5-model-update--retire-checklist).
+        Use this template to request a new target CLI harness (e.g. Pi, Kiro, Gemini CLI, OpenCode) or to add, repoint, or retire a model shortcut / default for an existing harness (`agy`, `codex`, `claude`, `dsh`, `grok`). When implementing a harness or model change, follow [`CONTRIBUTING.md` (§5 Harness Integration & Model Checklists)](../../CONTRIBUTING.md#5-harness-integration--model-checklists).
 
   - type: input
     id: target

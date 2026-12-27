@@ -14,7 +14,7 @@ import {
   lookupHostJob,
   watchJob,
 } from '../../src/hosts/job-stream.mjs';
-import { getDriver } from '../../src/runtime/drivers/index.mjs';
+import { getDriver } from '../../src/runtime/harnesses/index.mjs';
 import { atomicJSON } from '../../src/runtime/jobs/state-lock.mjs';
 import { updateJob } from '../../src/runtime/jobs/store.mjs';
 import { FAKE_FILES } from '../helpers/paths.mjs';

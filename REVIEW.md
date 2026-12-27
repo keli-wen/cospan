@@ -36,7 +36,7 @@ Expand only the lenses the diff actually touches. Cite the test, observation, or
 2. **Cross-Platform & Multi-Harness Reality** — _Does this still hold across supported OSes and harnesses?_
    - Check Windows `.cmd` unwrapping (`buildSpawnCommand()`), `windowsHide: true`, CRLF handling, temp-dir/handle release before `rmSync`, and descendant process-tree teardown.
    - Verify first-run vs. `resume` flag asymmetries against real upstream `--help` (`doctor --check`).
-   - For model additions, repoints, or retirements, verify [`CONTRIBUTING.md` (§5 Model Update & Retire Checklist)](CONTRIBUTING.md#5-model-update--retire-checklist): no dead defaults left behind, no cross-harness shortcut loss (e.g. in `src/mcp/tools.mjs`), and explicit full-ID parsing preserved.
+   - For model additions, repoints, or retirements, follow the [model checklist](CONTRIBUTING.md#model-update--retire-checklist). Verify that defaults still resolve, shared shortcuts remain available in `src/mcp/targets-metadata.mjs`, and explicit full-ID parsing still works.
 3. **Permissions, Auth & Workspace Isolation** — _Who can read, mutate, or cancel which job?_
    - Verify sidecar token vs. DSH native HTTP auth/origin/CSRF checks, strict `sessionId → workspace` resolution (zero silent fallback to default directories), and same-workspace-family cancellation bounds.
    - Confirm offline tests isolate `COSPAN_HOME` / `COSPAN_CONFIG_DIR` and diffs remain clean-room (no personal paths, real transcripts, or secrets).

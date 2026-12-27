@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { checkAllInstalledContracts } from '../runtime/drivers/contract-check.mjs';
-import { getDriver, listActiveTargetIds } from '../runtime/drivers/index.mjs';
+import { checkAllInstalledContracts } from '../runtime/targets/contract-check.mjs';
+import { getDriver, listActiveTargetIds } from '../runtime/harnesses/index.mjs';
 import { runInstall } from '../hosts/install/installer.mjs';
 import { excerpt } from '../runtime/observation.mjs';
 import { buildSpawnCommand, discoverAllTargets } from '../runtime/targets/registry.mjs';
@@ -131,7 +131,8 @@ function pingTarget(targetId, binary, config) {
 
 function formatTargetStatusLabel(info) {
   if (!info.installed) return 'NOT FOUND';
-  return info.driverReady ? 'READY' : 'DETECTED (Phase 2)';
+  if (!info.driverReady) return 'UNAVAILABLE';
+  return info.support === 'best-effort' ? 'READY (best-effort)' : 'READY';
 }
 
 function formatContractLine(c) {

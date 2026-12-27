@@ -9,6 +9,7 @@ import {
   parseValidSendTimeout,
 } from '../runtime/jobs/contract.mjs';
 import { PACKAGE_VERSION } from '../runtime/targets/package-bin.mjs';
+import { listActiveTargetIds } from '../runtime/targets/catalog.mjs';
 import { TARGET_EFFORTS } from '../runtime/targets/config.mjs';
 
 const VALUE_FLAGS = new Set([
@@ -224,15 +225,16 @@ function formatHelpEffortLines() {
 }
 
 export function printHelp() {
+  const targetChoices = listActiveTargetIds().join('|');
   const lines = [
     `cospan v${PACKAGE_VERSION} — Persona-free point-to-point cross-harness ` +
       'headless session primitive',
     '',
     'Usage:',
-    '  cospan send --to <agy|codex|claude|dsh|grok> [--readonly] [--restricted|--unrestricted]',
+    `  cospan send --to <${targetChoices}> [--readonly] [--restricted|--unrestricted]`,
     '    [--wait] [--raw] [--model <id>] [--effort <lvl>] [--timeout <dur>] [--output <p>]',
     '    [--config <path>] (--prompt <t> | --prompt-file <p> | --stdin)',
-    '  cospan ask  --to <agy|codex|claude|dsh|grok> [--restricted|--unrestricted]',
+    `  cospan ask  --to <${targetChoices}> [--restricted|--unrestricted]`,
     '    [--model <id>] [--effort <lvl>] [--timeout <dur>] [--output <p>] [--config <path>]',
     '    (--prompt <t> | --prompt-file <p> | --stdin)',
     '  cospan continue (--id <job-id> | --last [--to <target>]) [--wait] [--output <p>]',

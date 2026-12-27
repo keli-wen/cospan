@@ -10,7 +10,7 @@ import {
   trackFileContent,
   wrapPrompt,
 } from './envelope.mjs';
-import { getDriver } from '../drivers/index.mjs';
+import { getDriver } from '../harnesses/index.mjs';
 import { formatCliFailure } from './diagnostics.mjs';
 import { runStreaming } from './stream-worker.mjs';
 import { buildSpawnCommand, resolveTargetBinary } from '../targets/registry.mjs';
@@ -84,6 +84,9 @@ export function launchDetachedJob(opts) {
     cwd = process.cwd(),
   } = opts;
   const driver = getDriver(target);
+  if (conversationId && driver.supportsResume === false) {
+    die(`target "${driver.id}" does not support session continuation`);
+  }
   const binary = resolveRequiredTargetBinary(driver);
   const root = repoRoot(cwd);
   const { config } = loadEffectiveConfig({ workspaceRoot: root, explicitConfigPath });
@@ -180,7 +183,8 @@ function finalizeCompletedWorkerJob({
   const elapsed = ((Date.now() - started) / 1000).toFixed(1);
   const effortTag = spec.effort ? ` effort=${spec.effort}` : '';
   const permTag = spec.permissions || 'unrestricted';
-  const sessionTag = runResult.payload?.conversation_id || 'none';
+  const sessionTag =
+    (driver.supportsResume !== false && runResult.payload?.conversation_id) || 'none';
   process.stderr.write(
     `[cospan] target=${driver.id} model=${spec.model || 'default'}${effortTag} ` +
       `permissions=${permTag} duration=${elapsed}s session=${sessionTag}\n`
@@ -265,7 +269,10 @@ export async function cmdWorker(jobId) {
         conversationId: spec.conversation_id,
       });
       const spawnCmd = buildSpawnCommand(spec.binary, inv.args);
-      const rememberSession = (convId) => rememberWorkerSession(jobId, driver.id, convId, root);
+      const canResume = driver.supportsResume !== false;
+      const rememberSession = canResume
+        ? (convId) => rememberWorkerSession(jobId, driver.id, convId, root)
+        : () => {};
 
       const runResult = await runStreaming({
         driver,
@@ -281,7 +288,9 @@ export async function cmdWorker(jobId) {
         update: (fields) => updateJob(jobId, fields, root),
         conversation: rememberSession,
       });
-      if (runResult.payload?.conversation_id) rememberSession(runResult.payload.conversation_id);
+      if (canResume && runResult.payload?.conversation_id) {
+        rememberSession(runResult.payload.conversation_id);
+      }
       if (signal.aborted) {
         throw Object.assign(new Error('Execution canceled.'), {
           reason: 'canceled',

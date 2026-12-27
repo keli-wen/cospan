@@ -7,12 +7,20 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { buildDshClientBundle } from '../../src/hosts/install/dsh-client-sync.mjs';
 import {
+  installForAgyHost,
+  installForCodexHost,
+  syncRepositoryBundle,
+} from '../../src/hosts/install/installer.mjs';
+import { renderMcpTargetsMetadataModule } from '../../src/hosts/install/mcp-metadata-sync.mjs';
+import {
   MOUNTABLE_TARGET_IDS,
   renderAgyHostTargetSkill,
   renderCodexHostTargetSkill,
 } from '../../src/hosts/install/templates.mjs';
 import { TOOLS } from '../../src/mcp/tools.mjs';
+import { HARNESSES } from '../../src/runtime/harnesses/index.mjs';
 import { DEFAULT_SEND_TIMEOUT, MAX_BACKGROUND_TIMEOUT } from '../../src/runtime/jobs/contract.mjs';
+import { listActiveTargetIds, TARGET_CATALOG } from '../../src/runtime/targets/catalog.mjs';
 import { FAKE_FILES, ROOT_DIR } from '../helpers/paths.mjs';
 import { buildChildEnv, rmTree, writeNpmCmdShim } from '../helpers/windows.mjs';
 
@@ -221,4 +229,254 @@ test('MCP schema and rendered host skills document default/max turn timeout ceil
     const agySkill = renderAgyHostTargetSkill({ targetId, cospanBin: 'cospan' });
     assert.ok(agySkill.includes(agyNote), `agy skill (${targetId}) missing timeout cap`);
   }
+});
+
+test('catalog matches harnesses, checked-in MCP metadata, and has no empty delegate', () => {
+  assert.deepEqual(Object.keys(HARNESSES), listActiveTargetIds());
+  const checkedIn = fs.readFileSync(path.join(ROOT_DIR, 'src/mcp/targets-metadata.mjs'), 'utf8');
+  assert.equal(
+    checkedIn,
+    renderMcpTargetsMetadataModule(),
+    'src/mcp/targets-metadata.mjs drifted from catalog.mjs; run `npm run sync:bundles`'
+  );
+  assert.doesNotMatch(checkedIn, /eslint-disable/);
+  for (const line of checkedIn.split('\n')) {
+    assert.ok(line.length <= 100, `generated MCP metadata line exceeds 100 chars: ${line}`);
+  }
+  assert.equal(fs.existsSync(path.join(ROOT_DIR, 'skills/delegate')), false);
+});
+
+function buildSyntheticCatalog() {
+  const shared = (id, title, aliases, resume, permissionsNote) => ({
+    id,
+    displayName: `${title} CLI`,
+    availability: 'implemented',
+    support: 'best-effort',
+    skill: 'shared',
+    discovery: {
+      envVar: `${id.toUpperCase()}_BIN`,
+      binName: id,
+      installHint: `Install ${title} and verify with \`${id} --version\`.`,
+    },
+    config: { modelShortcuts: id === 'alpha' ? ['fast'] : [], efforts: null },
+    contracts: [{ args: ['--help'], requiredFlags: ['--json'] }],
+    resume,
+    docs: {
+      title: `${title} (\`${id}\`)`,
+      aliases,
+      strengths: `Headless tasks via ${title}.`,
+      ...(permissionsNote ? { permissionsNote } : {}),
+    },
+  });
+  return [
+    ...TARGET_CATALOG,
+    shared(
+      'alpha',
+      'Alpha: Pro',
+      ['Alpha: Agent'],
+      { supported: true, flag: '--session' },
+      'Rejects --restricted when native sandboxing is unavailable.'
+    ),
+    shared('beta', 'Beta', [], { supported: false }),
+    { ...shared('planned', 'Planned', [], { supported: false }), availability: 'unimplemented' },
+  ];
+}
+
+function parseQuotedFrontmatterDescription(markdown) {
+  const fm = /^---\n([\s\S]*?)\n---\n/.exec(markdown);
+  assert.ok(fm, 'missing YAML frontmatter');
+  const descLine = fm[1].split('\n').find((line) => line.startsWith('description:'));
+  assert.ok(descLine, 'missing description line');
+  const rawScalar = descLine.slice('description:'.length).trim();
+  assert.ok(rawScalar.startsWith('"') && rawScalar.endsWith('"'), 'expected quoted YAML scalar');
+  return JSON.parse(rawScalar);
+}
+
+function assertMixedDelegateInstall(tmp, catalog) {
+  const discovered = {
+    codex: { id: 'codex', installed: true, binary: FAKE_FILES.codex, driverReady: true },
+    alpha: { id: 'alpha', installed: true, binary: '/fake/alpha', driverReady: true },
+    beta: { id: 'beta', installed: false, binary: null, driverReady: true },
+  };
+  for (const platform of ['darwin', 'win32']) {
+    const agyRes = installForAgyHost({
+      discovered,
+      platform,
+      catalog,
+      pluginsRoot: path.join(tmp, `agy-${platform}`),
+    });
+    assert.deepEqual(agyRes.skills, [
+      'cospan-codex',
+      'cospan-delegate',
+      'cospan-flow',
+      'cospan-jobs',
+    ]);
+    assert.equal(fs.existsSync(path.join(agyRes.pluginDir, 'skills/cospan-alpha')), false);
+    const skill = fs.readFileSync(
+      path.join(agyRes.pluginDir, 'skills/cospan-delegate/SKILL.md'),
+      'utf8'
+    );
+    const parsedDesc = parseQuotedFrontmatterDescription(skill);
+    assert.match(parsedDesc, /Alpha: Pro.*alpha.*Alpha: Agent/);
+    assert.doesNotMatch(skill, /\bbeta\b|\bplanned\b/i);
+    if (platform === 'win32') assert.match(skill, /send --to <id> --wait/);
+    else assert.doesNotMatch(skill, /send --to <id> --wait/);
+    const alphaRef = fs.readFileSync(
+      path.join(agyRes.pluginDir, 'skills/cospan-delegate/references/alpha.md'),
+      'utf8'
+    );
+    assert.match(alphaRef, /best-effort/);
+    assert.match(alphaRef, /ALPHA_BIN/);
+    assert.match(alphaRef, /`fast`/);
+    assert.match(alphaRef, /`--effort` is not supported/);
+    assert.match(alphaRef, /--session/);
+    assert.equal(
+      fs.existsSync(path.join(agyRes.pluginDir, 'skills/cospan-delegate/references/beta.md')),
+      false
+    );
+  }
+
+  const codexPkg = path.join(tmp, 'codex-mixed');
+  const codexRes = installForCodexHost({
+    discovered,
+    registerWithCodexCli: false,
+    packageRoot: codexPkg,
+    marketplaceRoot: path.join(tmp, 'market-mixed'),
+    catalog,
+  });
+  assert.deepEqual(codexRes.skills, [
+    '$cospan:codex',
+    '$cospan:delegate',
+    '$cospan:flow',
+    'cospan:jobs',
+  ]);
+  assert.equal(fs.existsSync(path.join(codexPkg, 'skills/alpha')), false);
+  const delegateMd = fs.readFileSync(path.join(codexPkg, 'skills/delegate/SKILL.md'), 'utf8');
+  const codexDesc = parseQuotedFrontmatterDescription(delegateMd);
+  assert.match(codexDesc, /\$cospan:delegate.*Alpha: Pro.*Alpha: Agent/);
+  assert.match(delegateMd, /<skill-dir>\/references\/alpha\.md/);
+  assert.doesNotMatch(delegateMd, /\bbeta\b|\bplanned\b/i);
+}
+
+test('shared delegate skill covers mixed, empty, forced installs and stale cleanup', (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-delegate-'));
+  t.after(() => rmTree(tmp));
+  const catalog = buildSyntheticCatalog();
+  assertMixedDelegateInstall(tmp, catalog);
+
+  // Forced install mounts all implemented shared targets, excluding unimplemented entries.
+  const forcedPkg = path.join(tmp, 'forced-pkg');
+  const forcedMarket = path.join(tmp, 'forced-market');
+  const forcedAgy = path.join(tmp, 'forced-agy');
+  const agyForced = installForAgyHost({
+    discovered: {},
+    force: true,
+    catalog,
+    pluginsRoot: forcedAgy,
+  });
+  assert.ok(agyForced.skills.includes('cospan-delegate'));
+  for (const id of ['alpha', 'beta']) {
+    const refFile = path.join(agyForced.pluginDir, `skills/cospan-delegate/references/${id}.md`);
+    assert.ok(fs.existsSync(refFile));
+  }
+  assert.equal(
+    fs.existsSync(path.join(agyForced.pluginDir, 'skills/cospan-delegate/references/planned.md')),
+    false
+  );
+  const betaRef = fs.readFileSync(
+    path.join(agyForced.pluginDir, 'skills/cospan-delegate/references/beta.md'),
+    'utf8'
+  );
+  assert.match(betaRef, /not supported/);
+  assert.match(betaRef, /Verify target-specific/);
+  assert.doesNotMatch(betaRef, /Honors `--readonly`/);
+
+  // Stale src/mcp/targets-metadata.mjs in packageRoot must not leak into marketplace MCP.
+  const staleMetaPath = path.join(forcedPkg, 'src/mcp/targets-metadata.mjs');
+  fs.mkdirSync(path.dirname(staleMetaPath), { recursive: true });
+  fs.writeFileSync(staleMetaPath, 'export const TARGET_ENUM = ["stale"];\n');
+  const codexForced = installForCodexHost({
+    discovered: {},
+    force: true,
+    registerWithCodexCli: false,
+    packageRoot: forcedPkg,
+    marketplaceRoot: forcedMarket,
+  });
+  assert.equal(codexForced.skills.includes('$cospan:delegate'), false);
+  assert.equal(
+    fs.readFileSync(path.join(forcedMarket, 'plugins/cospan/mcp/targets-metadata.mjs'), 'utf8'),
+    renderMcpTargetsMetadataModule()
+  );
+
+  const codexForcedShared = installForCodexHost({
+    discovered: {},
+    force: true,
+    registerWithCodexCli: false,
+    packageRoot: forcedPkg,
+    marketplaceRoot: forcedMarket,
+    catalog,
+  });
+  assert.ok(codexForcedShared.skills.includes('$cospan:delegate'));
+  assert.ok(fs.existsSync(path.join(forcedPkg, 'skills/delegate/references/beta.md')));
+
+  // Empty shared reinstall removes stale delegate skill cleanly across both hosts.
+  const onlyCodex = {
+    codex: { id: 'codex', installed: true, binary: FAKE_FILES.codex, driverReady: true },
+  };
+  const agyEmpty = installForAgyHost({ discovered: onlyCodex, catalog, pluginsRoot: forcedAgy });
+  assert.equal(agyEmpty.skills.includes('cospan-delegate'), false);
+  assert.equal(fs.existsSync(path.join(agyEmpty.pluginDir, 'skills/cospan-delegate')), false);
+
+  const codexEmpty = installForCodexHost({
+    discovered: onlyCodex,
+    registerWithCodexCli: false,
+    packageRoot: forcedPkg,
+    marketplaceRoot: forcedMarket,
+    catalog,
+  });
+  assert.equal(codexEmpty.skills.includes('$cospan:delegate'), false);
+  assert.equal(fs.existsSync(path.join(forcedPkg, 'skills/delegate')), false);
+  assert.equal(fs.existsSync(path.join(forcedMarket, 'plugins/cospan/skills/delegate')), false);
+
+  // syncRepositoryBundle preserves unrelated user skills (including an unrelated skills/delegate),
+  // refuses colliding with an unrelated skills/delegate when shared targets are enabled,
+  // and removes stale generated dedicated/delegate dirs for known catalog targets only.
+  const syncPkg = path.join(tmp, 'sync-stale');
+  const draft = path.join(syncPkg, 'skills/private-draft/SKILL.md');
+  const userDelegate = path.join(syncPkg, 'skills/delegate/SKILL.md');
+  fs.mkdirSync(path.dirname(draft), { recursive: true });
+  fs.mkdirSync(path.dirname(userDelegate), { recursive: true });
+  const draftBody = '---\nname: private-draft\n---\n\n# $cospan:private-draft — Delegate to X\n';
+  fs.writeFileSync(draft, draftBody);
+  fs.writeFileSync(userDelegate, '---\nname: delegate\n---\n\n# User custom delegate\n');
+  syncRepositoryBundle({ packageRoot: syncPkg, catalog: TARGET_CATALOG });
+  assert.equal(
+    fs.readFileSync(userDelegate, 'utf8'),
+    '---\nname: delegate\n---\n\n# User custom delegate\n'
+  );
+  assert.ok(fs.existsSync(draft), 'unrelated skill dir must not be scanned or deleted by heading');
+
+  const demotedCatalog = catalog.map((spec) =>
+    spec.id === 'grok' ? { ...spec, skill: 'shared' } : spec
+  );
+  assert.throws(() => syncRepositoryBundle({ packageRoot: syncPkg, catalog: demotedCatalog }), {
+    message: /Refusing to overwrite non-cospan delegate skill directory/,
+  });
+  assert.equal(
+    fs.readFileSync(userDelegate, 'utf8'),
+    '---\nname: delegate\n---\n\n# User custom delegate\n'
+  );
+  fs.rmSync(path.dirname(userDelegate), { recursive: true, force: true });
+
+  syncRepositoryBundle({ packageRoot: syncPkg, catalog: demotedCatalog });
+  assert.equal(fs.existsSync(path.join(syncPkg, 'skills/grok')), false);
+  assert.ok(fs.existsSync(path.join(syncPkg, 'skills/delegate/references/grok.md')));
+  const unimplCatalog = TARGET_CATALOG.map((spec) =>
+    spec.id === 'dsh' ? { ...spec, availability: 'unimplemented' } : spec
+  );
+  syncRepositoryBundle({ packageRoot: syncPkg, catalog: unimplCatalog });
+  assert.equal(fs.existsSync(path.join(syncPkg, 'skills/delegate')), false);
+  assert.equal(fs.existsSync(path.join(syncPkg, 'skills/dsh')), false);
+  assert.ok(fs.existsSync(path.join(syncPkg, 'skills/grok/SKILL.md')));
+  assert.ok(fs.existsSync(draft));
 });

@@ -2,118 +2,49 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { listActiveTargetSpecs } from './catalog.mjs';
 import { applyEnvConfig, resolveGlobalTargetEnv } from './env-config.mjs';
 
 export const MAX_RETAINED_JOBS = 200;
 
-export const TARGET_MODEL_SHORTCUTS = {
-  agy: ['neon', 'carbon', 'helium', 'hydrogen', 'opus', 'sonnet'],
-  codex: ['sol', 'terra', 'astra', 'luna'],
-  claude: ['sonnet', 'opus', 'haiku', 'fable'],
-  dsh: ['flash', 'pro', 'v4.1-flash', 'v4-pro'],
-  grok: ['build', 'fast'],
-};
+const NATIVE_INHERIT_DEFAULTS = Object.freeze({
+  model: 'inherit',
+  effort: 'inherit',
+  askModel: 'inherit',
+  askEffort: 'inherit',
+});
 
-export const TARGET_EFFORTS = {
-  agy: {
-    values: ['low', 'medium', 'high', 'xhigh'],
-    qualifier: '`xhigh` on `neon`, `helium`, `hydrogen`',
-  },
-  codex: {
-    values: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'],
-    qualifier: '`persistent` on `astra`',
-  },
-  claude: {
-    values: ['low', 'medium', 'high', 'xhigh', 'max'],
-  },
-  dsh: {
-    values: ['off', 'low', 'high', 'max'],
-  },
-  grok: {
-    values: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
-  },
-};
+function buildTargetCatalogConfig(specs) {
+  const modelShortcuts = {};
+  const efforts = {};
+  const defaults = {};
+  const mappings = {};
+  for (const spec of specs) {
+    const cfg = spec.config || {};
+    modelShortcuts[spec.id] = [...(cfg.modelShortcuts || [])];
+    if (cfg.efforts?.values?.length) {
+      efforts[spec.id] = {
+        values: [...cfg.efforts.values],
+        ...(cfg.efforts.qualifier ? { qualifier: cfg.efforts.qualifier } : {}),
+      };
+    }
+    defaults[spec.id] = structuredClone(cfg.defaults || NATIVE_INHERIT_DEFAULTS);
+    mappings[spec.id] = structuredClone(cfg.mappings || {});
+  }
+  return { modelShortcuts, efforts, defaults, mappings };
+}
+
+const DERIVED_CATALOG_CONFIG = buildTargetCatalogConfig(listActiveTargetSpecs());
+
+export const TARGET_MODEL_SHORTCUTS = DERIVED_CATALOG_CONFIG.modelShortcuts;
+export const TARGET_EFFORTS = DERIVED_CATALOG_CONFIG.efforts;
 
 export const BUILTIN_CONFIG = {
   permissions: 'unrestricted',
   updateCheck: true,
   maxRetainedJobs: MAX_RETAINED_JOBS,
-  defaults: {
-    agy: {
-      model: 'gemini-helium-medium',
-      askModel: 'gemini-helium-medium',
-      effort: 'medium',
-    },
-    codex: {
-      model: 'gpt-6.2-sol',
-      effort: 'high',
-      askModel: 'gpt-6.2-sol',
-      askEffort: 'low',
-    },
-    claude: {
-      model: 'sonnet',
-      effort: 'high',
-      askModel: 'sonnet',
-      askEffort: 'low',
-    },
-    dsh: {
-      model: 'inherit',
-      effort: 'inherit',
-      askModel: 'inherit',
-      askEffort: 'inherit',
-      provider: 'deepseek-official',
-    },
-    grok: {
-      model: 'inherit',
-      effort: 'high',
-      askModel: 'inherit',
-      askEffort: 'low',
-    },
-  },
-  mappings: {
-    agy: {
-      'gemini-4-neon': 'gemini-4-neon-medium',
-      neon: 'gemini-4-neon-medium',
-      'gemini-4-carbon': 'gemini-4-carbon-medium',
-      carbon: 'gemini-4-carbon-medium',
-      'gemini-helium': 'gemini-helium-medium',
-      helium: 'gemini-helium-medium',
-      'gemini-4-hydrogen': 'gemini-4-hydrogen-medium',
-      hydrogen: 'gemini-4-hydrogen-medium',
-      'claude-opus-5-5': 'claude-opus-5-5-medium',
-      opus: 'claude-opus-5-5-medium',
-      'claude-sonnet-5-5': 'claude-sonnet-5-5-medium',
-      sonnet: 'claude-sonnet-5-5-medium',
-    },
-    codex: {
-      sol: 'gpt-6.2-sol',
-      terra: 'gpt-6.1-terra',
-      astra: 'gpt-6.3-astra',
-      luna: 'gpt-6-luna',
-      spark: 'gpt-5.3-codex-spark',
-    },
-    claude: {
-      sonnet: 'sonnet',
-      'sonnet5.5': 'sonnet',
-      'sonnet-5.5': 'sonnet',
-      opus: 'opus',
-      'opus5.5': 'opus',
-      'opus-5.5': 'opus',
-      haiku: 'haiku',
-      fable: 'fable',
-    },
-    dsh: {
-      flash: 'deepseek-flash',
-      'v4.1-flash': 'deepseek-flash',
-      'deepseek-v4.1-flash': 'deepseek-flash',
-      pro: 'deepseek-v4-pro',
-      'v4-pro': 'deepseek-v4-pro',
-    },
-    grok: {
-      build: 'grok-4.7',
-      fast: 'grok-4.7-build-fast',
-    },
-  },
+  defaults: DERIVED_CATALOG_CONFIG.defaults,
+  mappings: DERIVED_CATALOG_CONFIG.mappings,
 };
 
 export function cospanHomeDir() {

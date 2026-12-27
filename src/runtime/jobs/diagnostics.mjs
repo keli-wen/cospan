@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { boundSnapshot } from '../observation.mjs';
-import { getDriver } from '../drivers/index.mjs';
+import { getDriver } from '../harnesses/index.mjs';
 import {
   DEFAULT_SEND_TIMEOUT,
   durationToMs,

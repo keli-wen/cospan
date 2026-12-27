@@ -18,7 +18,7 @@ Before writing custom code—or while trimming a diff—walk this ladder from to
 
 ### Where Code Belongs
 
-- Keep configuration, discovery, and package paths in `src/runtime/targets/`. Harness adapters in `src/runtime/drivers/` can use these modules and `src/runtime/observation.mjs`.
+- Keep the authoritative target catalog (`catalog.mjs`), configuration, discovery, CLI contract checks (`contract-check.mjs`), and package paths in `src/runtime/targets/`. Flat harness adapters in `src/runtime/harnesses/` can use these modules and `src/runtime/observation.mjs`.
 - Put shared job state, workers, locks, and cancellation in `src/runtime/jobs/`. Workflow primitives in `src/runtime/flow/` build on these contracts.
 - Keep CLI argument handling and subcommands in `src/cli/`. Keep stdio MCP helpers together in `src/mcp/` so the installer can copy that directory by itself.
 - Put installers and sidebar services in `src/hosts/`. Store shared browser assets in `web/` so both the sidecar and DSH bundle read the same files.

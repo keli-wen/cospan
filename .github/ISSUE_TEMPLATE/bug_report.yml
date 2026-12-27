@@ -15,7 +15,7 @@ body:
       description: Which part of cospan is affected?
       options:
         - core (async job runtime, CLI, state store, wait/observe/cancel)
-        - drivers (agy, codex, claude, dsh flags or model/effort mapping)
+        - drivers (agy, codex, claude, dsh, grok or additional harness flags/mapping)
         - hosts (installer, skills, stdio MCP server, DSH plugin)
         - ui (sidebar panel / sidecar / worktree family view)
         - docs / packaging
@@ -54,14 +54,14 @@ body:
   - type: input
     id: environment
     attributes:
-      label: Environment (OS, Node version, cospan version, host & target CLIs)
-      placeholder: macOS 15 / Windows 11, Node v22.x, cospan v0.1.2, host=agy, target=codex
+      label: Environment (OS, Node version, cospan version, host, target CLI version & binary source)
+      placeholder: macOS 15 / Windows 11, Node v22.x, cospan v0.2.6, host=codex, target=agy v1.x [path]
     validations:
       required: true
 
   - type: textarea
     id: diagnostics
     attributes:
-      label: Diagnostics (`cospan doctor --check --json` / `cospan observe <id>` / logs)
-      description: Optional zero-token diagnostic output or relevant log tail (redact any private paths or secrets).
+      label: Diagnostics (`cospan doctor --check --json` / minimal redacted repro)
+      description: Include the CLI version and binary source from `cospan doctor --check`. Redact private paths and secrets from diagnostics and logs.
       render: text

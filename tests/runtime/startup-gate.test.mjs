@@ -9,7 +9,7 @@ import {
   isStartupGateEnabled,
   resolveStartupGateDir,
 } from '../../src/runtime/jobs/startup-gate.mjs';
-import { agyDriver } from '../../src/runtime/drivers/agy.mjs';
+import { agyDriver } from '../../src/runtime/harnesses/agy.mjs';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
 import { buildChildEnv, makeTempGitRepo, rmTree } from '../helpers/windows.mjs';
 

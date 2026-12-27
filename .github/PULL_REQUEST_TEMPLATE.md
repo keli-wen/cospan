@@ -45,7 +45,7 @@
 - [ ] `npm run format:check`
 - [ ] `npm test` _(pass/skip counts: `...`)_
 - [ ] `npm run sync:bundles` _(required if `src/hosts/install/`, `skills/`, `src/mcp/`, `web/`, or `dsh/client-bridge.js` changed)_
-- [ ] `node bin/cospan.mjs doctor --check` _(zero-token CLI contract check, required if drivers/targets changed)_
+- [ ] `node bin/cospan.mjs doctor --check` _(zero-token CLI contract check, required if harnesses/targets changed)_
 - [ ] `Tests (Windows)` CI (`windows-latest`) green _(runs automatically once PR is Ready for review; first-time external PRs require maintainer CI approval)_
 
 **Observed notes / manual checks:**

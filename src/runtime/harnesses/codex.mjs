@@ -99,10 +99,6 @@ function buildRestrictedExecPermFlags(readonly, isResume) {
 
 export const codexDriver = {
   id: 'codex',
-  displayName: 'OpenAI Codex CLI',
-  installHint:
-    'Codex CLI was not found. Install `@openai/codex` or Codex.app ' +
-    'and verify with `codex --version`.',
 
   humanResumeCommand(conversationId) {
     return conversationId ? `codex resume ${conversationId}` : null;

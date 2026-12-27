@@ -246,7 +246,13 @@ export default async ({ prompt: taskPrompt }) => {
 | **DeepSeek Harness** (`dsh`) | DeepSeek & custom providers | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` | `off`, `low`, `high`, `max`                                                                 |
 | **Grok Build** (`grok`)      | xAI · Grok                  | `/cospan:*` | `build`, `fast`                                                | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`                                  |
 
-_More harnesses are on the way—Cospan's driver layer is designed to plug in additional coding agent CLIs cleanly._
+_CLI `--to`, MCP `to`, and `cospan/flow` `agent(...)` accept every registered target ID regardless of skill placement._
+
+### Support Policy & Reporting Issues
+
+The five core harnesses (`agy`, `codex`, `claude`, `dsh`, `grok`) each have a dedicated skill and receive regular compatibility checks. Additional harnesses share a single `delegate` skill. It appears only when the bundle includes an additional harness. The skill lists available targets and loads just the selected target’s guide.
+
+We maintain additional harnesses on a best-effort basis. If a CLI stops working, [open an issue](https://github.com/keli-wen/cospan/issues/new?template=bug_report.yml) with your OS, host, CLI version, binary source from `cospan doctor --check`, and minimal steps to reproduce. Remove private paths and secrets first. To add a CLI, follow the [harness integration checklist](CONTRIBUTING.md#adding-a-new-target-harness).
 
 ## How It Works
 

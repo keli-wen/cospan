@@ -3,7 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inheritedDshPatch, readDshProfilePatch } from '../../src/runtime/drivers/dsh-profile.mjs';
+import {
+  inheritedDshPatch,
+  readDshProfilePatch,
+} from '../../src/runtime/harnesses/dsh-profile.mjs';
 
 test('dsh filters unsafe metadata recursively and requires valid model ids', () => {
   const credentialKeys = [

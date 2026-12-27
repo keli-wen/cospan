@@ -1,21 +1,15 @@
 import { formatTextOutcome, runCliAsync, validateToolCwd } from './exec.mjs';
 import { FLOW_MCP_TOOL, runFlowMcpTool } from './flow-tool.mjs';
+import {
+  ASK_TOOL_DESC,
+  CONTINUE_TOOL_DESC,
+  EFFORT_ENUM,
+  EFFORT_PARAM_DESC,
+  MODEL_PARAM_DESC,
+  SEND_TOOL_DESC,
+  TARGET_ENUM,
+} from './targets-metadata.mjs';
 
-// Standalone copy (installer.mjs copies src/mcp/ verbatim into Codex plugins); revisit if bundled.
-const TARGET_ENUM = ['agy', 'codex', 'claude', 'dsh', 'grok'];
-// Exact union of TARGET_EFFORTS values across all drivers (asserted in mcp-install.test.mjs).
-const EFFORT_ENUM = [
-  'off',
-  'none',
-  'minimal',
-  'low',
-  'medium',
-  'high',
-  'xhigh',
-  'max',
-  'ultra',
-  'persistent',
-];
 const CWD_PROP = {
   type: 'string',
   description: 'Absolute path to the workspace/repository directory.',
@@ -23,28 +17,11 @@ const CWD_PROP = {
 const WORKER_TIMEOUT_DESC =
   'Optional worker hard limit up to "120m" (default "60m"); ' +
   'use cospan_continue for longer runs.';
-const MODEL_PARAM_DESC =
-  'Optional model shortcut (pass verbatim, e.g. sol/terra/astra/luna, ' +
-  'neon/carbon/helium/hydrogen/opus/sonnet, haiku/fable, flash/pro/v4.1-flash/v4-pro, ' +
-  'build/fast), explicit full model ID, or <provider>/<model>. Omit when unspecified to use ' +
-  'cospan effective defaults; never guess version numbers or append effort suffixes.';
-const EFFORT_PARAM_DESC =
-  'Optional reasoning effort override. Pass separately instead of appending ' +
-  'effort suffixes (such as -medium) to model. Supported values per target: ' +
-  'agy: low|medium|high|xhigh (xhigh on neon, helium, hydrogen); ' +
-  'codex: none|minimal|low|medium|high|xhigh|max|ultra|persistent (persistent on astra); ' +
-  'claude: low|medium|high|xhigh|max; ' +
-  'dsh: off|low|high|max; ' +
-  'grok: none|minimal|low|medium|high|xhigh|max. ' +
-  'Pass only values supported by the chosen target.';
 
 export const TOOLS = [
   {
     name: 'cospan_send',
-    description:
-      'Launch an asynchronous background delegation job to an external headless harness ' +
-      '(`agy`, `codex`, `claude`, `dsh`, or `grok`). Returns immediately with `job_id`; ' +
-      'call `cospan_wait` next to collect its output.',
+    description: SEND_TOOL_DESC,
     inputSchema: {
       type: 'object',
       properties: {
@@ -126,10 +103,7 @@ export const TOOLS = [
   },
   {
     name: 'cospan_continue',
-    description:
-      'Continue a previous job in its native target conversation/thread (`--conversation` in ' +
-      'agy, `exec resume` in codex, `--resume` in claude/grok, `--session-id` in dsh). Pass ' +
-      'either `id` or `last: true`. Returns a new linked `job_id`; collect it with `cospan_wait`.',
+    description: CONTINUE_TOOL_DESC,
     inputSchema: {
       type: 'object',
       properties: {
@@ -195,9 +169,7 @@ export const TOOLS = [
   },
   {
     name: 'cospan_ask',
-    description:
-      'Run a fast, synchronous, read-only foreground Q&A check against ' +
-      '`agy`, `codex`, `claude`, `dsh`, or `grok`.',
+    description: ASK_TOOL_DESC,
     inputSchema: {
       type: 'object',
       properties: {

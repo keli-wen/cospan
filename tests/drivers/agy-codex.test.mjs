@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agyDriver, resolveAgyModel } from '../../src/runtime/drivers/agy.mjs';
-import { codexDriver, resolveCodexModelAndEffort } from '../../src/runtime/drivers/codex.mjs';
+import { agyDriver, resolveAgyModel } from '../../src/runtime/harnesses/agy.mjs';
+import { codexDriver, resolveCodexModelAndEffort } from '../../src/runtime/harnesses/codex.mjs';
 import { boundSnapshot, bytes } from '../../src/runtime/observation.mjs';
 import { BUILTIN_CONFIG } from '../../src/runtime/targets/config.mjs';
 

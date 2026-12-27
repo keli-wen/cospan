@@ -1,8 +1,11 @@
 import path from 'node:path';
 import { cliCommandPrefix, PACKAGE_ROOT } from '../../runtime/targets/package-bin.mjs';
 import { DEFAULT_SEND_TIMEOUT, MAX_BACKGROUND_TIMEOUT } from '../../runtime/jobs/contract.mjs';
-import { TARGET_EFFORTS, TARGET_MODEL_SHORTCUTS } from '../../runtime/targets/config.mjs';
-import { listActiveTargetIds } from '../../runtime/drivers/index.mjs';
+import {
+  getTargetSpec,
+  listDedicatedSkillTargetIds,
+  TARGET_CATALOG,
+} from '../../runtime/targets/catalog.mjs';
 
 export const SIDECAR_SERVER_PATH = path.join(
   PACKAGE_ROOT,
@@ -12,54 +15,7 @@ export const SIDECAR_SERVER_PATH = path.join(
   'sidecar-server.mjs'
 );
 
-export const MOUNTABLE_TARGET_IDS = listActiveTargetIds();
-
-const TARGET_DOCS = {
-  codex: {
-    title: 'OpenAI Codex (`codex`)',
-    defaultNote:
-      '`~/.cospan/config.json` and `<workspace>/.cospan/config.json` defaults; ' +
-      'pass `inherit` to defer to Codex CLI settings',
-    strengths:
-      'Delegate code review, second-opinion debugging, repository research, ' +
-      'scoped implementation tasks, or (only when explicitly requested via Codex) ' +
-      'raster image generation/editing to OpenAI Codex CLI.',
-  },
-  agy: {
-    title: 'Google Antigravity (`agy`)',
-    defaultNote: '`~/.cospan/config.json` and `<workspace>/.cospan/config.json` defaults',
-    strengths:
-      'Delegate repository-wide research, multimodal/large-context analysis, code review, ' +
-      'or implementation tasks to Google Antigravity CLI.',
-  },
-  claude: {
-    title: 'Anthropic Claude Code (`claude`)',
-    defaultNote:
-      '`~/.cospan/config.json` and `<workspace>/.cospan/config.json` defaults; ' +
-      'pass `inherit` to use Claude Code settings default',
-    strengths:
-      'Delegate code review, architectural analysis, repository debugging, ' +
-      'or scoped implementation tasks to Anthropic Claude Code CLI.',
-  },
-  dsh: {
-    title: 'DeepSeek Harness (`dsh`)',
-    defaultNote:
-      'defaults to `inherit` so `dsh --profile headless` uses your configured ' +
-      'DeepSeek Harness provider/model without overriding `~/.dsh`',
-    strengths:
-      'Delegate repository research, verification, second-opinion debugging, ' +
-      'or implementation tasks to DeepSeek Harness CLI.',
-  },
-  grok: {
-    title: 'xAI Grok Build (`grok`)',
-    defaultNote:
-      'defaults to `inherit` so `grok -p` uses your configured ' +
-      'Grok Build model without overriding `~/.grok`',
-    strengths:
-      'Delegate repository research, fast code review, real-time web/X research and ' +
-      'verification, second-opinion debugging, or scoped implementation tasks to Grok Build CLI.',
-  },
-};
+export const MOUNTABLE_TARGET_IDS = listDedicatedSkillTargetIds();
 
 function renderAgyTargetExtraSection(targetId) {
   if (targetId === 'agy') {
@@ -122,21 +78,22 @@ function renderCodexTargetExtraSection(targetId) {
   return '';
 }
 
-function formatTargetModelShortcuts(targetId) {
-  return (TARGET_MODEL_SHORTCUTS[targetId] || []).map((s) => `\`${s}\``).join(', ');
+function formatTargetModelShortcuts(spec) {
+  return (spec.config?.modelShortcuts || []).map((s) => `\`${s}\``).join(', ');
 }
 
-function formatTargetEffortsNote(targetId) {
-  const { values, qualifier } = TARGET_EFFORTS[targetId];
+function formatTargetEffortsNote(spec) {
+  const { values = [], qualifier } = spec.config?.efforts || {};
   const list = values.map((v) => `\`${v}\``).join(', ');
   return qualifier
     ? `supported \`--effort\`: ${list} (${qualifier})`
     : `supported \`--effort\`: ${list}`;
 }
 
-function formatModelsContractNote(targetId, doc) {
-  const shortcuts = formatTargetModelShortcuts(targetId);
-  const effortsNote = formatTargetEffortsNote(targetId);
+function formatModelsContractNote(spec) {
+  const doc = spec.docs || {};
+  const shortcuts = formatTargetModelShortcuts(spec);
+  const effortsNote = formatTargetEffortsNote(spec);
   return (
     `**Models & effort (verbatim shortcut contract)**: pass user model shortcuts ` +
     `**verbatim** to \`model\` / \`--model\` (${shortcuts}), pass explicit full model IDs ` +
@@ -149,7 +106,7 @@ function formatModelsContractNote(targetId, doc) {
   );
 }
 
-function renderAgyWaitRecipeSection(cmd, useInlineWait) {
+export function renderAgyWaitRecipeSection(cmd, useInlineWait) {
   if (useInlineWait) {
     return (
       `## 2. Antigravity (\`agy\`) Zero-Polling Wait Recipe (Windows Single-Command)\n\n` +
@@ -204,9 +161,10 @@ function renderAgyWaitRecipeSection(cmd, useInlineWait) {
   );
 }
 
-function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
+function renderAgyLaunchAndWaitSections(spec, cmd, useInlineWait) {
+  const targetId = spec.id;
   const waitFlag = useInlineWait ? ' --wait' : '';
-  const effortOptions = TARGET_EFFORTS[targetId].values.join('|');
+  const effortOptions = (spec.config?.efforts?.values || []).join('|');
   const launchTitle = useInlineWait
     ? 'Managed delegation (`send --wait`, default for any real task or tool-using work)'
     : 'Background session (`send`, default for any real task or tool-using work)';
@@ -233,7 +191,7 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
     `  - **Timeout**: defaults to \`${DEFAULT_SEND_TIMEOUT}\` ` +
     `(max \`${MAX_BACKGROUND_TIMEOUT}\` per turn); pass \`--timeout ${MAX_BACKGROUND_TIMEOUT}\` ` +
     `for long-running tasks and resume via \`continue\` if a turn hits the limit.\n` +
-    `  - ${formatModelsContractNote(targetId, doc)}\n\n` +
+    `  - ${formatModelsContractNote(spec)}\n\n` +
     `- **Fast zero-tool foreground check (\`ask\`, seconds-long factual Q&A only):**\n` +
     `  \`\`\`bash\n` +
     `  ${cmd} ask --to ${targetId} --prompt "<short question>"\n` +
@@ -242,19 +200,21 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
   );
 }
 
-export function renderAgyHostTargetSkill({ targetId, cospanBin, platform = process.platform }) {
-  const doc = TARGET_DOCS[targetId];
+export function renderAgyHostTargetSkill({
+  targetId,
+  cospanBin,
+  platform = process.platform,
+  catalog = TARGET_CATALOG,
+}) {
+  const spec = getTargetSpec(targetId, catalog);
+  const doc = spec.docs;
   const cmd = cliCommandPrefix(cospanBin);
   const useInlineWait = platform === 'win32';
   const waitFlag = useInlineWait ? ' --wait' : '';
-  const selfNote =
-    targetId === 'agy'
-      ? ' Use when you need explicit `--model` or `--effort` selection not exposed by ' +
-        'built-in subagents, or a detached cospan session.'
-      : '';
+  const selfNote = doc.selfNote || '';
   const desc =
     `Point-to-point headless delegation to ${doc.title} via cospan. ` +
-    `${doc.strengths} Model shortcuts include ${formatTargetModelShortcuts(targetId)}.${selfNote}`;
+    `${doc.strengths} Model shortcuts include ${formatTargetModelShortcuts(spec)}.${selfNote}`;
   const extraSection = renderAgyTargetExtraSection(targetId);
   const continueNote = useInlineWait
     ? `(Run with \`WaitMsBeforeAsync: 500\` and end your turn; send only the delta instruction ` +
@@ -268,7 +228,7 @@ export function renderAgyHostTargetSkill({ targetId, cospanBin, platform = proce
     `rely on hidden role personas—state what you want inspected, reviewed, or changed directly ` +
     `in \`--prompt\`, and choose workspace write intent explicitly (\`--readonly\` vs default ` +
     `writable).\n\n` +
-    renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) +
+    renderAgyLaunchAndWaitSections(spec, cmd, useInlineWait) +
     `## 3. Multi-Turn Continuation & Result Discipline\n\n` +
     `- **Follow up in the exact same ${targetId} session:**\n` +
     `  \`\`\`bash\n` +
@@ -367,7 +327,8 @@ export function renderAgySidecarManifest({ sidecarServerPath = SIDECAR_SERVER_PA
   };
 }
 
-function renderCodexMcpDetails(targetId, doc) {
+function renderCodexMcpDetails(spec) {
+  const targetId = spec.id;
   return (
     `## 1. Preferred Path: Bundled \`cospan\` MCP Tools\n\n` +
     `Always prefer the bundled \`cospan\` MCP tools over raw shell command calls—they run ` +
@@ -385,7 +346,7 @@ function renderCodexMcpDetails(targetId, doc) {
     `   - \`model\` *(optional)* / \`effort\` *(optional)* / \`raw\` *(optional)* / ` +
     `\`timeout\` *(optional, default \`"${DEFAULT_SEND_TIMEOUT}"\`, ` +
     `max \`"${MAX_BACKGROUND_TIMEOUT}"\` per turn; use \`cospan_continue\` for longer runs)*\n` +
-    `   - ${formatModelsContractNote(targetId, doc)}\n\n` +
+    `   - ${formatModelsContractNote(spec)}\n\n` +
     `2. **Collect (\`cospan_wait\`):**\n` +
     `   Call MCP tool \`cospan_wait\` with ` +
     `\`{ "cwd": "<workspace>", "id": "<job_id>", "timeout": "20m" }\` (or ` +
@@ -414,17 +375,14 @@ function renderCodexMcpDetails(targetId, doc) {
   );
 }
 
-export function renderCodexHostTargetSkill({ targetId, cospanBin }) {
-  const doc = TARGET_DOCS[targetId];
+export function renderCodexHostTargetSkill({ targetId, cospanBin, catalog = TARGET_CATALOG }) {
+  const spec = getTargetSpec(targetId, catalog);
+  const doc = spec.docs;
   const cmd = cliCommandPrefix(cospanBin);
-  const selfNote =
-    targetId === 'codex'
-      ? ' Use when you need explicit model/effort selection or an isolated detached ' +
-        'cospan session.'
-      : '';
+  const selfNote = doc.codexSelfNote || '';
   const desc =
     `Point-to-point headless delegation to ${doc.title} via cospan ($cospan:${targetId}). ` +
-    `${doc.strengths} Model shortcuts include ${formatTargetModelShortcuts(targetId)}.${selfNote}`;
+    `${doc.strengths} Model shortcuts include ${formatTargetModelShortcuts(spec)}.${selfNote}`;
   const extraSection = renderCodexTargetExtraSection(targetId);
   return (
     `---\nname: ${targetId}\ndescription: ${desc}\n---\n\n` +
@@ -434,7 +392,7 @@ export function renderCodexHostTargetSkill({ targetId, cospanBin }) {
     `(research/review/verification) vs \`readonly: false\` (default writable workspace edits). ` +
     `Runs \`unrestricted\` by default unless \`restricted: true\` or \`config.json\` opts into ` +
     `OS sandboxing.\n\n` +
-    renderCodexMcpDetails(targetId, doc) +
+    renderCodexMcpDetails(spec) +
     `4. **Result Handling & Evidence Boundaries:**\n` +
     `   - Preserve ${targetId}'s \`file:line\` citations, observed facts vs inferences, ` +
     `and severity ordering verbatim.\n` +

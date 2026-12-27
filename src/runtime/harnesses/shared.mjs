@@ -16,6 +16,9 @@ export function normalizeDriverEffort(
   const raw = String(effort ?? '').trim() || String(fallback ?? '').trim();
   const normalized = raw.toLowerCase();
   if (!normalized || normalized === 'inherit') return null;
+  if (!validEfforts || validEfforts.size === 0) {
+    throw new Error(`--effort "${raw}" is not supported for ${targetId}`);
+  }
   if (validEfforts.has(normalized)) return normalized;
   if (Object.hasOwn(aliases, normalized)) {
     const { to, warn } = aliases[normalized];
@@ -25,23 +28,27 @@ export function normalizeDriverEffort(
   throw new Error(`invalid --effort "${raw}" for ${targetId} (expected ${expectedLabel})`);
 }
 
+function resolveRawTargetModel(model, kind, defaults, defaultSendModel) {
+  const sendModel = defaults.model || defaults.sendModel || defaultSendModel;
+  return model || (kind === 'ask' && defaults.askModel) || sendModel;
+}
+
 export function resolveDriverModelAndEffort({
   targetId,
   kind = 'send',
   model,
   effort,
   config,
-  defaultSendModel,
-  defaultSendEffort,
-  defaultAskEffort,
+  defaultSendModel = 'inherit',
+  defaultSendEffort = 'inherit',
+  defaultAskEffort = 'inherit',
   transformModel,
   ...effortOptions
 }) {
   const effective = config || loadEffectiveConfig().config;
   const defaults = { ...BUILTIN_CONFIG.defaults[targetId], ...effective?.defaults?.[targetId] };
   const mappings = { ...BUILTIN_CONFIG.mappings[targetId], ...effective?.mappings?.[targetId] };
-  const sendModel = defaults.model || defaults.sendModel || defaultSendModel;
-  const rawModel = model || (kind === 'ask' && defaults.askModel) || sendModel;
+  const rawModel = resolveRawTargetModel(model, kind, defaults, defaultSendModel);
   const mapped = Object.hasOwn(mappings, rawModel) ? mappings[rawModel] : rawModel;
   const mappedModel = rawModel === 'inherit' ? null : mapped;
   const defaultEffort =

@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { getDriver } from '../../src/runtime/drivers/index.mjs';
-import { createSessionCapturer, parseJsonStdout } from '../../src/runtime/drivers/shared.mjs';
-import { createStreamOutcome } from '../../src/runtime/drivers/stream-outcome.mjs';
+import { getDriver } from '../../src/runtime/harnesses/index.mjs';
+import { createSessionCapturer, parseJsonStdout } from '../../src/runtime/harnesses/shared.mjs';
+import { createStreamOutcome } from '../../src/runtime/harnesses/stream-outcome.mjs';
 import {
   boundSnapshot,
   bytes,

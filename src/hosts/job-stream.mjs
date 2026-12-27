@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { open } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { stripVTControlCharacters } from 'node:util';
-import { getDriver } from '../runtime/drivers/index.mjs';
+import { getDriver } from '../runtime/harnesses/index.mjs';
 import { readFlowGraph } from '../runtime/flow/board-graph.mjs';
 import { readObservation } from '../runtime/jobs/diagnostics.mjs';
 import { readTextRetry } from '../runtime/jobs/state-lock.mjs';
@@ -20,7 +20,7 @@ import { boardSpecMeta } from './sidebar/board-spec.mjs';
 import { trajectoryHeaders } from './sidebar/global-index.mjs';
 import { cancelBoardJob } from './sidebar/state.mjs';
 
-export { listActiveTargetIds as listHostTargets } from '../runtime/drivers/index.mjs';
+export { listActiveTargetIds as listHostTargets } from '../runtime/harnesses/index.mjs';
 export { callerSessionFor } from './sidebar/board-spec.mjs';
 
 export function lookupHostJob(id, cwd) {

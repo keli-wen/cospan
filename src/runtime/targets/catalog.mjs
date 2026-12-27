@@ -1,0 +1,424 @@
+import path from 'node:path';
+
+/**
+ * Authoritative registration for every target CLI harness in Cospan.
+ *
+ * All target IDs, discovery rules, config defaults/mappings/shortcuts/efforts,
+ * CLI `--help` contract probes, MCP metadata, CLI help, Flow validation, and
+ * dedicated vs. shared `delegate` skill generation derive from this catalog.
+ *
+ * Orthogonal dimensions:
+ * - `availability`: `'implemented'` | `'unimplemented'` (unimplemented targets stay hidden)
+ * - `support`: `'core'` (proactive compatibility checks) | `'best-effort'` (issue-driven)
+ * - `skill`: `'dedicated'` (own skill directory) | `'shared'` (routed via shared `delegate` skill)
+ */
+export const TARGET_CATALOG = Object.freeze([
+  {
+    id: 'agy',
+    displayName: 'Google Antigravity CLI',
+    availability: 'implemented',
+    support: 'core',
+    skill: 'dedicated',
+    discovery: {
+      envVar: 'AGY_BIN',
+      binName: 'agy',
+      winProgramSubpath: ['Antigravity', 'bin', 'agy'],
+      posixFallbacks: (home) => [
+        path.join(home, '.local', 'bin', 'agy'),
+        '/opt/homebrew/bin/agy',
+        '/usr/local/bin/agy',
+      ],
+      installHint:
+        'AGY CLI was not found. Install it from https://antigravity.google/docs/cli/install ' +
+        'and verify with `agy --version`.',
+    },
+    config: {
+      defaults: {
+        model: 'gemini-helium-medium',
+        askModel: 'gemini-helium-medium',
+        effort: 'medium',
+      },
+      mappings: {
+        'gemini-4-neon': 'gemini-4-neon-medium',
+        neon: 'gemini-4-neon-medium',
+        'gemini-4-carbon': 'gemini-4-carbon-medium',
+        carbon: 'gemini-4-carbon-medium',
+        'gemini-helium': 'gemini-helium-medium',
+        helium: 'gemini-helium-medium',
+        'gemini-4-hydrogen': 'gemini-4-hydrogen-medium',
+        hydrogen: 'gemini-4-hydrogen-medium',
+        'claude-opus-5-5': 'claude-opus-5-5-medium',
+        opus: 'claude-opus-5-5-medium',
+        'claude-sonnet-5-5': 'claude-sonnet-5-5-medium',
+        sonnet: 'claude-sonnet-5-5-medium',
+      },
+      modelShortcuts: ['neon', 'carbon', 'helium', 'hydrogen', 'opus', 'sonnet'],
+      efforts: {
+        values: ['low', 'medium', 'high', 'xhigh'],
+        qualifier: '`xhigh` on `neon`, `helium`, `hydrogen`',
+      },
+    },
+    contracts: [
+      {
+        args: ['--help'],
+        requiredFlags: [
+          '--print',
+          '--model',
+          '--output-format',
+          '--print-timeout',
+          '--add-dir',
+          '--conversation',
+          '--mode',
+          '--dangerously-skip-permissions',
+          '--sandbox',
+        ],
+      },
+    ],
+    resume: {
+      supported: true,
+      flag: '--conversation',
+    },
+    docs: {
+      title: 'Google Antigravity (`agy`)',
+      defaultNote: '`~/.cospan/config.json` and `<workspace>/.cospan/config.json` defaults',
+      strengths:
+        'Delegate repository-wide research, multimodal/large-context analysis, code review, ' +
+        'or implementation tasks to Google Antigravity CLI.',
+      selfNote:
+        ' Use when you need explicit `--model` or `--effort` selection not exposed by ' +
+        'built-in subagents, or a detached cospan session.',
+    },
+  },
+  {
+    id: 'codex',
+    displayName: 'OpenAI Codex CLI',
+    availability: 'implemented',
+    support: 'core',
+    skill: 'dedicated',
+    discovery: {
+      envVar: 'CODEX_BIN',
+      binName: 'codex',
+      winProgramSubpath: ['Codex', 'bin', 'codex'],
+      posixFallbacks: (home) => [
+        '/opt/homebrew/bin/codex',
+        path.join(home, '.local', 'bin', 'codex'),
+        '/usr/local/bin/codex',
+        '/Applications/Codex.app/Contents/Resources/codex',
+        '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
+      ],
+      installHint:
+        'Codex CLI was not found. Install `@openai/codex` or Codex.app ' +
+        'and verify with `codex --version`.',
+    },
+    config: {
+      defaults: {
+        model: 'gpt-6.2-sol',
+        effort: 'high',
+        askModel: 'gpt-6.2-sol',
+        askEffort: 'low',
+      },
+      mappings: {
+        sol: 'gpt-6.2-sol',
+        terra: 'gpt-6.1-terra',
+        astra: 'gpt-6.3-astra',
+        luna: 'gpt-6-luna',
+        spark: 'gpt-5.3-codex-spark',
+      },
+      modelShortcuts: ['sol', 'terra', 'astra', 'luna'],
+      efforts: {
+        values: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'],
+        qualifier: '`persistent` on `astra`',
+      },
+    },
+    contracts: [
+      {
+        args: ['exec', '--help'],
+        requiredFlags: [
+          '--json',
+          '--ephemeral',
+          '--skip-git-repo-check',
+          '--dangerously-bypass-approvals-and-sandbox',
+          '--sandbox',
+          '--config',
+          '--model',
+        ],
+      },
+      {
+        args: ['exec', 'resume', '--help'],
+        requiredFlags: [
+          '--json',
+          '--skip-git-repo-check',
+          '--dangerously-bypass-approvals-and-sandbox',
+          '--config',
+          '--model',
+        ],
+      },
+    ],
+    resume: {
+      supported: true,
+      flag: 'exec resume',
+    },
+    docs: {
+      title: 'OpenAI Codex (`codex`)',
+      defaultNote:
+        '`~/.cospan/config.json` and `<workspace>/.cospan/config.json` defaults; ' +
+        'pass `inherit` to defer to Codex CLI settings',
+      strengths:
+        'Delegate code review, second-opinion debugging, repository research, ' +
+        'scoped implementation tasks, or (only when explicitly requested via Codex) ' +
+        'raster image generation/editing to OpenAI Codex CLI.',
+      codexSelfNote:
+        ' Use when you need explicit model/effort selection or an isolated detached ' +
+        'cospan session.',
+    },
+  },
+  {
+    id: 'claude',
+    displayName: 'Anthropic Claude Code CLI',
+    availability: 'implemented',
+    support: 'core',
+    skill: 'dedicated',
+    discovery: {
+      envVar: 'CLAUDE_BIN',
+      binName: 'claude',
+      winProgramSubpath: ['claude', 'bin', 'claude'],
+      posixFallbacks: (home) => [
+        '/opt/homebrew/bin/claude',
+        path.join(home, '.local', 'bin', 'claude'),
+        '/usr/local/bin/claude',
+      ],
+      installHint:
+        'Claude Code CLI was not found. Install `@anthropic-ai/claude-code` or ' +
+        '`brew install claude` and verify with `claude --version`.',
+    },
+    config: {
+      defaults: {
+        model: 'sonnet',
+        effort: 'high',
+        askModel: 'sonnet',
+        askEffort: 'low',
+      },
+      mappings: {
+        sonnet: 'sonnet',
+        'sonnet5.5': 'sonnet',
+        'sonnet-5.5': 'sonnet',
+        opus: 'opus',
+        'opus5.5': 'opus',
+        'opus-5.5': 'opus',
+        haiku: 'haiku',
+        fable: 'fable',
+      },
+      modelShortcuts: ['sonnet', 'opus', 'haiku', 'fable'],
+      efforts: {
+        values: ['low', 'medium', 'high', 'xhigh', 'max'],
+      },
+    },
+    contracts: [
+      {
+        args: ['--help'],
+        requiredFlags: [
+          '--print',
+          '--output-format',
+          '--verbose',
+          '--add-dir',
+          '--resume',
+          '--model',
+          '--effort',
+          '--permission-mode',
+          '--permission-prompts',
+          '--dangerously-skip-permissions',
+          '--restricted',
+          '--disallowed-tools',
+          '--no-session-persistence',
+        ],
+      },
+    ],
+    resume: {
+      supported: true,
+      flag: '--resume',
+    },
+    docs: {
+      title: 'Anthropic Claude Code (`claude`)',
+      defaultNote:
+        '`~/.cospan/config.json` and `<workspace>/.cospan/config.json` defaults; ' +
+        'pass `inherit` to use Claude Code settings default',
+      strengths:
+        'Delegate code review, architectural analysis, repository debugging, ' +
+        'or scoped implementation tasks to Anthropic Claude Code CLI.',
+    },
+  },
+  {
+    id: 'dsh',
+    displayName: 'DeepSeek Harness CLI',
+    availability: 'implemented',
+    support: 'core',
+    skill: 'dedicated',
+    discovery: {
+      envVar: 'DSH_BIN',
+      binName: 'dsh',
+      winProgramSubpath: ['DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin', 'dsh'],
+      posixFallbacks: (home) => [
+        path.join(home, '.local', 'bin', 'dsh'),
+        '/opt/homebrew/bin/dsh',
+        '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh',
+      ],
+      installHint:
+        'DeepSeek Harness CLI (`dsh`) was not found. ' +
+        'Install DeepSeek Harness and verify with `dsh --version`.',
+    },
+    config: {
+      defaults: {
+        model: 'inherit',
+        effort: 'inherit',
+        askModel: 'inherit',
+        askEffort: 'inherit',
+        provider: 'deepseek-official',
+      },
+      mappings: {
+        flash: 'deepseek-flash',
+        'v4.1-flash': 'deepseek-flash',
+        'deepseek-v4.1-flash': 'deepseek-flash',
+        pro: 'deepseek-v4-pro',
+        'v4-pro': 'deepseek-v4-pro',
+      },
+      modelShortcuts: ['flash', 'pro', 'v4.1-flash', 'v4-pro'],
+      efforts: {
+        values: ['off', 'low', 'high', 'max'],
+      },
+    },
+    contracts: [
+      {
+        args: ['--help'],
+        requiredFlags: ['--profile', '--patch'],
+      },
+      {
+        args: ['--profile', 'headless', '--help'],
+        requiredFlags: [
+          '--json',
+          '--session-id',
+          '--permission-mode',
+          '--approval-policy',
+          '--add-dir',
+        ],
+      },
+    ],
+    resume: {
+      supported: true,
+      flag: '--session-id',
+    },
+    docs: {
+      title: 'DeepSeek Harness (`dsh`)',
+      defaultNote:
+        'defaults to `inherit` so `dsh --profile headless` uses your configured ' +
+        'DeepSeek Harness provider/model without overriding `~/.dsh`',
+      strengths:
+        'Delegate repository research, verification, second-opinion debugging, ' +
+        'or implementation tasks to DeepSeek Harness CLI.',
+    },
+  },
+  {
+    id: 'grok',
+    displayName: 'xAI Grok Build CLI',
+    availability: 'implemented',
+    support: 'core',
+    skill: 'dedicated',
+    discovery: {
+      envVar: 'GROK_BIN',
+      binName: 'grok',
+      winProgramSubpath: ['Grok', 'bin', 'grok'],
+      winFallbacks: (home) => [path.join(home, '.grok', 'bin', 'grok')],
+      posixFallbacks: (home) => [
+        path.join(home, '.grok', 'bin', 'grok'),
+        path.join(home, '.local', 'bin', 'grok'),
+        '/opt/homebrew/bin/grok',
+        '/usr/local/bin/grok',
+      ],
+      installHint:
+        'Grok Build CLI (`grok`) was not found. Install from https://x.ai/cli and verify with ' +
+        '`grok --version`.',
+    },
+    config: {
+      defaults: {
+        model: 'inherit',
+        effort: 'high',
+        askModel: 'inherit',
+        askEffort: 'low',
+      },
+      mappings: {
+        build: 'grok-4.7',
+        fast: 'grok-4.7-build-fast',
+      },
+      modelShortcuts: ['build', 'fast'],
+      efforts: {
+        values: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
+      },
+    },
+    contracts: [
+      {
+        args: ['--help'],
+        requiredFlags: [
+          '--single',
+          '--output-format',
+          '--cwd',
+          '--resume',
+          '--model',
+          '--reasoning-effort',
+          '--permission-mode',
+          '--always-approve',
+          '--disallowed-tools',
+          '--deny',
+          '--sandbox',
+        ],
+      },
+    ],
+    resume: {
+      supported: true,
+      flag: '--resume',
+    },
+    docs: {
+      title: 'xAI Grok Build (`grok`)',
+      defaultNote:
+        'defaults to `inherit` so `grok -p` uses your configured ' +
+        'Grok Build model without overriding `~/.grok`',
+      strengths:
+        'Delegate repository research, fast code review, real-time web/X research and ' +
+        'verification, second-opinion debugging, or scoped implementation tasks to Grok Build CLI.',
+    },
+  },
+]);
+
+function isTargetImplemented(spec) {
+  return spec?.availability === 'implemented';
+}
+
+export function listActiveTargetSpecs(catalog = TARGET_CATALOG) {
+  return catalog.filter(isTargetImplemented);
+}
+
+export function listActiveTargetIds(catalog = TARGET_CATALOG) {
+  return listActiveTargetSpecs(catalog).map((spec) => spec.id);
+}
+
+export function getTargetSpec(targetId, catalog = TARGET_CATALOG) {
+  if (!targetId) return null;
+  const id = String(targetId).toLowerCase();
+  return catalog.find((spec) => spec.id === id && isTargetImplemented(spec)) || null;
+}
+
+export function listSharedSkillTargetSpecs(catalog = TARGET_CATALOG) {
+  return listActiveTargetSpecs(catalog).filter((spec) => spec.skill === 'shared');
+}
+
+export function listDedicatedSkillTargetIds(catalog = TARGET_CATALOG) {
+  return listActiveTargetSpecs(catalog)
+    .filter((spec) => spec.skill === 'dedicated')
+    .map((spec) => spec.id);
+}
+
+export function formatTargetList(ids, { quote = '', conjunction = null } = {}) {
+  const items = ids.map((id) => `${quote}${id}${quote}`);
+  if (items.length === 0) return '';
+  if (!conjunction || items.length === 1) return items.join(', ');
+  if (items.length === 2) return `${items[0]} ${conjunction} ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')}, ${conjunction} ${items.at(-1)}`;
+}

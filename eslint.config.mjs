@@ -39,7 +39,7 @@ export default [
             {
               target: ['./src/runtime/observation.mjs', './src/runtime/targets'],
               from: [
-                './src/runtime/drivers',
+                './src/runtime/harnesses',
                 './src/runtime/jobs',
                 './src/runtime/flow',
                 ...RUNTIME_FORBIDDEN,
@@ -49,10 +49,10 @@ export default [
                 'move shared constants/helpers into runtime/observation.mjs or runtime/targets/.',
             },
             {
-              target: './src/runtime/drivers',
+              target: './src/runtime/harnesses',
               from: ['./src/runtime/jobs', './src/runtime/flow', ...RUNTIME_FORBIDDEN],
               message:
-                'runtime/drivers/* may use runtime/observation.mjs and runtime/targets/*; ' +
+                'runtime/harnesses/* may use runtime/observation.mjs and runtime/targets/*; ' +
                 'move shared primitives there instead of importing jobs, flow, cli, mcp, or hosts.',
             },
             {
@@ -67,7 +67,7 @@ export default [
               from: RUNTIME_FORBIDDEN,
               message:
                 'runtime/flow/* must not import cli, mcp, or hosts; ' +
-                'use runtime/jobs/*, runtime/drivers/*, or runtime/targets/* instead.',
+                'use runtime/jobs/*, runtime/harnesses/*, or runtime/targets/* instead.',
             },
             {
               target: './src/runtime',

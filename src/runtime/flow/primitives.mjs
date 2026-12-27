@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_SEND_TIMEOUT, durationToMs, parseValidSendTimeout } from '../jobs/contract.mjs';
-import { getDriver } from '../drivers/index.mjs';
+import { getDriver } from '../harnesses/index.mjs';
 import { cliCommandPrefix, resolveCospanBinPath } from '../targets/package-bin.mjs';
 import { workspaceStateDir } from '../jobs/store.mjs';
 import { excerpt } from '../observation.mjs';

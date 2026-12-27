@@ -243,7 +243,13 @@ export default async ({ prompt: taskPrompt }) => {
 | **DeepSeek Harness** (`dsh`) | DeepSeek 及自定义提供商  | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` | `off`, `low`, `high`, `max`                                                                  |
 | **Grok Build** (`grok`)      | xAI · Grok               | `/cospan:*` | `build`, `fast`                                                | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`                                   |
 
-_后续还会陆续接入更多工具——Cospan 的驱动层设计得比较轻量，接入新的编程 Agent CLI 很方便。_
+_无论采用独立技能还是共享 `delegate` 技能，CLI `--to`、MCP `to` 与 `cospan/flow` 的 `agent(...)` 均接受全部已注册的目标 ID。_
+
+### 支持策略与问题反馈
+
+五个核心客户端（`agy`、`codex`、`claude`、`dsh`、`grok`）各有独立技能，维护者会主动检查兼容性。只有安装包包含扩展客户端时，才会出现共享的 `delegate` 技能。它列出可选客户端，按需加载所选客户端的使用说明。
+
+维护者会根据用户反馈尽力跟进扩展客户端的兼容问题。遇到问题请[提交 Issue](https://github.com/keli-wen/cospan/issues/new?template=bug_report.yml)，附上操作系统、宿主、目标 CLI 版本、`cospan doctor --check` 显示的可执行文件来源和最小复现步骤。提交前请先隐去私人路径和密钥。接入新客户端请参考[贡献指南](CONTRIBUTING.md#adding-a-new-target-harness)。
 
 ## 底层机制
 

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
-import { getDriver } from '../runtime/drivers/index.mjs';
+import { getDriver, listActiveTargetIds } from '../runtime/harnesses/index.mjs';
+import { getTargetSpec } from '../runtime/targets/catalog.mjs';
 import { buildSpawnCommand, resolveTargetBinary } from '../runtime/targets/registry.mjs';
 import { buildTargetEnv } from '../runtime/targets/spawn-env.mjs';
 import {
@@ -51,7 +52,7 @@ function maybeEmitUpdateNotice(config) {
 }
 
 export async function cmdSend(opts) {
-  if (!opts.to) die('`send` requires `--to <agy|codex|claude|dsh|grok>`');
+  if (!opts.to) die(`\`send\` requires \`--to <${listActiveTargetIds().join('|')}>\``);
   validatePermissionsFlags(opts);
   validateWaitFlags(opts);
   const prompt = readTaskPrompt(opts);
@@ -311,7 +312,7 @@ async function executeForegroundAsk(driver, binary, inv, options) {
 }
 
 export async function cmdAsk(opts) {
-  if (!opts.to) die('`ask` requires `--to <agy|codex|claude|dsh|grok>`');
+  if (!opts.to) die(`\`ask\` requires \`--to <${listActiveTargetIds().join('|')}>\``);
   validatePermissionsFlags(opts);
   validateOutputPath(opts.output);
   const driver = getDriver(opts.to);
@@ -405,6 +406,12 @@ export async function cmdContinue(opts) {
   const { job: prev, root: jobRoot } = resolveContinuationSourceJob(opts, root);
   if (liveJobStatus(prev) === 'running') {
     die(`job ${prev.id} is still running — wait for it or cancel it before continuing`);
+  }
+  if (getTargetSpec(prev.target)?.resume?.supported === false) {
+    die(
+      `target "${prev.target}" does not support session continuation ` +
+        `(use \`restart ${prev.id}\` instead)`
+    );
   }
   if (!prev.conversation_id) {
     die(

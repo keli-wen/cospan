@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveAgyModel } from '../../src/runtime/drivers/agy.mjs';
+import { resolveAgyModel } from '../../src/runtime/harnesses/agy.mjs';
 import * as flowExports from '../../src/runtime/flow/index.mjs';
 import { listFlows, loadFlowRunner, resolveFlowFile } from '../../src/runtime/flow/loader.mjs';
 import {

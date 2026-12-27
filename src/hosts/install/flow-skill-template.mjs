@@ -1,5 +1,6 @@
+import { formatTargetList, listActiveTargetIds } from '../../runtime/targets/catalog.mjs';
 import { BUILTIN_CONFIG } from '../../runtime/targets/config.mjs';
-import { stripAgyEffortSuffix } from '../../runtime/drivers/agy-protocol.mjs';
+import { stripAgyEffortSuffix } from '../../runtime/harnesses/agy.mjs';
 import { cliCommandPrefix, COSPAN_BIN_PATH } from '../../runtime/targets/package-bin.mjs';
 
 const agyBaseModel = (shortcut) =>
@@ -186,9 +187,10 @@ export function renderAgyFlowSkill({
 } = {}) {
   const cmd = cliCommandPrefix(cospanBin);
   const useInlineWait = platform === 'win32';
+  const targetList = formatTargetList(listActiveTargetIds(), { quote: '`', conjunction: 'and' });
   const desc =
     'Programmable cross-harness workflows (`cospan-flow`). ' +
-    'Orchestrate `agy`, `codex`, `claude`, `dsh`, and `grok` with `agent`, `synthesize`, ' +
+    `Orchestrate ${targetList} with \`agent\`, \`synthesize\`, ` +
     '`orchestrate`, and `refine` primitives out-of-process without bloating host context.';
   const launchSection = useInlineWait
     ? `## Launch & Collect (Windows Single-Command, Zero Polling)\n\n` +

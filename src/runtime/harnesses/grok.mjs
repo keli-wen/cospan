@@ -234,10 +234,6 @@ function dispatchGrokStreamEvent(event, state) {
 
 export const grokDriver = {
   id: 'grok',
-  displayName: 'xAI Grok Build CLI',
-  installHint:
-    'Grok Build CLI (`grok`) was not found. Install from https://x.ai/cli and verify with ' +
-    '`grok --version`.',
 
   humanResumeCommand(conversationId) {
     return conversationId ? `grok --resume ${conversationId}` : null;

@@ -3,12 +3,26 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
-import { loadEffectiveConfig, loadJobRetentionLimit } from '../../src/runtime/targets/config.mjs';
+import {
+  loadEffectiveConfig,
+  loadEventCompactionThreshold,
+  loadJobRetentionLimit,
+} from '../../src/runtime/targets/config.mjs';
 import { formatDirtyContext, gitPorcelain } from '../../src/runtime/jobs/envelope.mjs';
-import { timeoutRecovery } from '../../src/runtime/jobs/diagnostics.mjs';
-import { workspaceStateDir } from '../../src/runtime/jobs/store.mjs';
+import {
+  diagnosticPacket,
+  readObservation,
+  readTerminalObservation,
+  timeoutRecovery,
+} from '../../src/runtime/jobs/diagnostics.mjs';
+import {
+  unlinkJobArtifacts,
+  updateTrajectoryState,
+  workspaceStateDir,
+} from '../../src/runtime/jobs/store.mjs';
 import { withTempWorkspace } from '../helpers/sidebar.mjs';
 import { rmTree } from '../helpers/windows.mjs';
 
@@ -482,4 +496,138 @@ test('help text and timeoutRecovery expose default/max turn timeout ceiling accu
   assert.equal(flowAtCeiling.at_timeout_ceiling, true);
   assert.match(flowAtCeiling.note, /120m hard ceiling/);
   assert.doesNotMatch(flowAtCeiling.note, /larger timeout/);
+});
+
+test('compactEventsAfter config accepts nonnegative safe integers only from user-owned files', async () => {
+  await withTempWorkspace(({ repo, home }) => {
+    const trajectory = workspaceStateDir(repo);
+    const global = path.join(home, 'config.json');
+    const local = path.join(trajectory, 'config.json');
+    const workspace = path.join(repo, 'cospan.config.json');
+    const explicit = path.join(home, 'explicit.json');
+    fs.writeFileSync(workspace, '{"compactEventsAfter":1}');
+    fs.writeFileSync(explicit, '{"compactEventsAfter":0}');
+    const check = (expected, scope) => {
+      const { config, overrides } = loadEffectiveConfig({
+        workspaceRoot: repo,
+        explicitConfigPath: explicit,
+      });
+      assert.equal(config.compactEventsAfter, expected);
+      assert.equal(overrides.compactEventsAfter?.scope, scope);
+      assert.equal(loadEventCompactionThreshold(trajectory), expected);
+    };
+    check(50, undefined);
+    fs.writeFileSync(global, '{"compactEventsAfter":0}');
+    check(0, 'global');
+    for (const threshold of [1, 10, 50, 500, Number.MAX_SAFE_INTEGER, 0]) {
+      fs.writeFileSync(local, JSON.stringify({ compactEventsAfter: threshold }));
+      check(threshold, 'trajectory');
+    }
+    for (const invalid of [
+      '-1',
+      '-50',
+      '1.5',
+      '9007199254740992',
+      '1e999',
+      'NaN',
+      '"50"',
+      'null',
+      'false',
+      '{}',
+    ]) {
+      const json = `{"compactEventsAfter":${invalid}}`;
+      fs.writeFileSync(local, json);
+      check(0, 'global');
+      fs.writeFileSync(global, json);
+      check(50, undefined);
+      fs.writeFileSync(global, '{"compactEventsAfter":0}');
+    }
+  });
+});
+
+test('event compaction tiers cold finished jobs, skips running jobs, cleans up gz, and updates diagnostics', async () => {
+  await withTempWorkspace(({ repo }) => {
+    const trajectory = workspaceStateDir(repo);
+    const jobsDir = path.join(trajectory, 'jobs');
+    const trajConfig = path.join(trajectory, 'config.json');
+    const makeJob = (id, status, seq, finishedAt, pid = 1) => {
+      const eventsFile = path.join(jobsDir, `${id}.events.jsonl`);
+      const specFile = path.join(jobsDir, `${id}.spec.json`);
+      const resultFile = path.join(jobsDir, `${id}.result.md`);
+      const statusFile = `${resultFile}.status.json`;
+      const logFile = path.join(jobsDir, `${id}.log`);
+      const payload = `{"id":"${id}","event":"message"}\n`.repeat(4);
+      fs.writeFileSync(eventsFile, payload);
+      fs.writeFileSync(specFile, '{"prompt":"test"}\n');
+      fs.writeFileSync(resultFile, `result for ${id}\n`);
+      fs.writeFileSync(statusFile, JSON.stringify({ status, finished_at: finishedAt }));
+      fs.writeFileSync(logFile, `log for ${id}\n`);
+      return {
+        job: {
+          id,
+          target: 'codex',
+          status,
+          pid,
+          started_at: finishedAt,
+          finished_at: status === 'running' ? null : finishedAt,
+          completed_seq: seq,
+          events_file: eventsFile,
+          spec_file: specFile,
+          result_file: resultFile,
+          log_file: logFile,
+        },
+        payload,
+      };
+    };
+
+    const j1 = makeJob('codex-1', 'done', 1, '2026-01-01T00:00:01.000Z');
+    const j2 = makeJob('codex-2', 'error', 2, '2026-01-01T00:00:02.000Z');
+    const j3 = makeJob('codex-3', 'done', 3, '2026-01-01T00:00:03.000Z');
+    const j4 = makeJob('codex-4', 'done', 4, '2026-01-01T00:00:04.000Z');
+    const running = makeJob('codex-run', 'running', 0, '2026-01-01T00:00:00.000Z', process.pid);
+
+    // 1. compactEventsAfter: 0 disables compaction even when maxRetainedJobs: 0
+    fs.writeFileSync(trajConfig, JSON.stringify({ maxRetainedJobs: 0, compactEventsAfter: 0 }));
+    updateTrajectoryState(trajectory, (state) => {
+      state.jobs = [j1.job, j2.job, j3.job, j4.job, running.job];
+    });
+    for (const entry of [j1, j2, j3, j4, running]) {
+      assert.equal(fs.existsSync(entry.job.events_file), true);
+      assert.equal(fs.existsSync(`${entry.job.events_file}.gz`), false);
+    }
+
+    // 2. maxRetainedJobs: 0 + compactEventsAfter: 2 keeps j3/j4 raw, compacts j1/j2, skips running
+    fs.writeFileSync(trajConfig, JSON.stringify({ maxRetainedJobs: 0, compactEventsAfter: 2 }));
+    updateTrajectoryState(trajectory, () => {});
+    for (const cold of [j1, j2]) {
+      assert.equal(fs.existsSync(cold.job.events_file), false);
+      const gzPath = `${cold.job.events_file}.gz`;
+      assert.equal(fs.existsSync(gzPath), true);
+      assert.equal(zlib.gunzipSync(fs.readFileSync(gzPath)).toString('utf8'), cold.payload);
+      // Lightweight files remain uncompressed
+      assert.equal(fs.existsSync(cold.job.spec_file), true);
+      assert.equal(fs.existsSync(cold.job.result_file), true);
+      assert.equal(fs.existsSync(`${cold.job.result_file}.status.json`), true);
+      assert.equal(fs.existsSync(cold.job.log_file), true);
+    }
+    for (const hot of [j3, j4, running]) {
+      assert.equal(fs.existsSync(hot.job.events_file), true);
+      assert.equal(fs.existsSync(`${hot.job.events_file}.gz`), false);
+    }
+
+    // 3. Diagnostics report .events.jsonl.gz for compacted jobs and .events.jsonl for hot jobs
+    assert.equal(diagnosticPacket(j1.job).events_file, `${j1.job.events_file}.gz`);
+    assert.equal(readObservation(j1.job).details.raw_output, `${j1.job.events_file}.gz`);
+    assert.equal(
+      readTerminalObservation(j2.job, 'error').details.raw_output,
+      `${j2.job.events_file}.gz`
+    );
+    assert.equal(diagnosticPacket(j3.job).events_file, j3.job.events_file);
+
+    // 4. unlinkJobArtifacts removes both .events.jsonl and .events.jsonl.gz
+    unlinkJobArtifacts(j1.job);
+    assert.equal(fs.existsSync(`${j1.job.events_file}.gz`), false);
+    unlinkJobArtifacts(j3.job);
+    assert.equal(fs.existsSync(j3.job.events_file), false);
+  });
 });

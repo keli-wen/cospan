@@ -6,6 +6,7 @@ import { listActiveTargetSpecs } from './catalog.mjs';
 import { applyEnvConfig, resolveGlobalTargetEnv } from './env-config.mjs';
 
 export const MAX_RETAINED_JOBS = 200;
+export const COMPACT_EVENTS_AFTER = 50;
 
 const NATIVE_INHERIT_DEFAULTS = Object.freeze({
   model: 'inherit',
@@ -43,6 +44,7 @@ export const BUILTIN_CONFIG = {
   permissions: 'unrestricted',
   updateCheck: true,
   maxRetainedJobs: MAX_RETAINED_JOBS,
+  compactEventsAfter: COMPACT_EVENTS_AFTER,
   defaults: DERIVED_CATALOG_CONFIG.defaults,
   mappings: DERIVED_CATALOG_CONFIG.mappings,
 };
@@ -106,11 +108,11 @@ function readJsonIfExists(filePath) {
   }
 }
 
-function retentionOverride(layer, scope) {
-  // Only user-owned config can set the retention of persisted history.
+function userOwnedNonNegativeIntOverride(layer, scope, key) {
+  // Only user-owned config can set the retention or compaction of persisted history.
   if (scope === 'workspace' || scope === 'explicit') return undefined;
-  const limit = layer?.maxRetainedJobs;
-  return Number.isSafeInteger(limit) && limit >= 0 ? limit : undefined;
+  const value = layer?.[key];
+  return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
 export function loadGlobalTargetEnv(target) {
@@ -152,11 +154,17 @@ function mergeConfigLayer(base, layer, { filePath, scope, overrides }) {
     overrides.updateCheck = { value: layer.updateCheck, source: filePath, scope };
     keys.push('updateCheck');
   }
-  const retention = retentionOverride(layer, scope);
+  const retention = userOwnedNonNegativeIntOverride(layer, scope, 'maxRetainedJobs');
   if (retention !== undefined) {
     out.maxRetainedJobs = retention;
     overrides.maxRetainedJobs = { value: retention, source: filePath, scope };
     keys.push('maxRetainedJobs');
+  }
+  const compactAfter = userOwnedNonNegativeIntOverride(layer, scope, 'compactEventsAfter');
+  if (compactAfter !== undefined) {
+    out.compactEventsAfter = compactAfter;
+    overrides.compactEventsAfter = { value: compactAfter, source: filePath, scope };
+    keys.push('compactEventsAfter');
   }
   mergeGroupWithProvenance({
     targetGroup: out.defaults,
@@ -191,13 +199,21 @@ function nonWorkspaceConfigCandidates(trajectoryConfigPath) {
   ].filter(Boolean);
 }
 
-export function loadJobRetentionLimit(trajectoryDir) {
+function loadUserOwnedNonNegativeInt(trajectoryDir, key, fallback) {
   const candidates = nonWorkspaceConfigCandidates(path.join(trajectoryDir, 'config.json'));
-  let limit = MAX_RETAINED_JOBS;
+  let value = fallback;
   for (const { scope, path: file } of candidates) {
-    limit = retentionOverride(readJsonIfExists(file), scope) ?? limit;
+    value = userOwnedNonNegativeIntOverride(readJsonIfExists(file), scope, key) ?? value;
   }
-  return limit;
+  return value;
+}
+
+export function loadJobRetentionLimit(trajectoryDir) {
+  return loadUserOwnedNonNegativeInt(trajectoryDir, 'maxRetainedJobs', MAX_RETAINED_JOBS);
+}
+
+export function loadEventCompactionThreshold(trajectoryDir) {
+  return loadUserOwnedNonNegativeInt(trajectoryDir, 'compactEventsAfter', COMPACT_EVENTS_AFTER);
 }
 
 /**

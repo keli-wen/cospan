@@ -175,6 +175,14 @@ function buildRecoveryHint(job) {
   };
 }
 
+function resolveEventsFile(eventsFile) {
+  if (!eventsFile) return null;
+  if (fileExistsRetry(eventsFile)) return eventsFile;
+  const gzFile = `${eventsFile}.gz`;
+  if (fileExistsRetry(gzFile)) return gzFile;
+  return eventsFile;
+}
+
 export function diagnosticPacket(job) {
   let logBytes = null;
   try {
@@ -196,7 +204,7 @@ export function diagnosticPacket(job) {
     log_state: computeLogState(logBytes),
     result_exists: fileExistsRetry(job.result_file),
     log_file: job.log_file,
-    events_file: job.events_file || null,
+    events_file: resolveEventsFile(job.events_file),
     conversation_id: job.conversation_id || null,
     model: job.model || null,
     effort: job.effort || null,
@@ -225,7 +233,7 @@ export function readObservation(job, status = liveJobStatus(job)) {
     observed_at: new Date().toISOString(),
     elapsed_seconds: Math.max(0, Math.round((Date.now() - Date.parse(job.started_at)) / 1000)),
     details: {
-      raw_output: job.events_file || null,
+      raw_output: resolveEventsFile(job.events_file),
       diagnostics: job.log_file,
       result: job.result_file,
     },
@@ -264,7 +272,7 @@ function attachNonDoneObservationFields(snapshot, job, final, status) {
     log_bytes: packet.log_bytes,
     details: {
       diagnostics: job.log_file,
-      raw_output: job.events_file || null,
+      raw_output: resolveEventsFile(job.events_file),
       snapshot: job.progress_file || null,
     },
     recovery: packet.recovery,

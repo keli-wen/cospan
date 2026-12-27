@@ -204,6 +204,15 @@
       '<rect x="8" y="14" width="6" height="1"/><rect x="3" y="15" width="2" height="1"/>' +
       '<rect x="8" y="15" width="4" height="1"/><rect x="3" y="16" width="1" height="1"/>' +
       '</g></svg>',
+    kiro:
+      '<svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges" ' +
+      'aria-hidden="true">' +
+      '<path fill="#804CDB" d="M3 0h10v1h2v2h1v10h-1v2h-2v1H3v-1H1v-2H0V3h1V1h2Z"/>' +
+      '<path fill="#7445C5" d="M0 6h16v7h-1v2h-2v1H3v-1H1v-2H0Z"/>' +
+      '<path fill="#653FAB" d="M0 11h16v2h-1v2h-2v1H3v-1H1v-2H0Z"/>' +
+      '<path fill="#FFF" d="M7 2h3v1h2v2h1v5h-1v2h-1v1h-1v1H8v-1H7v1H5v-3H3V9h1V5h1V3h2Z"/>' +
+      '<path fill="#10091B" d="M8 5h1v2H8zM10 5h1v2h-1z"/>' +
+      '</svg>',
     flow:
       '<svg width="16" height="16" viewBox="0 0 20 20" shape-rendering="crispEdges" ' +
       'aria-hidden="true">' +

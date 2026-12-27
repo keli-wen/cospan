@@ -5,7 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { scanFlowPlan } from '../../src/runtime/flow/board-graph.mjs';
 import { ROOT_DIR } from '../helpers/paths.mjs';
-import { jobListing, settle, withBoardDom } from '../helpers/board-dom.mjs';
+import { flowJobs, jobListing, settle, withBoardDom } from '../helpers/board-dom.mjs';
 
 async function assertPredictedGhosts({
   flowId,
@@ -165,6 +165,34 @@ export default async ({ prompt }) => {
     summaryRe: /implement (主控|lead)/,
     label: 'helium · xhigh',
     wrongIconSel: ['implement', '.fp-par .fp-row .px-slot'],
+  });
+});
+
+test('Kiro jobs use the same pixel icon in cards and Flow steps', async () => {
+  await withBoardDom(async ({ CospanBoard, container, window }) => {
+    const jobs = flowJobs()
+      .filter((job) => job.caller_match || job.flow_id === 'flow-run-1')
+      .map((job) => (job.target === 'flow' ? job : { ...job, target: 'kiro', model: null }));
+    const board = CospanBoard.mount(container, {
+      getInitialState: () => ({ workspaceLabel: '/flow', sessionId: 's' }),
+      ...jobListing(() => jobs, '/flow'),
+      fetchDetail: async () => ({ ok: true }),
+    });
+    await settle();
+    const svg = fs.readFileSync(path.join(ROOT_DIR, 'assets/icons/kiro-pixel.svg'), 'utf8');
+    const asset = new window.DOMParser().parseFromString(svg, 'image/svg+xml');
+    const paths = (node) =>
+      [...node.querySelectorAll('path')].map((p) => [p.getAttribute('fill'), p.getAttribute('d')]);
+    const expected = paths(asset);
+    assert.ok(expected.length);
+    assert.deepEqual(
+      paths(container.querySelector('[data-kind="job"] .cospan-task-icon')),
+      expected
+    );
+    board.openFlow('flow-run-1');
+    await settle();
+    assert.deepEqual(paths(container.querySelector('.fp-job .px-slot')), expected);
+    board.destroy();
   });
 });
 

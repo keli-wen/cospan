@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="Kiro pixel icon">
+  <title>Kiro</title>
+  <g shape-rendering="crispEdges">
+    <path fill="#804CDB" d="M3 0h10v1h2v2h1v10h-1v2h-2v1H3v-1H1v-2H0V3h1V1h2Z"/>
+    <path fill="#7445C5" d="M0 6h16v7h-1v2h-2v1H3v-1H1v-2H0Z"/>
+    <path fill="#653FAB" d="M0 11h16v2h-1v2h-2v1H3v-1H1v-2H0Z"/>
+    <path fill="#FFF" d="M7 2h3v1h2v2h1v5h-1v2h-1v1h-1v1H8v-1H7v1H5v-3H3V9h1V5h1V3h2Z"/>
+    <path fill="#10091B" d="M8 5h1v2H8zM10 5h1v2h-1z"/>
+  </g>
+</svg>

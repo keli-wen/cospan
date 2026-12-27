@@ -10,7 +10,7 @@
   <a href="https://claude.com/claude-code"><img src="assets/badges/claude-code-plugin.svg" height="20" alt="Claude Code: plugin"></a> <a href="#install"><img src="assets/badges/grok-plugin.svg" height="20" alt="Grok Build: plugin"></a>
 </p>
 
-**Unified orchestration across coding agents — call Codex, Claude Code, Antigravity, DeepSeek Harness, and Grok Build from one another.**
+**Unified orchestration across coding agents — call Codex, Claude Code, Antigravity, DeepSeek Harness, and Grok Build from one another.** You can also send tasks to [Kiro CLI](#additional-harnesses-delegate) through `delegate`.
 A zero-dependency CLI, native host plugin, and stdio MCP server for background async delegation, programmable cross-harness workflows, and multi-agent automations ([`cospan-flow`](#cospan-flow)).
 
 [![Cospan orchestration adapter connecting Antigravity, Codex, Claude Code, DeepSeek Harness, and Grok Build](assets/design.png)](assets/design.svg)
@@ -250,9 +250,11 @@ _CLI `--to`, MCP `to`, and `cospan/flow` `agent(...)` accept every registered ta
 
 ### Additional harnesses (`delegate`)
 
+**Supported targets** · [Kiro CLI](skills/delegate/references/kiro.md) (`kiro`)
+
 The core harnesses above each have a dedicated skill and receive regular compatibility checks. [Additional harnesses](skills/delegate/SKILL.md) share one `delegate` skill. Name the harness in your request, and the agent loads only its guide for setup, models, permissions, and session resume.
 
-For example, to use [Kiro CLI](skills/delegate/references/kiro.md), type `$cospan:delegate Ask Kiro to review my changes` in Codex. In Antigravity, start the same request with `/cospan-delegate`.
+In Codex, try `$cospan:delegate Ask Kiro to review my changes`. In Antigravity, start the same request with `/cospan-delegate`.
 
 If you add a CLI after running `cospan install`, rerun the same install command and restart your host to refresh the skill list.
 

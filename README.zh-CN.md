@@ -10,7 +10,7 @@
   <a href="https://claude.com/claude-code"><img src="assets/badges/claude-code-plugin.svg" height="20" alt="Claude Code: plugin"></a> <a href="#安装"><img src="assets/badges/grok-plugin.svg" height="20" alt="Grok Build: plugin"></a>
 </p>
 
-**跨 Coding Agent 的统一后台协作——让 Claude Code、Codex、Antigravity、DeepSeek Harness 和 Grok Build 互相调用。**
+**跨 Coding Agent 的统一后台协作——让 Claude Code、Codex、Antigravity、DeepSeek Harness 和 Grok Build 互相调用。** 也可以通过 `delegate` 把任务交给 [Kiro CLI](#扩展客户端delegate)。
 零运行时依赖的本地 CLI、原生宿主插件与 stdio MCP Server，既能一句话在后台随手派活，也能把高频配合与无人值守任务沉淀成跨客户端工作流与自动化（[`cospan-flow`](#cospan-flow)）。
 
 [![Cospan 连接 Antigravity、Codex、Claude Code、DeepSeek Harness 与 Grok Build](assets/design.png)](assets/design.svg)
@@ -247,9 +247,11 @@ _无论采用独立技能还是共享 `delegate` 技能，CLI `--to`、MCP `to` 
 
 ### 扩展客户端（`delegate`）
 
+**已支持** · [Kiro CLI](skills/delegate/references/kiro.md)（`kiro`）
+
 上表中的核心客户端各有独立技能，维护者会定期检查兼容性。[扩展客户端](skills/delegate/SKILL.md)共用一个 `delegate` 技能。在请求中指明客户端，Agent 就会按需读取它的安装、模型、权限和续聊说明。
 
-例如，使用 [Kiro CLI](skills/delegate/references/kiro.md) 时，在 Codex 中输入 `$cospan:delegate 用 Kiro 审查我的改动`。在 Antigravity 中，把前缀换成 `/cospan-delegate` 即可。
+例如，在 Codex 中输入 `$cospan:delegate 用 Kiro 审查我的改动`。在 Antigravity 中，把前缀换成 `/cospan-delegate` 即可。
 
 如果在运行 `cospan install` 后才安装目标 CLI，请重新执行原来的安装命令并重启宿主，刷新技能列表。
 

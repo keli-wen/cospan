@@ -23,7 +23,7 @@ https://github.com/user-attachments/assets/f51a33fc-486c-479c-95d5-3cf35a1aeab1
 
 ## Install
 
-Requires **Node.js `>= 20.6`** plus whichever coding agent CLIs you want to connect (`agy`, `claude`, `codex`, `dsh`, `grok`, `kiro-cli`).
+Requires **Node.js `>= 20.6`** and the CLI for each [harness](#harnesses) you want to use.
 
 > [!TIP]
 > <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **Recommended — For agents:** Paste this into any coding agent to let it detect your environment, install Cospan, and verify CLI contracts automatically:
@@ -248,19 +248,13 @@ export default async ({ prompt: taskPrompt }) => {
 
 _CLI `--to`, MCP `to`, and `cospan/flow` `agent(...)` accept every registered target ID regardless of skill placement._
 
-### Kiro CLI (additional target)
+### Additional harnesses (`delegate`)
 
-Install [Kiro CLI](https://kiro.dev/docs/getting-started/installation/) with V3 support and sign in locally. In Codex, try `$cospan:delegate Ask Kiro to review my changes`. In Antigravity, use `/cospan-delegate`. If you added Kiro after running `cospan install`, rerun the same install command for your host and restart it to refresh the skill list.
+The core harnesses above each have a dedicated skill and receive regular compatibility checks. [Additional harnesses](skills/delegate/SKILL.md) share one `delegate` skill. Name the harness in your request, and the agent loads only its guide for setup, models, permissions, and session resume.
 
-```bash
-cospan send --to kiro --readonly --wait --prompt "Review my changes for regressions"
-```
+For example, to use [Kiro CLI](skills/delegate/references/kiro.md), type `$cospan:delegate Ask Kiro to review my changes` in Codex. In Antigravity, start the same request with `/cospan-delegate`.
 
-Omit `--model` to inherit Kiro's default. To pick a model, run `kiro-cli chat --list-models --format json` and pass the exact ID. See the [Kiro reference](skills/delegate/references/kiro.md) for permissions and session resume. Read-only intent alone does not enforce filesystem isolation.
-
-### Support Policy & Reporting Issues
-
-The five core harnesses (`agy`, `codex`, `claude`, `dsh`, `grok`) each have a dedicated skill and receive regular compatibility checks. Additional harnesses share a single `delegate` skill. It appears only when the bundle includes an additional harness. The skill lists available targets and loads just the selected target’s guide.
+If you add a CLI after running `cospan install`, rerun the same install command and restart your host to refresh the skill list.
 
 We maintain additional harnesses on a best-effort basis. If a CLI stops working, [open an issue](https://github.com/keli-wen/cospan/issues/new?template=bug_report.yml) with your OS, host, CLI version, binary source from `cospan doctor --check`, and minimal steps to reproduce. Remove private paths and secrets first. To add a CLI, follow the [harness integration checklist](CONTRIBUTING.md#adding-a-new-target-harness).
 

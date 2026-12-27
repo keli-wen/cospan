@@ -5,7 +5,7 @@ Delegate repository research, code review, debugging, or scoped implementation t
 Use the dispatch, wait, and result workflow in `SKILL.md` with target ID `kiro`.
 
 - **Support**: Maintainer-supported on a best-effort basis. Report regressions via GitHub issues with the CLI version, OS, host, resolved binary source (`cospan doctor --check`), and a minimal redacted reproduction.
-- **Setup & binary**: binary `kiro-cli`, override `KIRO_BIN`. Install Kiro CLI from https://kiro.dev/docs/getting-started/installation/, verify with `kiro-cli --version`, and authenticate natively via `kiro-cli login` or `KIRO_API_KEY`.
+- **Setup & binary**: binary `kiro-cli`, override `KIRO_BIN`. Install [Kiro CLI](https://kiro.dev/docs/getting-started/installation/) with V3 support, verify with `kiro-cli --version`, and sign in via `kiro-cli login` or `KIRO_API_KEY`.
 - **Models**: defaults to native CLI settings (`inherit`); pass an explicit `model` / `--model` verbatim when overriding.
 - **Reasoning effort**: pass separately via `effort` / `--effort`: `low`, `medium`, `high`, `xhigh`, `max`.
 - **Permissions & sandbox**: `ask` and `--readonly` pass `--workspace-trust=untrusted` and `--trust-tools=read_file,grep_search` (not a read-only filesystem guarantee; only `--readonly` `send` checks post-run git deltas). `--restricted` passes `--sandbox` (Kiro V3 command sandbox; fails closed on startup if unavailable) without `--trust-all-tools`. Writable `send` respects native Kiro permissions without `--trust-all-tools`; grant tool permissions in Kiro for autonomous edits.

@@ -436,8 +436,8 @@ export const TARGET_CATALOG = Object.freeze([
         'Delegate repository research, code review, debugging, or scoped implementation tasks ' +
         'to local Kiro CLI (`kiro-cli`) headless sessions.',
       setupNote:
-        'Install Kiro CLI from https://kiro.dev/docs/getting-started/installation/, verify with ' +
-        '`kiro-cli --version`, and authenticate natively via `kiro-cli login` or `KIRO_API_KEY`.',
+        'Install [Kiro CLI](https://kiro.dev/docs/getting-started/installation/) with V3 support, ' +
+        'verify with `kiro-cli --version`, and sign in via `kiro-cli login` or `KIRO_API_KEY`.',
       permissionsNote:
         '`ask` and `--readonly` pass `--workspace-trust=untrusted` and ' +
         '`--trust-tools=read_file,grep_search` (not a read-only filesystem guarantee; only ' +

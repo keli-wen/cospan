@@ -23,7 +23,7 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
 ## 安装
 
-需要 **Node.js `>= 20.6`** 以及你想调用的命令行工具（`agy`、`claude`、`codex`、`dsh`、`grok`、`kiro-cli` 装了哪几个就能连哪几个）。
+需要 **Node.js `>= 20.6`**，并安装你要使用的[客户端](#支持的工具与模型)的 CLI。
 
 > [!TIP]
 > <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **推荐方式：直接让 AI 帮你安装**。把下面这段话发给你正在用的任意 Coding Agent，它会自动识别你的系统与客户端完成安装并做体检：
@@ -245,19 +245,13 @@ export default async ({ prompt: taskPrompt }) => {
 
 _无论采用独立技能还是共享 `delegate` 技能，CLI `--to`、MCP `to` 与 `cospan/flow` 的 `agent(...)` 均接受全部已注册的目标 ID。_
 
-### Kiro CLI（扩展目标）
+### 扩展客户端（`delegate`）
 
-安装支持 V3 的 [Kiro CLI](https://kiro.dev/docs/getting-started/installation/) 并在本机登录。在 Codex 中输入 `$cospan:delegate 用 Kiro 审查我的改动`，在 Antigravity 中使用 `/cospan-delegate`。如果先运行了 `cospan install`，之后才安装 Kiro，请重新执行原来的宿主安装命令并重启宿主，刷新技能列表。
+上表中的核心客户端各有独立技能，维护者会定期检查兼容性。[扩展客户端](skills/delegate/SKILL.md)共用一个 `delegate` 技能。在请求中指明客户端，Agent 就会按需读取它的安装、模型、权限和续聊说明。
 
-```bash
-cospan send --to kiro --readonly --wait --prompt "检查我的改动是否引入回归"
-```
+例如，使用 [Kiro CLI](skills/delegate/references/kiro.md) 时，在 Codex 中输入 `$cospan:delegate 用 Kiro 审查我的改动`。在 Antigravity 中，把前缀换成 `/cospan-delegate` 即可。
 
-省略 `--model` 会沿用 Kiro 默认模型。需要选模型时，运行 `kiro-cli chat --list-models --format json`，再传入完整 ID。`--readonly` 表达只读意图，单独使用无法保证文件系统隔离。权限和续聊说明见 [Kiro 参考指南](skills/delegate/references/kiro.md)。
-
-### 支持策略与问题反馈
-
-五个核心客户端（`agy`、`codex`、`claude`、`dsh`、`grok`）各有独立技能，维护者会主动检查兼容性。只有安装包包含扩展客户端时，才会出现共享的 `delegate` 技能。它列出可选客户端，按需加载所选客户端的使用说明。
+如果在运行 `cospan install` 后才安装目标 CLI，请重新执行原来的安装命令并重启宿主，刷新技能列表。
 
 维护者会根据用户反馈尽力跟进扩展客户端的兼容问题。遇到问题请[提交 Issue](https://github.com/keli-wen/cospan/issues/new?template=bug_report.yml)，附上操作系统、宿主、目标 CLI 版本、`cospan doctor --check` 显示的可执行文件来源和最小复现步骤。提交前请先隐去私人路径和密钥。接入新客户端请参考[贡献指南](CONTRIBUTING.md#adding-a-new-target-harness)。
 

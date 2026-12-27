@@ -300,8 +300,6 @@ export function discoverAllTargets({
     const installed = !!binary && isExecutableFile(binary, { platform });
     result[spec.id] = {
       id: spec.id,
-      phase: 1,
-      harnessReady: true,
       support: spec.support,
       skill: spec.skill,
       installed,

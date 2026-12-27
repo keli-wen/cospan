@@ -8,7 +8,10 @@ import { pathToFileURL } from 'node:url';
 import { runInstall } from '../../src/hosts/install/installer.mjs';
 import { normalizeHarnessEffort } from '../../src/runtime/harnesses/shared.mjs';
 import { TARGET_CATALOG } from '../../src/runtime/targets/catalog.mjs';
-import { checkTargetCliContract } from '../../src/runtime/targets/contract-check.mjs';
+import {
+  checkAllInstalledContracts,
+  checkTargetCliContract,
+} from '../../src/runtime/targets/contract-check.mjs';
 import {
   buildSpawnCommand,
   discoverAllTargets,
@@ -208,9 +211,10 @@ test('install remembers discoveries, preserves pins and drops removed unpinned b
   assert.match(result.stdout, /codex\s+.*\[env\]/);
 });
 
-test('unimplemented targets stay hidden and unsupported --effort fails explicitly', () => {
+test('unimplemented targets stay hidden and unsupported --effort fails explicitly', (t) => {
+  const home = tempDir(t);
   const catalog = [
-    ...TARGET_CATALOG,
+    ...TARGET_CATALOG.filter((spec) => spec.id === 'codex' || spec.id === 'agy'),
     {
       id: 'future',
       displayName: 'Future CLI',
@@ -221,17 +225,32 @@ test('unimplemented targets stay hidden and unsupported --effort fails explicitl
       contracts: [{ args: ['--help'], requiredFlags: ['--json'] }],
     },
   ];
-  assert.deepEqual(resolveTarget('future', { env: { FUTURE_BIN: FAKE_FILES.codex }, catalog }), {
-    binary: null,
-    selection: null,
+  const env = {
+    HOME: home,
+    USERPROFILE: home,
+    PATH: '',
+    CODEX_BIN: FAKE_FILES.codex,
+    AGY_BIN: path.join(home, 'missing-agy'),
+    FUTURE_BIN: FAKE_FILES.codex,
+  };
+  withEnv({ COSPAN_HOME: home, COSPAN_CONFIG_DIR: home }, () => {
+    assert.deepEqual(resolveTarget('future', { env, catalog }), {
+      binary: null,
+      selection: null,
+    });
+    const discovered = discoverAllTargets({ env, catalog });
+    assert.equal(Object.hasOwn(discovered, 'future'), false);
+    assert.equal(discovered.codex.installed, true);
+    assert.equal(discovered.agy.installed, false);
+    assert.equal(discovered.codex.support, 'core');
+    assert.equal(discovered.codex.skill, 'dedicated');
+    const contract = checkTargetCliContract('future', FAKE_FILES.codex, { catalog });
+    assert.equal(contract.ok, false);
+    assert.match(contract.error, /unknown target future/);
+    const installedContracts = checkAllInstalledContracts(discovered, { catalog });
+    assert.equal(installedContracts.allOk, true);
+    assert.deepEqual(Object.keys(installedContracts.contracts), ['codex']);
   });
-  const discovered = discoverAllTargets({ env: { FUTURE_BIN: FAKE_FILES.codex }, catalog });
-  assert.equal(Object.hasOwn(discovered, 'future'), false);
-  assert.equal(discovered.codex.harnessReady, true);
-  assert.equal(Object.hasOwn(discovered.codex, 'driverReady'), false);
-  const contract = checkTargetCliContract('future', FAKE_FILES.codex, { catalog });
-  assert.equal(contract.ok, false);
-  assert.match(contract.error, /unknown target future/);
 
   assert.equal(normalizeHarnessEffort('', '', { targetId: 'synth' }), null);
   assert.equal(normalizeHarnessEffort('inherit', '', { targetId: 'synth' }), null);
@@ -490,12 +509,7 @@ test('synthetic additional target wires CLI, doctor, flow, delegate, and copied 
   const doc = cli(['doctor', '--check', '--offline', '--json']);
   assert.equal(doc.status, 0, doc.stderr);
   const docJson = JSON.parse(doc.stdout);
-  assert.equal(docJson.targets.codex.phase, 1);
-  assert.equal(docJson.targets.codex.harnessReady, true);
-  assert.equal(docJson.targets.codex.driverReady, true);
-  assert.equal(docJson.targets.synth.phase, 1);
-  assert.equal(docJson.targets.synth.harnessReady, true);
-  assert.equal(docJson.targets.synth.driverReady, true);
+  assert.equal(docJson.targets.codex.installed, true);
   assert.equal(docJson.targets.synth.installed, true);
   assert.equal(docJson.targets.synth.support, 'best-effort');
   assert.equal(docJson.targets.synth.skill, 'shared');
@@ -557,9 +571,9 @@ test('synthetic additional target wires CLI, doctor, flow, delegate, and copied 
   const inst = cli(['install', '--host', 'all', '--no-codex-cli', '--json'], pkg);
   assert.equal(inst.status, 0, inst.stderr);
   const instJson = JSON.parse(inst.stdout);
-  assert.equal(instJson.discovered.synth.harnessReady, true);
-  assert.equal(instJson.discovered.synth.driverReady, true);
-  assert.equal(instJson.discovered.synth.phase, 1);
+  assert.equal(instJson.discovered.synth.installed, true);
+  assert.equal(instJson.discovered.synth.support, 'best-effort');
+  assert.equal(instJson.discovered.synth.skill, 'shared');
   const agyOut = instJson.results.find((r) => r.host === 'agy');
   const codexOut = instJson.results.find((r) => r.host === 'codex');
   assert.ok(agyOut.skills.includes('cospan-delegate'));

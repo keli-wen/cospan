@@ -6,6 +6,8 @@ On-demand reference for [INSTALL_FOR_AGENTS.md](INSTALL_FOR_AGENTS.md). Read onl
 
 Run `cospan config` (effective defaults, override provenance, redacted env keys, and warnings) and `cospan doctor --check --offline` (binary resolution, CLI flag contracts, and proxy hints without network update checks) from the affected workspace and host. Never overwrite or reset a user's config without explicit consent.
 
+For scripts, check whether the target ID appears in `doctor --json` under `targets` or in `install --json` under `discovered` to determine whether Cospan supports it. The entry's `installed` flag tells you whether Cospan found a local executable. Use `doctor --check --json` to check CLI flag compatibility separately.
+
 ## Wrong CLI or Unavailable Model
 
 Cospan resolves each target CLI in this exact order:

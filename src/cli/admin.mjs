@@ -131,18 +131,7 @@ function pingTarget(targetId, binary, config) {
 
 function formatTargetStatusLabel(info) {
   if (!info.installed) return 'NOT FOUND';
-  if (!info.harnessReady) return 'UNAVAILABLE';
   return info.support === 'best-effort' ? 'READY (best-effort)' : 'READY';
-}
-
-function serializePublicDiscoveredTargets(discovered) {
-  return Object.fromEntries(
-    Object.entries(discovered).map(([id, info]) => [
-      id,
-      // Keep legacy `driverReady` strictly at the public JSON boundary alongside `harnessReady`.
-      { ...info, driverReady: Boolean(info?.harnessReady) },
-    ])
-  );
 }
 
 function formatContractLine(c) {
@@ -238,7 +227,7 @@ export async function cmdDoctor(opts) {
   if (opts.json) {
     const out = {
       installation,
-      targets: serializePublicDiscoveredTargets(discovered),
+      targets: discovered,
       proxy_env: proxyInfo,
       env_keys: envKeys,
       warnings,
@@ -365,11 +354,7 @@ export function cmdInstall(opts) {
   });
 
   if (opts.json) {
-    const publicOutcome = {
-      ...outcome,
-      discovered: serializePublicDiscoveredTargets(outcome.discovered),
-    };
-    process.stdout.write(JSON.stringify(publicOutcome, null, 2) + '\n');
+    process.stdout.write(JSON.stringify(outcome, null, 2) + '\n');
     return;
   }
 

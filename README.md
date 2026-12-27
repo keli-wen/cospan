@@ -10,7 +10,7 @@
   <a href="https://claude.com/claude-code"><img src="assets/badges/claude-code-plugin.svg" height="20" alt="Claude Code: plugin"></a> <a href="#install"><img src="assets/badges/grok-plugin.svg" height="20" alt="Grok Build: plugin"></a>
 </p>
 
-**Unified orchestration across coding agents — call Codex, Claude Code, Antigravity, DeepSeek Harness, and Grok Build from one another.** You can also send tasks to [Kiro CLI](#additional-harnesses-delegate) through `delegate`.
+**Unified orchestration across coding agents — call Codex, Claude Code, Antigravity, DeepSeek Harness, and Grok Build from one another.**
 A zero-dependency CLI, native host plugin, and stdio MCP server for background async delegation, programmable cross-harness workflows, and multi-agent automations ([`cospan-flow`](#cospan-flow)).
 
 [![Cospan orchestration adapter connecting Antigravity, Codex, Claude Code, DeepSeek Harness, and Grok Build](assets/design.png)](assets/design.svg)

@@ -4,6 +4,7 @@ Versioned release notes and visual release overviews live here.
 
 ## Releases
 
+- **[v0.3.0](v0.3.0.md)** — Parameterized flows, task-aware reviews, Kiro CLI, saved results with `--output`, and a migration guide for scripts reading target JSON.
 - **[v0.2.6](v0.2.6.md)** — Checkpointed `cospan flow continue` resume & narrower `blocked` verdicts, native Oh My Pi (`omp`) Agent Hub adapter, Gemini Helium default (`agy`) & Codex `persistent` effort with explicit `120m` ceiling contract, user-global `defaultEnv`/`env`, configurable `maxRetainedJobs` retention, and refreshed README/config docs.
 - **[v0.2.5](v0.2.5.md)** — Modularized `web/` sidebar with bounded UI/font scaling (`Auto / 100%–150%`) and `preview:ui`, extensionless Windows Node `.cmd` shim unwrapping, Windows DSH ACL sandbox diagnostics, and side-effect-free `sync:bundles`.
 - **[v0.2.4](v0.2.4.md)** — Standalone npm CLI and Flow library, PATH-aware CLI discovery, Windows job recovery, loopback proxy handling and Codex Astra 6.3.

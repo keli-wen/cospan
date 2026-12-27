@@ -84,7 +84,7 @@ function fallbackCandidates(discovery, platform, env) {
   const localAppData =
     envValue(env, 'LOCALAPPDATA', platform) || path.join(home, 'AppData', 'Local');
   return [
-    ...(discovery.winFallbacks ? discovery.winFallbacks(home) : []),
+    ...(discovery.winFallbacks ? discovery.winFallbacks(home, { appData, localAppData }) : []),
     path.join(appData, 'npm', discovery.binName),
     path.join(home, '.local', 'bin', discovery.binName),
     ...(discovery.winProgramSubpath

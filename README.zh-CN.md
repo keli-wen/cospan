@@ -23,7 +23,7 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
 ## 安装
 
-需要 **Node.js `>= 20.6`** 以及你想调用的命令行工具（`agy`、`claude`、`codex`、`dsh`、`grok` 装了哪几个就能连哪几个）。
+需要 **Node.js `>= 20.6`** 以及你想调用的命令行工具（`agy`、`claude`、`codex`、`dsh`、`grok`、`kiro-cli` 装了哪几个就能连哪几个）。
 
 > [!TIP]
 > <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **推荐方式：直接让 AI 帮你安装**。把下面这段话发给你正在用的任意 Coding Agent，它会自动识别你的系统与客户端完成安装并做体检：
@@ -102,7 +102,7 @@ omp plugin install cospan
 - **Grok Build (`grok`)**：`grok plugin update cospan`
 - **Oh My Pi（`omp`）**：运行 `omp plugin upgrade cospan`，重启 omp 后执行 `node ~/.omp/plugins/node_modules/cospan/bin/cospan.mjs doctor --check`。使用本地链接时，直接更新源码即可。
 
-Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端才能生效。随时可以跑 `node <cospan路径>/bin/cospan.mjs doctor --check`（不消耗任何模型额度）检查五家 CLI（`agy`、`codex`、`claude`、`dsh`、`grok`）路径和参数是否正常；Windows 写法和缓存强制刷新细节见 [docs/INSTALL_FOR_AGENTS.md](docs/INSTALL_FOR_AGENTS.md)。
+Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端才能生效。随时可以跑 `node <cospan路径>/bin/cospan.mjs doctor --check`（不消耗任何模型额度）检查已安装 CLI 的路径和参数是否正常；Windows 写法和缓存强制刷新细节见 [docs/INSTALL_FOR_AGENTS.md](docs/INSTALL_FOR_AGENTS.md)。
 
 </details>
 
@@ -120,7 +120,7 @@ Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端�
 
 ### 统一任务侧边栏（`agy` 和 `dsh`）
 
-装在 **Antigravity (`agy`)** 或 **DeepSeek Harness (`dsh`)** 里时，还会多出一个统一的 Cospan 侧边栏——用极简的 **`本会话 | 全部`** 双 Tab 视角（跨仓库追踪本会话任务、置顶单根/多根工作区、按仓库懒加载折叠历史并自动归并 Git worktree）总览五家后台进度，支持 `Auto`～`150%` 字号缩放，点进 `cospan-flow` 查看阶段拓扑与 `refine` 迭代轮次、看问答详情并按需清理历史记录（[安装方式 ↑](#安装)）：
+装在 **Antigravity (`agy`)** 或 **DeepSeek Harness (`dsh`)** 里时，还会多出一个统一的 Cospan 侧边栏——用极简的 **`本会话 | 全部`** 双 Tab 视角（跨仓库追踪本会话任务、置顶单根/多根工作区、按仓库懒加载折叠历史并自动归并 Git worktree）总览各客户端的后台进度，支持 `Auto`～`150%` 字号缩放，点进 `cospan-flow` 查看阶段拓扑与 `refine` 迭代轮次、看问答详情并按需清理历史记录（[安装方式 ↑](#安装)）：
 
 <p align="center">
   <img src="assets/sidebar-extension.png" width="780" alt="Antigravity (agy) 与 DeepSeek Harness (dsh) 中的 Cospan 统一侧边栏面板截图：左侧为五家任务的统一列表，右侧为 cospan-flow 实时阶段拓扑与 refine 轮次详情页">
@@ -244,6 +244,16 @@ export default async ({ prompt: taskPrompt }) => {
 | **Grok Build** (`grok`)      | xAI · Grok               | `/cospan:*` | `build`, `fast`                                                | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`                                   |
 
 _无论采用独立技能还是共享 `delegate` 技能，CLI `--to`、MCP `to` 与 `cospan/flow` 的 `agent(...)` 均接受全部已注册的目标 ID。_
+
+### Kiro CLI（扩展目标）
+
+安装支持 V3 的 [Kiro CLI](https://kiro.dev/docs/getting-started/installation/) 并在本机登录。在 Codex 中输入 `$cospan:delegate 用 Kiro 审查我的改动`，在 Antigravity 中使用 `/cospan-delegate`。如果先运行了 `cospan install`，之后才安装 Kiro，请重新执行原来的宿主安装命令并重启宿主，刷新技能列表。
+
+```bash
+cospan send --to kiro --readonly --wait --prompt "检查我的改动是否引入回归"
+```
+
+省略 `--model` 会沿用 Kiro 默认模型。需要选模型时，运行 `kiro-cli chat --list-models --format json`，再传入完整 ID。`--readonly` 表达只读意图，单独使用无法保证文件系统隔离。权限和续聊说明见 [Kiro 参考指南](skills/delegate/references/kiro.md)。
 
 ### 支持策略与问题反馈
 

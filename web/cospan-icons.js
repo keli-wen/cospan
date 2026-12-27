@@ -237,8 +237,9 @@
 
   // Pixel art only answers "who": rendered at its native grid, 1 art pixel = 1 CSS pixel.
   function pixelIconMarkup(target) {
-    const raw =
-      target === 'cospan' ? PIXEL_COSPAN_SVG : TARGET_PIXEL_SVGS[target] || TARGET_PIXEL_SVGS.agy;
+    const raw = Object.hasOwn(TARGET_PIXEL_SVGS, target)
+      ? TARGET_PIXEL_SVGS[target]
+      : PIXEL_COSPAN_SVG;
     const vb = /viewBox="0 0 (\d+) (\d+)"/u.exec(raw);
     if (!vb) return raw;
     return raw.replace(/width="[\d.]+" height="[\d.]+"/u, `width="${vb[1]}" height="${vb[2]}"`);

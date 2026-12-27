@@ -598,7 +598,7 @@ test('board caches headers and hydrates only selected flows and sessions', async
       job('old', '01'),
       job('mid', '03'),
       job('parent', '12', { target: 'flow', result_file: path.join(home, 'late.result') }),
-      job('child', '02', { flow_id: 'parent', caller_session_id: caller }),
+      job('child', '02', { target: 'kiro', flow_id: 'parent', caller_session_id: caller }),
       job('sibling', '01', { flow_id: 'parent' }),
       job('live', '01', { status: 'running', pid: process.pid }),
     ];
@@ -621,6 +621,7 @@ test('board caches headers and hydrates only selected flows and sessions', async
     const options = { repo: remote, limit: 1 };
     const page = listWorkspaceBoard(repo, options);
     assert.deepEqual(page.jobs.map((j) => j.id).sort(), ['child', 'live', 'parent', 'sibling']);
+    assert.equal(page.jobs.find((j) => j.id === 'child').shared_skill, true);
     assert.equal(page.remaining, 2);
     assert.ok(reads.includes(jobs[2].spec_file));
     assert.ok(!reads.includes(jobs[0].spec_file) && !reads.includes(jobs[1].spec_file));

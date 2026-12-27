@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { workspaceTrajectoryDir } from '../../src/runtime/targets/config.mjs';
 import { loadTrajectoryJobs } from '../../src/runtime/jobs/store.mjs';
-import { COSPAN_BIN, FAKE_FILES, ROOT_DIR, TESTS_DIR } from './paths.mjs';
+import { COSPAN_BIN, FAKE_BIN_ENV, ROOT_DIR, TESTS_DIR } from './paths.mjs';
 import { rmTree } from './windows.mjs';
 
 export { ROOT_DIR, rmTree as rmFlowDir };
@@ -34,6 +34,7 @@ export function runFlowCospan(args, { cwd, env = {}, input } = {}) {
     env: {
       ...process.env,
       COSPAN_BIN: BIN,
+      ...FAKE_BIN_ENV,
       AGY_BIN: FAKE_FLOW_CLI,
       CODEX_BIN: FAKE_FLOW_CLI,
       COSPAN_HOME: cfgDir,
@@ -71,11 +72,9 @@ export function startCheckpointFlow(t, body) {
     COSPAN_CONFIG_DIR: home,
     COSPAN_FLOW_ID: '',
     COSPAN_PARENT_JOB_ID: '',
+    ...FAKE_BIN_ENV,
     AGY_BIN: FAKE_FLOW_CLI,
     CODEX_BIN: FAKE_FLOW_CLI,
-    CLAUDE_BIN: FAKE_FILES.claude,
-    DSH_BIN: FAKE_FILES.dsh,
-    GROK_BIN: FAKE_FILES.grok,
   };
   t.after(() => {
     rmTree(cwd);

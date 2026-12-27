@@ -96,6 +96,9 @@ function pack() {
     'src/mcp/cospan-mcp.mjs',
     'src/hosts/adapters/omp/index.mjs',
     'skills/flow/SKILL.md',
+    'skills/delegate/SKILL.md',
+    'skills/delegate/references/kiro.md',
+    'src/runtime/harnesses/kiro.mjs',
     'dsh/client.js',
   ];
   for (const file of required) assert.ok(paths.includes(file), file);

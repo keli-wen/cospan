@@ -4,16 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { COSPAN_BIN as BIN, FAKE_BIN_ENV, FAKE_FILES } from '../helpers/paths.mjs';
 import { rmTree } from '../helpers/windows.mjs';
-
-const {
-  agy: FAKE_AGY,
-  codex: FAKE_CODEX,
-  claude: FAKE_CLAUDE,
-  dsh: FAKE_DSH,
-  grok: FAKE_GROK,
-} = FAKE_FILES;
 
 function makeTempGitRepo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-p2-'));
@@ -34,12 +26,8 @@ function runCospan(args, { cwd, env = {}, input } = {}) {
     encoding: 'utf8',
     env: {
       ...process.env,
-      AGY_BIN: FAKE_AGY,
-      CODEX_BIN: FAKE_CODEX,
-      CLAUDE_BIN: FAKE_CLAUDE,
-      DSH_BIN: FAKE_DSH,
+      ...FAKE_BIN_ENV,
       DSH_HOME: path.join(cfgDir, 'dsh'),
-      GROK_BIN: FAKE_GROK,
       COSPAN_HOME: cfgDir,
       COSPAN_CONFIG_DIR: cfgDir,
       ...env,
@@ -198,7 +186,7 @@ test('unauthenticated claude/dsh errors surface and doctor --check verifies all 
     assert.equal(docOk.code, 0, docOk.stderr);
     const parsedDoc = JSON.parse(docOk.stdout);
     assert.equal(parsedDoc.contracts_ok, true);
-    for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok']) {
+    for (const id of Object.keys(FAKE_FILES)) {
       assert.equal(parsedDoc.targets[id].installed, true);
       assert.equal(parsedDoc.contracts[id].ok, true);
     }

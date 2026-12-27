@@ -14,10 +14,9 @@ import {
   PACKAGE_VERSION,
   readUpdateCache,
 } from '../../src/cli/update-check.mjs';
-import { COSPAN_BIN, FAKE_FILES, MCP_SERVER, ROOT_DIR } from '../helpers/paths.mjs';
+import { COSPAN_BIN, FAKE_BIN_ENV, MCP_SERVER, ROOT_DIR } from '../helpers/paths.mjs';
 import { rmTree } from '../helpers/windows.mjs';
 
-const FAKE_AGY = FAKE_FILES.agy;
 const NEWER_VERSION = '99.0.0';
 
 function makeTempEnv() {
@@ -158,11 +157,7 @@ test('doctor, send, and MCP surface update notices and stale legacy config overr
       ...process.env,
       COSPAN_HOME: home,
       COSPAN_UPDATE_URL: url,
-      AGY_BIN: FAKE_AGY,
-      CODEX_BIN: FAKE_FILES.codex,
-      CLAUDE_BIN: FAKE_FILES.claude,
-      DSH_BIN: FAKE_FILES.dsh,
-      GROK_BIN: FAKE_FILES.grok,
+      ...FAKE_BIN_ENV,
     };
 
     const docRes = await runCospanAsync(['doctor', '--json'], { cwd: repo, env });

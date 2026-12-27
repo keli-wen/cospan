@@ -3,10 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { COSPAN_BIN, FAKE_FILES, MCP_SERVER, ROOT_DIR } from './paths.mjs';
+import { getTargetSpec } from '../../src/runtime/targets/catalog.mjs';
+import { COSPAN_BIN, FAKE_BIN_ENV, FAKE_FILES, MCP_SERVER, ROOT_DIR } from './paths.mjs';
 
 export { COSPAN_BIN, FAKE_FILES, MCP_SERVER, ROOT_DIR };
-export const TARGET_BIN_ENV_VARS = ['AGY_BIN', 'CODEX_BIN', 'CLAUDE_BIN', 'DSH_BIN', 'GROK_BIN'];
+export const TARGET_BIN_ENV_VARS = Object.keys(FAKE_BIN_ENV);
 export const WIN_ONLY = { skip: process.platform !== 'win32', timeout: 60000 };
 
 const REMOVE_TREE = { recursive: true, force: true };
@@ -117,7 +118,8 @@ export function createCmdShimFixture(prefix) {
     } else {
       fs.copyFileSync(fakePath, destScript);
     }
-    shims[id] = writeNpmCmdShim(binDir, id, `scripts\\fake-${id}.mjs`);
+    const binName = getTargetSpec(id)?.discovery?.binName || id;
+    shims[id] = writeNpmCmdShim(binDir, binName, `scripts\\fake-${id}.mjs`);
   }
 
   const nodeDir = path.dirname(process.execPath);

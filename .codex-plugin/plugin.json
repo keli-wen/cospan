@@ -1,7 +1,7 @@
 {
   "name": "cospan",
   "version": "0.2.6",
-  "description": "Persona-free cross-harness delegation & programmable workflows for Codex ($cospan:agy, $cospan:codex, $cospan:claude, $cospan:dsh, $cospan:grok, $cospan:flow + cospan MCP).",
+  "description": "Persona-free cross-harness delegation & programmable workflows for Codex ($cospan:agy, $cospan:codex, $cospan:claude, $cospan:dsh, $cospan:grok, $cospan:delegate, $cospan:flow + cospan MCP).",
   "keywords": [
     "cospan",
     "cospan-flow",

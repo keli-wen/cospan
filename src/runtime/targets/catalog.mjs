@@ -385,6 +385,76 @@ export const TARGET_CATALOG = Object.freeze([
         'verification, second-opinion debugging, or scoped implementation tasks to Grok Build CLI.',
     },
   },
+  {
+    id: 'kiro',
+    displayName: 'Kiro CLI',
+    availability: 'implemented',
+    support: 'best-effort',
+    skill: 'shared',
+    discovery: {
+      envVar: 'KIRO_BIN',
+      binName: 'kiro-cli',
+      winFallbacks: (_home, { localAppData } = {}) =>
+        localAppData ? [path.join(localAppData, 'Kiro-Cli', 'kiro-cli')] : [],
+      posixFallbacks: (home) => [
+        path.join(home, '.local', 'bin', 'kiro-cli'),
+        '/opt/homebrew/bin/kiro-cli',
+        '/usr/local/bin/kiro-cli',
+      ],
+      installHint:
+        'Kiro CLI (`kiro-cli`) was not found. Install it from ' +
+        'https://kiro.dev/docs/getting-started/installation/ and verify with `kiro-cli --version`.',
+    },
+    config: {
+      efforts: {
+        values: ['low', 'medium', 'high', 'xhigh', 'max'],
+      },
+    },
+    contracts: [
+      {
+        args: ['chat', '--help'],
+        requiredFlags: [
+          '--v3',
+          '--no-interactive',
+          '--output-format',
+          '--resume-id',
+          '--model',
+          '--effort',
+          '--trust-tools',
+          '--workspace-trust',
+        ],
+      },
+    ],
+    resume: {
+      supported: true,
+      flag: '--resume-id',
+    },
+    docs: {
+      title: 'Kiro CLI (`kiro`)',
+      aliases: ['kiro-cli'],
+      strengths:
+        'Delegate repository research, code review, debugging, or scoped implementation tasks ' +
+        'to local Kiro CLI (`kiro-cli`) headless sessions.',
+      setupNote:
+        'Install Kiro CLI from https://kiro.dev/docs/getting-started/installation/, verify with ' +
+        '`kiro-cli --version`, and authenticate natively via `kiro-cli login` or `KIRO_API_KEY`.',
+      permissionsNote:
+        '`ask` and `--readonly` pass `--workspace-trust=untrusted` and ' +
+        '`--trust-tools=read_file,grep_search` (not a read-only filesystem guarantee; only ' +
+        '`--readonly` `send` checks post-run git deltas). `--restricted` passes `--sandbox` ' +
+        '(Kiro V3 command sandbox; fails closed on startup if unavailable) without ' +
+        '`--trust-all-tools`. Writable `send` respects native Kiro permissions without ' +
+        '`--trust-all-tools`; grant tool permissions in Kiro for autonomous edits.',
+      notes: [
+        '**On-demand model discovery**: Inherit without lookup by default, and pass explicit ' +
+          'full IDs verbatim. Only on request or for an ambiguous model name, run ' +
+          '`kiro-cli chat --list-models --format json` using the same resolved binary shown by ' +
+          '`cospan doctor --check`—never guess model IDs.',
+        '**Native auth only**: Uses existing local `kiro-cli` login or `KIRO_API_KEY`; never ' +
+          'copy credentials or run interactive login during delegated turns.',
+      ],
+    },
+  },
 ]);
 
 function isTargetImplemented(spec) {

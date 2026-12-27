@@ -19,7 +19,7 @@ import {
   resolveTarget,
   saveTargets,
 } from '../../src/runtime/targets/registry.mjs';
-import { ROOT_DIR } from '../helpers/paths.mjs';
+import { FAKE_BIN_ENV, ROOT_DIR } from '../helpers/paths.mjs';
 import { FAKE_FILES, rmTree, runCospan, buildChildEnv } from '../helpers/windows.mjs';
 
 function tempDir(t) {
@@ -168,11 +168,7 @@ test('install remembers discoveries, preserves pins and drops removed unpinned b
     COSPAN_HOME: home,
     COSPAN_CONFIG_DIR: home,
     COSPAN_AGY_PLUGINS_DIR: path.join(home, 'plugins'),
-    AGY_BIN: FAKE_FILES.agy,
-    CODEX_BIN: FAKE_FILES.codex,
-    CLAUDE_BIN: FAKE_FILES.claude,
-    GROK_BIN: FAKE_FILES.grok,
-    DSH_BIN: FAKE_FILES.dsh,
+    ...FAKE_BIN_ENV,
   };
   withEnv(env, () => {
     const file = path.join(home, 'targets.json');
@@ -481,11 +477,7 @@ test('synthetic additional target wires CLI, doctor, flow, delegate, and copied 
     COSPAN_CODEX_MARKETPLACE_DIR: codexMarket,
     COSPAN_NO_UPDATE_CHECK: '1',
     SYNTH_BIN: synthBin,
-    AGY_BIN: FAKE_FILES.agy,
-    CODEX_BIN: FAKE_FILES.codex,
-    CLAUDE_BIN: FAKE_FILES.claude,
-    DSH_BIN: FAKE_FILES.dsh,
-    GROK_BIN: FAKE_FILES.grok,
+    ...FAKE_BIN_ENV,
   });
   const bin = path.join(pkg, 'bin/cospan.mjs');
   const cli = (args, cwd = repo) =>
@@ -504,7 +496,7 @@ test('synthetic additional target wires CLI, doctor, flow, delegate, and copied 
 
   const help = cli(['--help']);
   assert.equal(help.status, 0);
-  assert.match(help.stdout, /--to <agy\|codex\|claude\|dsh\|grok\|synth>/);
+  assert.ok(help.stdout.includes(`--to <${[...Object.keys(FAKE_FILES), 'synth'].join('|')}>`));
 
   const doc = cli(['doctor', '--check', '--offline', '--json']);
   assert.equal(doc.status, 0, doc.stderr);

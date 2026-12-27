@@ -13,19 +13,12 @@ import {
   workspaceStateDir,
 } from '../../src/cli.mjs';
 import { installForAgyHost, installForCodexHost } from '../../src/hosts/install/installer.mjs';
+import { MOUNTABLE_TARGET_IDS } from '../../src/hosts/install/templates.mjs';
 import { TARGET_EFFORTS, TARGET_MODEL_SHORTCUTS } from '../../src/runtime/targets/config.mjs';
 import { listWorkspaceBoard } from '../../src/hosts/sidebar/state.mjs';
 import { apply as applyDshPlugin } from '../../dsh/index.mjs';
-import { FAKE_FILES, MCP_SERVER } from '../helpers/paths.mjs';
+import { FAKE_BIN_ENV, FAKE_FILES, MCP_SERVER } from '../helpers/paths.mjs';
 import { rmTree } from '../helpers/windows.mjs';
-
-const {
-  agy: FAKE_AGY,
-  codex: FAKE_CODEX,
-  claude: FAKE_CLAUDE,
-  dsh: FAKE_DSH,
-  grok: FAKE_GROK,
-} = FAKE_FILES;
 
 function openMcpSession(serverPath, env = process.env) {
   const child = spawn(process.execPath, [serverPath], { env, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -168,12 +161,12 @@ function assertRenderedCodexSkills(codexPkgRoot) {
 
 function assertAgyReferences(agyPluginDir, platform = process.platform) {
   const skillsRoot = path.join(agyPluginDir, 'skills');
-  for (const [id, { values }] of Object.entries(TARGET_EFFORTS)) {
+  for (const id of MOUNTABLE_TARGET_IDS) {
     const content = fs.readFileSync(path.join(skillsRoot, `cospan-${id}`, 'SKILL.md'), 'utf8');
     assertSkillEffortQualifier(content, id);
     assert.ok(
-      content.includes(`--effort <${values.join('|')}>`),
-      `cospan-${id} skill must advertise --effort <${values.join('|')}>`
+      content.includes(`--effort <${TARGET_EFFORTS[id].values.join('|')}>`),
+      `cospan-${id} skill must advertise --effort <${TARGET_EFFORTS[id].values.join('|')}>`
     );
   }
   const agyCodexSkill = fs.readFileSync(path.join(skillsRoot, 'cospan-codex', 'SKILL.md'), 'utf8');
@@ -187,7 +180,7 @@ function assertAgyReferences(agyPluginDir, platform = process.platform) {
     /Explicit opt-in only/,
   ]);
   const agyFlow = fs.readFileSync(path.join(skillsRoot, 'cospan-flow', 'SKILL.md'), 'utf8');
-  assert.match(agyFlow, /Orchestrate `agy`, `codex`, `claude`, `dsh`, and `grok`/);
+  for (const id of Object.keys(FAKE_FILES)) assert.ok(agyFlow.includes(`\`${id}\``));
   assert.match(agyFlow, /`grok\//);
   const agyDraw = fs.readFileSync(path.join(skillsRoot, 'cospan-codex/references/draw.md'), 'utf8');
   if (platform === 'win32') {
@@ -277,11 +270,11 @@ test('host installer mounts all detected targets and adheres to host schemas', a
       version,
     });
     const discovered = {
-      agy: mkTarget('agy', FAKE_AGY, '1.5.5-fake'),
-      codex: mkTarget('codex', FAKE_CODEX, '0.167.2-fake'),
-      claude: mkTarget('claude', FAKE_CLAUDE, '2.1.322-fake'),
-      dsh: mkTarget('dsh', FAKE_DSH, '0.2.2-rc.1-fake'),
-      grok: mkTarget('grok', FAKE_GROK, '1.0.93-fake'),
+      agy: mkTarget('agy', FAKE_FILES.agy, '1.5.5-fake'),
+      codex: mkTarget('codex', FAKE_FILES.codex, '0.167.2-fake'),
+      claude: mkTarget('claude', FAKE_FILES.claude, '2.1.322-fake'),
+      dsh: mkTarget('dsh', FAKE_FILES.dsh, '0.2.2-rc.1-fake'),
+      grok: mkTarget('grok', FAKE_FILES.grok, '1.0.93-fake'),
     };
 
     const agyPluginsRoot = path.join(tmp, 'agy-plugins');
@@ -467,6 +460,12 @@ test('dsh Cordis bundle registers cospan-* skills and native cospan_* tools', as
     assert.ok(hydrated.content.includes(`/references/${relPath}`));
   }
   assert.ok(dshSkills.some((s) => s.name === 'cospan-flow' && s.invocation.userInvocable === true));
+  const dshDel = dshSkills.find((s) => s.name === 'cospan-delegate' && s.invocation.userInvocable);
+  assert.ok(dshDel && fs.existsSync(path.join(dshDel.resourceBase.path, 'references/kiro.md')));
+  assert.equal(
+    dshSkills.some((s) => s.name === 'cospan-kiro'),
+    false
+  );
   assert.ok(
     dshSkills.some((s) => s.name === 'cospan-jobs' && s.invocation.userInvocable === false)
   );
@@ -514,8 +513,7 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
 
   const mcp = openMcpSession(MCP_SERVER, {
     ...process.env,
-    AGY_BIN: FAKE_AGY,
-    CODEX_BIN: FAKE_CODEX,
+    ...FAKE_BIN_ENV,
     COSPAN_HOME: `${repo}-cfg`,
     COSPAN_CONFIG_DIR: `${repo}-cfg`,
     COSPAN_CALLER_HOST: '',
@@ -533,6 +531,7 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
     const list = await rpc('tools/list', {});
     const sendTool = list.result.tools.find((t) => t.name === 'cospan_send');
     assert.ok(sendTool);
+    assert.ok(sendTool.inputSchema.properties.to.enum.includes('kiro'));
     assertMcpModelDescriptionContract(sendTool.inputSchema.properties.model.description);
     for (const toolName of ['cospan_send', 'cospan_continue', 'cospan_ask']) {
       const tool = list.result.tools.find((t) => t.name === toolName);

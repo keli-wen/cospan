@@ -257,13 +257,13 @@ export async function mountPagedRepos(CospanBoard, container) {
   return { pinned, fresh, live, idle, reads, board, section, toggle, cards, delays, payload };
 }
 
-export async function collectActionTexts(root, insert = false) {
+export async function collectActionTexts(root, insert = false, overrides = {}) {
   let output;
   await withBoardDom(async ({ CospanBoard, container, copied }) => {
     const drafts = [];
     const jobs = flowJobs()
       .filter((j) => j.caller_match)
-      .map((j) => ({ ...j, workspace_root: root }));
+      .map((j) => ({ ...j, workspace_root: root, ...(j.target === 'flow' ? {} : overrides) }));
     const board = CospanBoard.mount(container, {
       getInitialState: () => ({ workspaceLabel: '/home/repo', sessionId: 's' }),
       ...jobListing(() => jobs, '/home/repo'),

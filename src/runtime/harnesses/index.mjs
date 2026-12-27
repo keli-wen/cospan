@@ -4,8 +4,9 @@ import { claudeAdapter } from './claude.mjs';
 import { codexAdapter } from './codex.mjs';
 import { dshAdapter } from './dsh.mjs';
 import { grokAdapter } from './grok.mjs';
+import { kiroAdapter } from './kiro.mjs';
 
-const ADAPTERS = [agyAdapter, codexAdapter, claudeAdapter, dshAdapter, grokAdapter];
+const ADAPTERS = [agyAdapter, codexAdapter, claudeAdapter, dshAdapter, grokAdapter, kiroAdapter];
 
 function buildHarnessRegistry(adapters) {
   const byId = new Map();

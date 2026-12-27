@@ -319,9 +319,9 @@
       const qualify = cwd && (cwd !== primary || state.pinned.length !== 1);
       if (canInsert()) {
         const where = qualify ? ` in workspace ${JSON.stringify(cwd)}` : '';
-        return trace
-          ? `/cospan-flow Inspect trace for ${job.id}${where} `
-          : `/cospan-${job.target || 'agy'} Continue task ${job.id}${where}: `;
+        if (trace) return `/cospan-flow Inspect trace for ${job.id}${where} `;
+        const skill = job.shared_skill ? `delegate ${job.target}` : job.target || 'agy';
+        return `/cospan-${skill} Continue task ${job.id}${where}: `;
       }
       const windows = /^(?:[a-z]:[\\/]|\\\\|\/\/)/iu.test(cwd || state.workspace);
       // PowerShell recognizes typographic apostrophes as string delimiters too.

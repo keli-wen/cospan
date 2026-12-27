@@ -206,7 +206,7 @@ test('running worker and flow watches never spawn synchronous process inspectors
     }
   }));
 
-test('five harnesses stream paired JSON-safe events without raw diagnostics', () =>
+test('all registered harnesses stream paired JSON-safe events without raw diagnostics', () =>
   withTempWorkspace(async ({ repo, home }) => {
     for (const [target, bin] of Object.entries(FAKE_FILES)) {
       const launch = runCospanInHome(['send', '--to', target, '--prompt', 'Inspect', '--json'], {

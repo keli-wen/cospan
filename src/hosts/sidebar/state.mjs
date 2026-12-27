@@ -7,6 +7,7 @@ import {
   hasRunningDescendants,
   settleFlowDescendants,
 } from '../../runtime/jobs/tree.mjs';
+import { getTargetSpec } from '../../runtime/targets/catalog.mjs';
 import { readFlowGraph } from '../../runtime/flow/board-graph.mjs';
 import { diagnosticPacket, readTail } from '../../runtime/jobs/diagnostics.mjs';
 import {
@@ -189,6 +190,7 @@ function hydrateCard(job, status, hasResult) {
   return {
     id: job.id,
     target: job.target,
+    ...(getTargetSpec(job.target)?.skill === 'shared' ? { shared_skill: true } : {}),
     status,
     model: job.model || null,
     effort: job.effort || null,

@@ -21,7 +21,7 @@ import { TOOLS } from '../../src/mcp/tools.mjs';
 import { HARNESSES } from '../../src/runtime/harnesses/index.mjs';
 import { DEFAULT_SEND_TIMEOUT, MAX_BACKGROUND_TIMEOUT } from '../../src/runtime/jobs/contract.mjs';
 import { listActiveTargetIds, TARGET_CATALOG } from '../../src/runtime/targets/catalog.mjs';
-import { FAKE_FILES, ROOT_DIR } from '../helpers/paths.mjs';
+import { FAKE_BIN_ENV, FAKE_FILES, ROOT_DIR } from '../helpers/paths.mjs';
 import { buildChildEnv, rmTree, writeNpmCmdShim } from '../helpers/windows.mjs';
 
 function snapshotFiles(dir, root = dir, snapshot = {}) {
@@ -64,13 +64,16 @@ test('syncRepositoryBundle generates all skills and manifests deterministically'
   const result = syncRepositoryBundle({ packageRoot });
   assert.deepEqual(result.skills, [
     ...MOUNTABLE_TARGET_IDS.map((id) => `$cospan:${id}`),
+    '$cospan:delegate',
     '$cospan:flow',
     'cospan:jobs',
   ]);
-  for (const id of [...MOUNTABLE_TARGET_IDS, 'flow', 'jobs']) {
+  for (const id of [...MOUNTABLE_TARGET_IDS, 'delegate', 'flow', 'jobs']) {
     const skill = fs.readFileSync(path.join(packageRoot, 'skills', id, 'SKILL.md'), 'utf8');
     assert.match(skill, /^---\nname: /, id);
   }
+  assert.equal(fs.existsSync(path.join(packageRoot, 'skills/kiro')), false);
+  assert.ok(fs.existsSync(path.join(packageRoot, 'skills/delegate/references/kiro.md')));
   assertCodexManifests(packageRoot);
 
   const first = snapshotFiles(packageRoot);
@@ -158,11 +161,8 @@ test('sync-bundles redirects generated files and leaves the host untouched', (t)
       LOCALAPPDATA: path.join(fakeHome, 'AppData', 'Local'),
       XDG_CONFIG_HOME: path.join(fakeHome, '.config'),
       PATH: [fakeBin, path.dirname(process.execPath)].join(path.delimiter),
-      AGY_BIN: FAKE_FILES.agy,
+      ...FAKE_BIN_ENV,
       CODEX_BIN: codexBin,
-      CLAUDE_BIN: FAKE_FILES.claude,
-      DSH_BIN: FAKE_FILES.dsh,
-      GROK_BIN: FAKE_FILES.grok,
       COSPAN_SYNC_ROOT: syncRoot,
     });
     const run = spawnSync(process.execPath, [script, argvPkg], {
@@ -231,7 +231,7 @@ test('MCP schema and rendered host skills document default/max turn timeout ceil
   }
 });
 
-test('catalog matches harnesses, checked-in MCP metadata, and has no empty delegate', () => {
+test('catalog matches harnesses, checked-in MCP metadata, and shared delegate bundle', () => {
   assert.deepEqual(Object.keys(HARNESSES), listActiveTargetIds());
   const checkedIn = fs.readFileSync(path.join(ROOT_DIR, 'src/mcp/targets-metadata.mjs'), 'utf8');
   assert.equal(
@@ -243,7 +243,55 @@ test('catalog matches harnesses, checked-in MCP metadata, and has no empty deleg
   for (const line of checkedIn.split('\n')) {
     assert.ok(line.length <= 100, `generated MCP metadata line exceeds 100 chars: ${line}`);
   }
-  assert.equal(fs.existsSync(path.join(ROOT_DIR, 'skills/delegate')), false);
+  assert.equal(fs.existsSync(path.join(ROOT_DIR, 'skills/kiro')), false);
+  const delegateSkill = fs.readFileSync(path.join(ROOT_DIR, 'skills/delegate/SKILL.md'), 'utf8');
+  assert.match(delegateSkill, /kiro/i);
+  const kiroRef = fs.readFileSync(
+    path.join(ROOT_DIR, 'skills/delegate/references/kiro.md'),
+    'utf8'
+  );
+  assert.match(kiroRef, /KIRO_BIN/);
+  assert.match(kiroRef, /kiro-cli chat --list-models --format json/);
+  assert.match(kiroRef, /--resume-id/);
+  assert.match(kiroRef, /--sandbox/);
+  assert.match(kiroRef, /best-effort/);
+
+  // Non-forced installs mount delegate only when kiro is installed, never a dedicated skill.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-kiro-host-'));
+  try {
+    const coreDiscovered = { codex: { id: 'codex', installed: true, binary: FAKE_FILES.codex } };
+    const withKiro = {
+      ...coreDiscovered,
+      kiro: { id: 'kiro', installed: true, binary: FAKE_FILES.kiro },
+    };
+    const agyNoKiro = installForAgyHost({
+      discovered: coreDiscovered,
+      pluginsRoot: path.join(tmp, 'agy-no'),
+    });
+    assert.equal(agyNoKiro.skills.includes('cospan-delegate'), false);
+    const agyKiro = installForAgyHost({
+      discovered: withKiro,
+      pluginsRoot: path.join(tmp, 'agy-yes'),
+    });
+    assert.ok(agyKiro.skills.includes('cospan-delegate'));
+    assert.equal(fs.existsSync(path.join(agyKiro.pluginDir, 'skills/cospan-kiro')), false);
+    assert.ok(
+      fs.existsSync(path.join(agyKiro.pluginDir, 'skills/cospan-delegate/references/kiro.md'))
+    );
+
+    const codexPkg = path.join(tmp, 'codex-yes');
+    const codexKiro = installForCodexHost({
+      discovered: withKiro,
+      registerWithCodexCli: false,
+      packageRoot: codexPkg,
+      marketplaceRoot: path.join(tmp, 'market-yes'),
+    });
+    assert.ok(codexKiro.skills.includes('$cospan:delegate'));
+    assert.equal(fs.existsSync(path.join(codexPkg, 'skills/kiro')), false);
+    assert.ok(fs.existsSync(path.join(codexPkg, 'skills/delegate/references/kiro.md')));
+  } finally {
+    rmTree(tmp);
+  }
 });
 
 function buildSyntheticCatalog() {
@@ -392,9 +440,19 @@ test('shared delegate skill covers mixed, empty, forced installs and stale clean
   assert.doesNotMatch(betaRef, /Honors `--readonly`/);
 
   // Stale src/mcp/targets-metadata.mjs in packageRoot must not leak into marketplace MCP.
+  const coreOnlyCatalog = TARGET_CATALOG.filter((spec) => spec.skill === 'dedicated');
   const staleMetaPath = path.join(forcedPkg, 'src/mcp/targets-metadata.mjs');
   fs.mkdirSync(path.dirname(staleMetaPath), { recursive: true });
   fs.writeFileSync(staleMetaPath, 'export const TARGET_ENUM = ["stale"];\n');
+  const codexForcedCore = installForCodexHost({
+    discovered: {},
+    force: true,
+    registerWithCodexCli: false,
+    packageRoot: forcedPkg,
+    marketplaceRoot: forcedMarket,
+    catalog: coreOnlyCatalog,
+  });
+  assert.equal(codexForcedCore.skills.includes('$cospan:delegate'), false);
   const codexForced = installForCodexHost({
     discovered: {},
     force: true,
@@ -402,7 +460,8 @@ test('shared delegate skill covers mixed, empty, forced installs and stale clean
     packageRoot: forcedPkg,
     marketplaceRoot: forcedMarket,
   });
-  assert.equal(codexForced.skills.includes('$cospan:delegate'), false);
+  assert.equal(codexForced.skills.includes('$cospan:delegate'), true);
+  assert.ok(fs.existsSync(path.join(forcedPkg, 'skills/delegate/references/kiro.md')));
   assert.equal(
     fs.readFileSync(path.join(forcedMarket, 'plugins/cospan/mcp/targets-metadata.mjs'), 'utf8'),
     renderMcpTargetsMetadataModule()
@@ -449,7 +508,7 @@ test('shared delegate skill covers mixed, empty, forced installs and stale clean
   const draftBody = '---\nname: private-draft\n---\n\n# $cospan:private-draft — Delegate to X\n';
   fs.writeFileSync(draft, draftBody);
   fs.writeFileSync(userDelegate, '---\nname: delegate\n---\n\n# User custom delegate\n');
-  syncRepositoryBundle({ packageRoot: syncPkg, catalog: TARGET_CATALOG });
+  syncRepositoryBundle({ packageRoot: syncPkg, catalog: coreOnlyCatalog });
   assert.equal(
     fs.readFileSync(userDelegate, 'utf8'),
     '---\nname: delegate\n---\n\n# User custom delegate\n'
@@ -471,7 +530,7 @@ test('shared delegate skill covers mixed, empty, forced installs and stale clean
   syncRepositoryBundle({ packageRoot: syncPkg, catalog: demotedCatalog });
   assert.equal(fs.existsSync(path.join(syncPkg, 'skills/grok')), false);
   assert.ok(fs.existsSync(path.join(syncPkg, 'skills/delegate/references/grok.md')));
-  const unimplCatalog = TARGET_CATALOG.map((spec) =>
+  const unimplCatalog = coreOnlyCatalog.map((spec) =>
     spec.id === 'dsh' ? { ...spec, availability: 'unimplemented' } : spec
   );
   syncRepositoryBundle({ packageRoot: syncPkg, catalog: unimplCatalog });

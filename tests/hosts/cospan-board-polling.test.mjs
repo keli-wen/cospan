@@ -634,6 +634,8 @@ test('Continue and trace carry the owning root in copies and drafts', async () =
       (command) => `Set-Location -LiteralPath 'C:\\Work\\O''Brien & [east]'; if ($?) { ${command} }`
     )
   );
+  const kiro = await collectActionTexts('/home/repo', true, { target: 'kiro', shared_skill: true });
+  assert.equal(kiro.drafts[0], '/cospan-delegate kiro Continue task solo-done-1: ');
   for (const root of [posix, win]) {
     const { drafts, copied } = await collectActionTexts(root, true);
     assert.deepEqual(drafts, [

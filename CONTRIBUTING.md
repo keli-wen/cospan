@@ -56,7 +56,7 @@ Run the **Base Gate** on every PR, plus every row that matches the files you mod
 
 ### Offline Fake vs. Live CLI Testing Policy
 
-Never burn paid tokens in `npm test`. See [`tests/README.md`](tests/README.md) for the canonical rules on test placement, reusable helpers/fakes (`tests/helpers/`, `tests/fakes/fake-{agy,codex,claude,dsh,grok}.mjs`), `AGY_BIN` / `CODEX_BIN` / `CLAUDE_BIN` / `DSH_BIN` / `GROK_BIN` overrides, Windows temp-dir teardown safety, upstream `--help` mirroring, and opt-in live smoke reporting.
+Never burn paid tokens in `npm test`. See [`tests/README.md`](tests/README.md) for the canonical rules on test placement, reusable helpers/fakes (`tests/helpers/`, `tests/fakes/fake-<id>.mjs`), target binary overrides, Windows temp-dir teardown safety, upstream `--help` mirroring, and opt-in live smoke reporting.
 
 ---
 

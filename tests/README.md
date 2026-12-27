@@ -30,11 +30,11 @@ Keep `tests/` root limited to `run.mjs` and this README. Append new regression c
 
 Reuse existing helpers and fakes before writing new harnesses:
 
-- [`tests/helpers/paths.mjs`](helpers/paths.mjs): canonical `ROOT_DIR`, `SRC_DIR`, `TESTS_DIR`, `COSPAN_BIN`, `MCP_SERVER`, and `FAKE_FILES` (`agy`, `codex`, `claude`, `dsh`, `grok`).
+- [`tests/helpers/paths.mjs`](helpers/paths.mjs): canonical `ROOT_DIR`, `SRC_DIR`, `TESTS_DIR`, `COSPAN_BIN`, `MCP_SERVER`, and `FAKE_FILES` for every target.
 - [`tests/helpers/flow.mjs`](helpers/flow.mjs): `BIN`, `FAKE_FLOW_CLI`, `makeTempGitRepo`, and isolated `runFlowCospan` runner for `cospan-flow` tests.
 - [`tests/helpers/sidebar.mjs`](helpers/sidebar.mjs): `withTempWorkspaces`, `withTempWorkspace`, `runCospanInHome`, and `loadDshClientModule` (`window.__ModuleLoader__` + minimal React stub).
 - [`tests/helpers/windows.mjs`](helpers/windows.mjs): `WIN_ONLY`, `rmTree`, `buildChildEnv`, `makeTempGitRepo`, `createCmdShimFixture`, `runCospan`, and `spawnTracked`.
-- [`tests/fakes/`](fakes/): deterministic fake target CLIs (`fake-{agy,codex,claude,dsh,grok}.mjs` and `fake-flow-cli.mjs`) mirroring real upstream flag/NDJSON contracts.
+- [`tests/fakes/`](fakes/): deterministic fake target CLIs (`fake-<id>.mjs` and `fake-flow-cli.mjs`) mirroring real upstream flag/NDJSON contracts.
 
 ## 4. Verification Tiers, Cost & Blind Spots
 
@@ -53,6 +53,6 @@ The preview simulates `--vscode-font-size`. Antigravity 2.40.0 omits font size f
 
 ## 5. Repo-Specific Test Rules
 
-1. **Zero token burn & strict isolation:** Always point `COSPAN_HOME` and `COSPAN_CONFIG_DIR` to a temp directory and override `AGY_BIN`, `CODEX_BIN`, `CLAUDE_BIN`, `DSH_BIN`, and `GROK_BIN` with `FAKE_FILES` so tests never touch `~/.cospan/` or call real CLIs.
+1. **Zero token burn & strict isolation:** Always point `COSPAN_HOME` and `COSPAN_CONFIG_DIR` to a temp directory and override each target binary with its `FAKE_FILES` entry so tests never touch `~/.cospan/` or call real CLIs.
 2. **Temp-directory teardown.** Wait for or cancel background jobs, then call `rmTree(dir)` from [the Windows test helpers](helpers/windows.mjs). It retries transient locks with bounded backoff. On Windows a worker or antivirus scanner can keep a temp directory locked after the job finishes. If retries run out, teardown tolerates `EBUSY`, `EPERM`, or `ENOTEMPTY` only for entries beneath `os.tmpdir()`. Other failures surface normally.
 3. **Mirror real upstream CLI flags:** Inspect the real binary's `--help` output first, update the target's `contracts` in [`src/runtime/targets/catalog.mjs`](../src/runtime/targets/catalog.mjs) (checked by [`src/runtime/targets/contract-check.mjs`](../src/runtime/targets/contract-check.mjs)), and reflect real flag asymmetries (e.g., `codex exec resume` rejecting `-C`/`-s`) in `tests/fakes/`.

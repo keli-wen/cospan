@@ -21,7 +21,7 @@ import {
 } from '../helpers/windows.mjs';
 
 test(
-  'win32 .cmd shims: doctor --check discovers all 5 targets, versions, and contracts',
+  'win32 .cmd shims: doctor --check discovers all active targets, versions, and contracts',
   WIN_ONLY,
   () => {
     const fx = createCmdShimFixture('cospan-win-doc-');
@@ -33,7 +33,7 @@ test(
       assert.equal(docRes.code, 0, `doctor stderr=${docRes.stderr}\nstdout=${docRes.stdout}`);
       const parsed = JSON.parse(docRes.stdout);
       assert.equal(parsed.contracts_ok, true, JSON.stringify(parsed.contracts, null, 2));
-      for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok']) {
+      for (const id of Object.keys(fx.shims)) {
         assert.equal(parsed.targets[id].installed, true, `${id} should be discovered`);
         assert.equal(parsed.targets[id].selection, 'path');
         assert.equal(parsed.targets[id].binary, fx.shims[id]);

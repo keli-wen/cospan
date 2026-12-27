@@ -81,7 +81,7 @@ export function renderAgyDelegateSkill({ targets, cospanBin, platform = process.
     `permission limits, and resume support.\n` +
     `  - **Timeout**: defaults to \`${DEFAULT_SEND_TIMEOUT}\` ` +
     `(max \`${MAX_BACKGROUND_TIMEOUT}\` per turn); resume via \`continue\` when supported.\n\n` +
-    `- **Fast zero-tool foreground check (\`ask\`):**\n` +
+    `- **Fast read-only foreground check (\`ask\`):**\n` +
     `  \`\`\`bash\n` +
     `  ${cmd} ask --to <id> --prompt "<short question>"\n` +
     `  \`\`\`\n\n` +

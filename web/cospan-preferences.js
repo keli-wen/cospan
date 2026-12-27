@@ -24,8 +24,7 @@
       emptySessionTitle: '当前会话暂无委派任务',
 
       emptyWorkspaceTitle: '暂无委派任务',
-      emptyWorkspaceSub:
-        '通过 cospan 向 agy / codex / claude / dsh / grok 派发任务或运行 flow 工作流时，会实时显示在这里。',
+      emptyWorkspaceSub: '通过 cospan 派发的任务和运行的工作流会实时显示在这里。',
       waitingSessionTitle: '等待打开会话',
       showAllRepos: '查看全部仓库',
       kindLabels: { all: '全部', flow: '流程', job: '任务' },
@@ -112,9 +111,7 @@
       emptySessionTitle: 'No tasks in this session',
 
       emptyWorkspaceTitle: 'No delegated tasks yet',
-      emptyWorkspaceSub:
-        'Tasks dispatched via cospan to agy, codex, claude, dsh, grok, or ' +
-        'flow workflows appear here.',
+      emptyWorkspaceSub: 'Tasks and workflows you run through cospan appear here.',
       waitingSessionTitle: 'Waiting for active session',
       showAllRepos: 'Show all repos',
       kindLabels: { all: 'All', flow: 'Flows', job: 'Jobs' },

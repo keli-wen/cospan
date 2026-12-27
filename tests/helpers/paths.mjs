@@ -14,4 +14,9 @@ export const FAKE_FILES = {
   claude: path.join(TESTS_DIR, 'fakes', 'fake-claude.mjs'),
   dsh: path.join(TESTS_DIR, 'fakes', 'fake-dsh.mjs'),
   grok: path.join(TESTS_DIR, 'fakes', 'fake-grok.mjs'),
+  kiro: path.join(TESTS_DIR, 'fakes', 'fake-kiro.mjs'),
 };
+
+export const FAKE_BIN_ENV = Object.fromEntries(
+  Object.entries(FAKE_FILES).map(([id, file]) => [`${id.toUpperCase()}_BIN`, file])
+);

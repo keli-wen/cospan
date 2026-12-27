@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FAKE_FILES } from '../helpers/paths.mjs';
+import { FAKE_BIN_ENV } from '../helpers/paths.mjs';
 import { buildChildEnv, makeTempGitRepo, rmTree, runCospan } from '../helpers/windows.mjs';
 import { writeSettledJobResponse } from '../../src/runtime/jobs/diagnostics.mjs';
 import { writeOutputFile } from '../../src/runtime/file-io.mjs';
@@ -27,11 +27,7 @@ function withOutputFixture(fn) {
     COSPAN_CONFIG_DIR: home,
     COSPAN_NO_UPDATE_CHECK: '1',
     USERPROFILE: home,
-    AGY_BIN: FAKE_FILES.agy,
-    CODEX_BIN: FAKE_FILES.codex,
-    CLAUDE_BIN: FAKE_FILES.claude,
-    DSH_BIN: FAKE_FILES.dsh,
-    GROK_BIN: FAKE_FILES.grok,
+    ...FAKE_BIN_ENV,
   });
   const startedIds = [];
   const run = (args, extraEnv = {}) => {

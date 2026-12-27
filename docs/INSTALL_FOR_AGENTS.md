@@ -8,7 +8,7 @@ Follow only the user's requested action (install, upgrade, or verify) and report
 ## 0. Preflight
 
 1. **Node.js `>= 20.6` and `git`**: verify `node --version` and `git --version`.
-2. **Target CLIs (`agy`, `claude`, `codex`, `dsh`, `grok`)**: check presence with `command -v agy claude codex dsh grok` (macOS/Linux) or `Get-Command agy, claude, codex, dsh, grok` (PowerShell). Presence on `PATH` does **not** prove login/subscription, and desktop apps may install CLIs outside shell `PATH`.
+2. **Target CLIs (`agy`, `claude`, `codex`, `dsh`, `grok`, `kiro-cli`)**: check presence with `command -v agy claude codex dsh grok kiro-cli` (macOS/Linux) or `Get-Command agy, claude, codex, dsh, grok, kiro-cli` (PowerShell). Presence on `PATH` does **not** prove login/subscription, and desktop apps may install CLIs outside shell `PATH`.
 3. **Never install or sign in to missing target CLIs yourself.** Tell the user which CLI is missing or unauthenticated and let them handle it.
 
 ## 1. Choose the Installation Channel

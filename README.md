@@ -23,7 +23,7 @@ https://github.com/user-attachments/assets/f51a33fc-486c-479c-95d5-3cf35a1aeab1
 
 ## Install
 
-Requires **Node.js `>= 20.6`** plus whichever coding agent CLIs you want to connect (`agy`, `claude`, `codex`, `dsh`, `grok`).
+Requires **Node.js `>= 20.6`** plus whichever coding agent CLIs you want to connect (`agy`, `claude`, `codex`, `dsh`, `grok`, `kiro-cli`).
 
 > [!TIP]
 > <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **Recommended — For agents:** Paste this into any coding agent to let it detect your environment, install Cospan, and verify CLI contracts automatically:
@@ -123,7 +123,7 @@ Invoke `/cospan-<harness>` (`/cospan:<harness>` in Claude Code and Grok Build, `
 
 ### Unified live sidebar (`agy` & `dsh`)
 
-Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the unified Cospan sidebar panel—tracking live background runs across all five harnesses with a two-tab **`Session | All`** view (cross-repo session tracking, pinned multi-root workspaces, lazy-loaded repo accordions, sibling Git worktrees), adjustable `Auto`–`150%` reading scale, drilling into `cospan-flow` stage topologies and `refine` loops, and deleting finished history records in one view ([Install ↑](#install)):
+Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the unified Cospan sidebar panel—tracking live background runs across harnesses with a two-tab **`Session | All`** view (cross-repo session tracking, pinned multi-root workspaces, lazy-loaded repo accordions, sibling Git worktrees), adjustable `Auto`–`150%` reading scale, drilling into `cospan-flow` stage topologies and `refine` loops, and deleting finished history records in one view ([Install ↑](#install)):
 
 <p align="center">
   <img src="assets/sidebar-extension.png" width="780" alt="Unified Cospan sidebar panel inside Antigravity (agy) and DeepSeek Harness (dsh): unified Tasks list on the left and live cospan-flow stage topology with refine loops on the right">
@@ -247,6 +247,16 @@ export default async ({ prompt: taskPrompt }) => {
 | **Grok Build** (`grok`)      | xAI · Grok                  | `/cospan:*` | `build`, `fast`                                                | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`                                  |
 
 _CLI `--to`, MCP `to`, and `cospan/flow` `agent(...)` accept every registered target ID regardless of skill placement._
+
+### Kiro CLI (additional target)
+
+Install [Kiro CLI](https://kiro.dev/docs/getting-started/installation/) with V3 support and sign in locally. In Codex, try `$cospan:delegate Ask Kiro to review my changes`. In Antigravity, use `/cospan-delegate`. If you added Kiro after running `cospan install`, rerun the same install command for your host and restart it to refresh the skill list.
+
+```bash
+cospan send --to kiro --readonly --wait --prompt "Review my changes for regressions"
+```
+
+Omit `--model` to inherit Kiro's default. To pick a model, run `kiro-cli chat --list-models --format json` and pass the exact ID. See the [Kiro reference](skills/delegate/references/kiro.md) for permissions and session resume. Read-only intent alone does not enforce filesystem isolation.
 
 ### Support Policy & Reporting Issues
 

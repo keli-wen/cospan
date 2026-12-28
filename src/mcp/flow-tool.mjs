@@ -60,9 +60,9 @@ export const FLOW_MCP_TOOL = {
       restricted: {
         type: 'boolean',
         description:
-          'Set true to propagate restricted target permissions (`--restricted`) across all ' +
-          'spawned child harness executions; false/omitted uses cospan config default ' +
-          '("unrestricted").',
+          'Omit to use cospan configured permissions (default "unrestricted"); ' +
+          'true forces `--restricted` across spawned child harness executions; ' +
+          'false explicitly forces `--unrestricted`, overriding configured permissions.',
       },
     },
     required: ['cwd'],

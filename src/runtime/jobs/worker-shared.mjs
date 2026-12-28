@@ -2,8 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { JOB_EXIT_CODES } from './contract.mjs';
+import { boundSnapshot } from '../observation.mjs';
 import { resolveCospanBinPath } from '../targets/package-bin.mjs';
-import { diagnosticPacket, isTimeoutReason, readObservation } from './diagnostics.mjs';
+import {
+  diagnosticPacket,
+  isPermissionDeniedReason,
+  isTimeoutReason,
+  readObservation,
+  redactPermissionDeniedSnapshot,
+} from './diagnostics.mjs';
 import { finishJob, loadState, pidAlive, repoRoot, updateJob } from './store.mjs';
 import { isProcessIdentityAlive, processIdentity } from './process-tree.mjs';
 
@@ -60,7 +67,9 @@ export function resolveJobAttribution(callerHost, callerSessionId, flowMeta = nu
 
 function classifyFailedStatus(job, reason) {
   if (job.status === 'canceled' || reason === 'canceled') return 'canceled';
-  if (isTimeoutReason(reason) && job.conversation_id) return 'attention';
+  if ((isTimeoutReason(reason) || isPermissionDeniedReason(reason)) && job.conversation_id) {
+    return 'attention';
+  }
   return 'error';
 }
 
@@ -72,15 +81,17 @@ export function recordWorkerFailure(jobId, error, root) {
     !keepExplicitError && existing.cancel_requested_at
       ? 'canceled'
       : error.reason || 'target_error';
-  const status = keepExplicitError ? 'error' : classifyFailedStatus(existing, reason);
   const job = finishJob(
     jobId,
     (completed) => {
+      const snapshot = readObservation(completed);
       const report = {
         ...diagnosticPacket(completed),
         result_exists: true,
         reason: completed.reason,
-        last_snapshot: readObservation(completed),
+        last_snapshot: isPermissionDeniedReason(completed.reason)
+          ? boundSnapshot(redactPermissionDeniedSnapshot(snapshot))
+          : snapshot,
       };
       const heading = completed.status === 'attention' ? 'Job needs attention' : 'Job failed';
       const detail = completed.reason === 'canceled' ? 'Execution canceled.' : error.message;
@@ -89,7 +100,10 @@ export function recordWorkerFailure(jobId, error, root) {
     (current) => ({
       ...(!keepExplicitError && current.cancel_requested_at
         ? { status: 'canceled', reason: 'canceled' }
-        : { status, reason }),
+        : {
+            status: keepExplicitError ? 'error' : classifyFailedStatus(current, reason),
+            reason,
+          }),
       ...(error.native ? { native: error.native } : {}),
     }),
     root

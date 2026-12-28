@@ -32,13 +32,15 @@ export const TOOLS = [
           type: 'boolean',
           description:
             'Set true for read-only inspection/review/research; ' +
-            'false (default) allows workspace edits.',
+            'false (default) allows workspace edits. Independent of `restricted` ' +
+            '(sandbox policy).',
         },
         restricted: {
           type: 'boolean',
           description:
-            'Set true to opt into OS sandboxing; ' +
-            'false/omitted uses cospan config default ("unrestricted").',
+            'Independent of `readonly`. Omit to use cospan configured permissions ' +
+            '(default "unrestricted"); true forces `--restricted` (OS sandboxing); ' +
+            'false explicitly forces `--unrestricted`, overriding configured permissions.',
         },
         raw: {
           type: 'boolean',
@@ -122,7 +124,10 @@ export const TOOLS = [
         prompt: { type: 'string', description: 'Delta follow-up prompt for the resumed session.' },
         restricted: {
           type: 'boolean',
-          description: 'Optional override to opt into OS sandboxing on the continued turn.',
+          description:
+            "Omit to inherit the previous job's permissions; true forces `--restricted` " +
+            '(OS sandboxing); false explicitly forces `--unrestricted`, overriding prior ' +
+            'restrictions (do not broaden permissions without user approval).',
         },
         model: { type: 'string', description: MODEL_PARAM_DESC },
         effort: { type: 'string', enum: EFFORT_ENUM, description: EFFORT_PARAM_DESC },
@@ -178,7 +183,10 @@ export const TOOLS = [
         prompt: { type: 'string', description: 'Short question to ask.' },
         restricted: {
           type: 'boolean',
-          description: 'Optional override to opt into OS sandboxing.',
+          description:
+            'Omit to use cospan configured permissions (default "unrestricted"); ' +
+            'true forces `--restricted` (OS sandboxing); false explicitly forces ' +
+            '`--unrestricted`, overriding configured permissions.',
         },
         model: { type: 'string', description: MODEL_PARAM_DESC },
         effort: { type: 'string', enum: EFFORT_ENUM, description: EFFORT_PARAM_DESC },

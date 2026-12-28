@@ -9,7 +9,12 @@ import {
 } from '../../runtime/jobs/tree.mjs';
 import { getTargetSpec } from '../../runtime/targets/catalog.mjs';
 import { readFlowGraph } from '../../runtime/flow/board-graph.mjs';
-import { diagnosticPacket, readTail } from '../../runtime/jobs/diagnostics.mjs';
+import {
+  diagnosticPacket,
+  isPermissionDeniedReason,
+  readTail,
+  redactPermissionDeniedSnapshot,
+} from '../../runtime/jobs/diagnostics.mjs';
 import {
   liveJobOutcome,
   liveJobStatus,
@@ -185,8 +190,11 @@ function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry) {
 
 function hydrateCard(job, status, hasResult) {
   const specMeta = boardSpecMeta(job);
-  const progress = readJsonSafe(job.progress_file);
   const { finishedAt, reason } = enrichTerminalFields(job, status);
+  const rawProgress = readJsonSafe(job.progress_file);
+  const progress = isPermissionDeniedReason(reason)
+    ? redactPermissionDeniedSnapshot(rawProgress)
+    : rawProgress;
   return {
     id: job.id,
     target: job.target,
@@ -325,7 +333,11 @@ export function readBoardJobDetail(workspaceInput, jobId) {
   const { job: rawJob, entry } = found;
   const item = buildBoardJobItem(rawJob, null, entry);
   const spec = readJsonSafe(rawJob.spec_file);
-  const progress = sanitizeProgressDetail(readJsonSafe(rawJob.progress_file));
+  const rawProgress = readJsonSafe(rawJob.progress_file);
+  const isPermDenied = isPermissionDeniedReason(item.reason);
+  const progress = sanitizeProgressDetail(
+    isPermDenied ? redactPermissionDeniedSnapshot(rawProgress) : rawProgress
+  );
   const promptEx = excerpt(extractCleanTaskPrompt(spec?.prompt || ''), PROMPT_DETAIL_BYTES);
   const resultEx = readHeadBounded(rawJob.result_file, RESULT_MAX_BYTES);
   const enrichedRaw = { ...rawJob, finished_at: item.finished_at, reason: item.reason };
@@ -342,7 +354,7 @@ export function readBoardJobDetail(workspaceInput, jobId) {
     progress,
     result_text: resultEx.text,
     result_truncated: resultEx.truncated,
-    log_tail: readTail(rawJob.log_file, LOG_TAIL_MAX_BYTES),
+    log_tail: isPermDenied ? '' : readTail(rawJob.log_file, LOG_TAIL_MAX_BYTES),
     ...(flowGraph ? { flow_graph: flowGraph } : {}),
   };
 }

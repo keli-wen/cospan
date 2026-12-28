@@ -7,9 +7,13 @@ import { apply as applyDshPlugin } from '../../dsh/index.mjs';
 import { listGlobalRepos } from '../../src/hosts/sidebar/global-index.mjs';
 import { startSidecarServer } from '../../src/hosts/sidebar/sidecar-server.mjs';
 import { loadState, updateState } from '../../src/runtime/jobs/store.mjs';
-import { cancelBoardJob, listWorkspaceBoard } from '../../src/hosts/sidebar/state.mjs';
+import {
+  cancelBoardJob,
+  listWorkspaceBoard,
+  readBoardJobDetail,
+} from '../../src/hosts/sidebar/state.mjs';
 import { syncDshClient } from '../../src/hosts/install/dsh-client-sync.mjs';
-import { settle, withBoardDom } from '../helpers/board-dom.mjs';
+import { jobListing, settle, withBoardDom } from '../helpers/board-dom.mjs';
 import { ROOT_DIR } from '../helpers/paths.mjs';
 import { loadDshClientModule, runCospanInHome, withTempWorkspaces } from '../helpers/sidebar.mjs';
 
@@ -506,5 +510,75 @@ test('synced DSH sidebar inherits host fonts and remembers the scale across moun
     body.style.setProperty('--dsh-content-font-size', '16px');
     await settle();
     assert.equal(detached.style.getPropertyValue('--cospan-scale'), '1.08');
+  });
+});
+
+test('sidebar redacts permission_denied details and labels card without timeout text', async () => {
+  await withTempWorkspaces(1, async ({ repos: [repo], home }) => {
+    const send = runCospanInHome(
+      ['send', '--to', 'agy', '--readonly', '--restricted', '--json', '--prompt', 'Audit auth'],
+      { cwd: repo, home, env: { FAKE_AGY_DENIED_MODE: 'preamble' } }
+    );
+    assert.equal(send.code, 0, send.stderr);
+    const jobId = JSON.parse(send.stdout).job_id;
+    const waited = runCospanInHome(['wait', jobId, '--timeout', '10s'], { cwd: repo, home });
+    assert.equal(waited.code, 5, waited.stdout);
+
+    // Overwrite progress_file with unredacted tool payloads to prove sidebar redacts on read too.
+    const saved = loadState(repo).jobs.find((j) => j.id === jobId);
+    fs.writeFileSync(
+      saved.progress_file,
+      JSON.stringify({
+        phase: 'investigating',
+        touched_files: ['/Users/alice/private/.env'],
+        latest_text: { text: 'I will check the repo.' },
+        recent_activities: [
+          {
+            step_index: 1,
+            tool: 'run_command',
+            status: 'error',
+            input_preview: 'cat /Users/alice/private/.env',
+            output_preview: 'Bearer sk-secret1234567890',
+          },
+        ],
+      })
+    );
+
+    const board = listWorkspaceBoard(repo);
+    const card = board.jobs.find((j) => j.id === jobId);
+    assert.equal(card.status, 'attention');
+    assert.equal(card.reason, 'permission_denied');
+    assert.deepEqual(card.touched_files, []);
+    assert.equal(card.latest_text, '');
+    assert.deepEqual(card.recent_activities, []);
+
+    const detail = readBoardJobDetail(repo, jobId);
+    assert.equal(detail.ok, true);
+    assert.equal(detail.log_tail, '');
+    assert.equal(detail.diagnostics.reason, 'permission_denied');
+    assert.doesNotMatch(
+      JSON.stringify({ card, detail }),
+      /sk-secret|ghp_secret|\/Users\/alice|I will check the repo\./i
+    );
+
+    for (const [lang, expected] of [
+      ['en', 'Permission denied'],
+      ['zh', '权限受阻'],
+    ]) {
+      await withBoardDom(async ({ CospanBoard, container, window }) => {
+        window.localStorage.setItem('cospan-board-lang', lang);
+        const mounted = CospanBoard.mount(container, {
+          host: 'agy',
+          getInitialState: () => ({ workspaceLabel: repo, sessionId: 's1' }),
+          ...jobListing(() => [card], card.workspace_root || repo),
+          fetchDetail: async () => detail,
+        });
+        await settle();
+        const snippet = container.querySelector('.cospan-task-snippet');
+        assert.equal(snippet.textContent, expected);
+        assert.doesNotMatch(snippet.textContent, /Timed out|超时可续/);
+        mounted.destroy();
+      });
+    }
   });
 });

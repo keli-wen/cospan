@@ -54,6 +54,21 @@ export function isTimeoutReason(reason) {
   return reason === 'response_timeout' || reason === 'hard_timeout';
 }
 
+export function isPermissionDeniedReason(reason) {
+  return reason === 'permission_denied';
+}
+
+export function redactPermissionDeniedSnapshot(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object') return snapshot;
+  return {
+    ...snapshot,
+    recent_activities: [],
+    touched_files: [],
+    latest_text: null,
+    redacted: true,
+  };
+}
+
 export function readTail(file, limit = 8192) {
   let fd;
   try {
@@ -162,9 +177,27 @@ function computeLogState(logBytes) {
   return logBytes === 0 ? 'empty' : 'present';
 }
 
+function buildPermissionDeniedRecovery(job) {
+  const hasConv = Boolean(job.conversation_id);
+  return {
+    inspect: `cospan observe ${job.id}`,
+    requires_user_confirmation: true,
+    continue: hasConv ? `cospan continue --id ${job.id} --prompt "..."` : null,
+    restart: `cospan restart ${job.id}`,
+    note: hasConv
+      ? 'Permissions blocked one or more actions; do not retry automatically or broaden ' +
+        'permissions without user approval. Check permissions and sandbox settings with the ' +
+        'user before continuing this session.'
+      : 'Permissions blocked one or more actions and no resumable conversation ID is available; ' +
+        'do not retry automatically or broaden permissions without user approval. Check ' +
+        'permissions and sandbox settings with the user before restarting.',
+  };
+}
+
 function buildRecoveryHint(job) {
   if (job.target === 'flow') return buildFlowRecoveryHint(job);
   if (isTimeoutReason(job.reason)) return timeoutRecovery(job);
+  if (isPermissionDeniedReason(job.reason)) return buildPermissionDeniedRecovery(job);
   return {
     inspect: 'git status --short; git diff',
     continue: job.conversation_id
@@ -184,6 +217,7 @@ export function diagnosticPacket(job) {
     job_id: job.id,
     target: job.target,
     readonly: Boolean(job.readonly),
+    ...(job.permissions ? { permissions: job.permissions } : {}),
     cwd: job.cwd || process.cwd(),
     status: liveJobStatus(job),
     ...(job.reason ? { reason: job.reason } : {}),
@@ -245,6 +279,13 @@ function nonDoneSummary(status, reason) {
       '`cospan flow continue`.'
     );
   }
+  if (isPermissionDeniedReason(reason)) {
+    return status === 'attention'
+      ? 'Permission denial with a resumable conversation; check permissions with the user ' +
+          'before continuing.'
+      : 'Permission denial without a resumable conversation; check permissions with the user ' +
+          'before retrying.';
+  }
   if (status === 'attention') {
     return 'Timeout with a resumable conversation; ask the user whether to continue.';
   }
@@ -284,6 +325,7 @@ export function readTerminalObservation(job, status) {
     job_id: job.id,
     target: job.target,
     readonly: Boolean(job.readonly),
+    ...(job.permissions ? { permissions: job.permissions } : {}),
     status,
     started_at: job.started_at,
     finished_at: finishedAt,
@@ -313,7 +355,9 @@ function formatStoredJobDeliverable(job, status, body) {
   } catch {}
   return (
     `# Job ${job.id} (target=${job.target}, ${accessLabel}, status=${status}` +
-    (job.reason === PID_REUSED_ERROR.reason ? `, reason=${job.reason}` : '') +
+    (job.reason === PID_REUSED_ERROR.reason || isPermissionDeniedReason(job.reason)
+      ? `, reason=${job.reason}`
+      : '') +
     (job.conversation_id ? `, session=${job.conversation_id}` : '') +
     `)\n` +
     (resumeCmd ? `<!-- interactive_resume: ${resumeCmd} -->\n` : '') +

@@ -2,6 +2,13 @@
 
 > `CLAUDE.md` is a symlink to this file so all coding-agent harnesses share one entry.
 
+## Design for Agents
+
+- Choose parameters, defaults, and skill instructions that minimize decisions and context for the calling agent.
+- Treat proposed fixes as hypotheses. Verify the cause and look for ways to prevent the failure before adding recovery logic.
+- Give agents the facts, constraints, and feedback they need to choose their next step.
+- Test delegation end to end with real agents. Track task completion, extra tool calls, context use, and human intervention.
+
 ## Engineering & Modularity Invariants
 
 1. **Pure ESM & Zero Runtime Dependencies**: Target Node `>=20.6` using `.mjs` modules only, `node:` prefixes for built-ins, and explicit `.mjs` extensions on relative imports. **Never add runtime `dependencies`**; tooling belongs strictly in `devDependencies` and must not enter `package.json` `"files"`.

@@ -37,8 +37,8 @@ export const TOOLS = [
         restricted: {
           type: 'boolean',
           description:
-            'Set true to opt into OS sandboxing; ' +
-            'false/omitted uses cospan config default ("unrestricted").',
+            'Omit by default to use configured permissions. Independent of readonly. ' +
+            'Use true only for explicit sandboxing. False forces unrestricted access.',
         },
         raw: {
           type: 'boolean',
@@ -122,7 +122,9 @@ export const TOOLS = [
         prompt: { type: 'string', description: 'Delta follow-up prompt for the resumed session.' },
         restricted: {
           type: 'boolean',
-          description: 'Optional override to opt into OS sandboxing on the continued turn.',
+          description:
+            'Omit by default to inherit prior permissions. Independent of readonly. ' +
+            'Use true only for explicit sandboxing. False forces unrestricted access.',
         },
         model: { type: 'string', description: MODEL_PARAM_DESC },
         effort: { type: 'string', enum: EFFORT_ENUM, description: EFFORT_PARAM_DESC },

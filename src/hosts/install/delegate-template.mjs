@@ -73,7 +73,7 @@ export function renderAgyDelegateSkill({ targets, cospanBin, platform = process.
     `## 1. Launch (\`send${waitFlag}\` vs \`ask\`)\n\n` +
     `- **${launchTitle}:**\n` +
     `  \`\`\`bash\n` +
-    `  ${cmd} send --to <id>${waitFlag} [--readonly] [--restricted] [--raw] \\\n` +
+    `  ${cmd} send --to <id>${waitFlag} [--readonly] [--raw] \\\n` +
     `    [--model <model>] [--effort <level>] [--timeout ${DEFAULT_SEND_TIMEOUT}] ` +
     `--prompt "<task>"\n` +
     `  \`\`\`\n` +
@@ -114,7 +114,7 @@ export function renderCodexDelegateSkill({ targets, cospanBin }) {
     `skill's directory) for the target you are dispatching—do not load unrelated references.\n\n` +
     `## 1. Preferred Path: Bundled \`cospan\` MCP Tools\n\n` +
     `1. **Dispatch (\`cospan_send\`):** pass \`cwd\`, \`to: "<id>"\`, \`prompt\`, and ` +
-    `optional \`readonly\`, \`restricted\`, \`model\`, \`effort\`, \`raw\`, \`timeout\` ` +
+    `optional \`readonly\`, \`model\`, \`effort\`, \`raw\`, \`timeout\` ` +
     `(default \`"${DEFAULT_SEND_TIMEOUT}"\`, max \`"${MAX_BACKGROUND_TIMEOUT}"\` per turn; ` +
     `use \`cospan_continue\` for longer runs when supported).\n` +
     `2. **Collect (\`cospan_wait\`):** pass \`{ "cwd": "<workspace>", "id": "<job_id>", ` +

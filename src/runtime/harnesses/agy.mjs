@@ -26,6 +26,7 @@ const SUPPORTED_FAMILY_EFFORTS = ['low', 'medium', 'high'];
 const MAX_ERROR_LINE = 64 * 1024;
 const MAX_ERRORS = 3;
 const FINISHED_REASONS = new Set(['print_timeout', 'interrupted', 'error']);
+const MAX_DENIED_SUMMARIES = 3;
 
 export function isAgyEffortFamily(name) {
   if (typeof name !== 'string' || !name) return false;
@@ -225,6 +226,48 @@ function projectAgyToolStep(step, key, state, tracker) {
   });
 }
 
+// Report just the leading operation, never arguments or arbitrary tool names.
+function commandLabel(line) {
+  if (typeof line !== 'string') return null;
+  const [command, arg, , subcommand] = line.trim().split(/\s+/, 4);
+  if (/^(ls|rg|grep|find|cat|head|tail|wc|pwd|stat|which)$/.test(command)) return command;
+  const verb = arg === '-C' ? subcommand : arg;
+  if (command === 'git' && /^(status|rev-parse|diff|log|show|ls-files|grep)$/.test(verb)) {
+    return 'git ' + verb;
+  }
+  return null;
+}
+
+function trackAgyDeniedStep(step, steps) {
+  // One extra entry marks overflow. Fall back to just the terminal count in that case.
+  if (steps.size > MAX_DENIED_SUMMARIES || !Number.isInteger(step?.step_index)) return;
+  if (step.step_type !== 'tool' || step.tool_name !== 'run_command') return;
+  const { parameters, error } = step.tool_info || {};
+  steps.delete(step.step_index);
+  if (
+    step.state === 'ERROR' &&
+    error?.type === 'TOOL_ERROR' &&
+    typeof error.message === 'string' &&
+    error.message.startsWith('permission check failed for command "') &&
+    error.message.includes('": user denied permission to run command:')
+  ) {
+    steps.set(step.step_index, commandLabel(parameters?.CommandLine));
+  }
+}
+
+function formatAgyDeniedWarning(denied, steps) {
+  if (!Array.isArray(denied) || !denied.length) return null;
+  const bash = denied.every((d) => d?.action === 'command' && d.display_name === 'Bash');
+  const calls = denied.length === 1 ? 'call' : 'calls';
+  const labels = [...steps.values()];
+  const matched = bash && labels.length === denied.length && labels.length <= MAX_DENIED_SUMMARIES;
+  const detail = matched && labels.every(Boolean) ? ` (${labels.join(', ')})` : '';
+  return (
+    `agy denied ${denied.length} ${bash ? 'Bash' : 'tool'} ${calls}${detail}. ` +
+    'The response may be incomplete.'
+  );
+}
+
 function projectAgyStepUpdate(step, conversationId, tracker) {
   if (!step || !Number.isInteger(step.step_index)) {
     tracker.warn('Unrecognized step retained in raw output.');
@@ -323,6 +366,7 @@ export const agyAdapter = {
     const errorCollector = createAgyErrorCollector();
     const session = createSessionCapturer(onConversation);
     const outcome = createStreamOutcome({ target: 'agy', displayName: 'agy', tracker });
+    const deniedSteps = new Map();
     let resultPayload = null;
 
     return {
@@ -358,6 +402,7 @@ export const agyAdapter = {
           return false;
         }
         const step = event.step_update;
+        trackAgyDeniedStep(step, deniedSteps);
         if (step?.step_type === 'agent_response') {
           outcome.setCandidateReply(step.text_delta, { append: true });
         }
@@ -369,14 +414,9 @@ export const agyAdapter = {
         const exitCode = typeof exitOrCtx === 'number' ? exitOrCtx : exitOrCtx?.exitCode;
         const metadata = formatAgyNativeResult(resultPayload, errorCollector.snapshot(), exitCode);
         const result = outcome.finalize(exitOrCtx, metadata);
-        const denied = resultPayload?.denied_actions;
-        if (result.ok && Array.isArray(denied) && denied.length) {
-          // Never echo arbitrary action names, commands, or error details.
-          const bash = denied.every((d) => d?.action === 'command' && d.display_name === 'Bash');
-          const calls = denied.length === 1 ? 'call' : 'calls';
-          result.payload.warning =
-            `agy denied ${denied.length} ${bash ? 'Bash' : 'tool'} ${calls}. ` +
-            'The response may be incomplete.';
+        if (result.ok) {
+          const warning = formatAgyDeniedWarning(resultPayload?.denied_actions, deniedSteps);
+          if (warning) result.payload.warning = warning;
         }
         return result;
       },

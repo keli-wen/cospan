@@ -17,7 +17,7 @@ Prefer a target's dedicated `$cospan:<id>` skill when available. Use `$cospan:de
 
 ## 1. Preferred Path: Bundled `cospan` MCP Tools
 
-1. **Dispatch (`cospan_send`):** pass `cwd`, `to: "<id>"`, `prompt`, and optional `readonly`, `restricted`, `model`, `effort`, `raw`, `timeout` (default `"60m"`, max `"120m"` per turn; use `cospan_continue` for longer runs when supported).
+1. **Dispatch (`cospan_send`):** pass `cwd`, `to: "<id>"`, `prompt`, and optional `readonly`, `model`, `effort`, `raw`, `timeout` (default `"60m"`, max `"120m"` per turn; use `cospan_continue` for longer runs when supported).
 2. **Collect (`cospan_wait`):** pass `{ "cwd": "<workspace>", "id": "<job_id>", "timeout": "20m" }` (or `ids: [...]` for batch WaitAll). Re-call on `exit_code === 2` (`running`); ask the user on `exit_code === 5` (`attention`).
 3. **Follow-up / Peek / Fast Q&A:** `cospan_continue` (when supported by `references/<id>.md`), `cospan_observe`, `cospan_ask`, `cospan_cancel`.
 4. **Result Discipline:** Preserve `file:line` citations, observed facts vs inferences, and explicit delegation failures verbatim.

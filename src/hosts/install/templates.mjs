@@ -172,13 +172,9 @@ function renderAgyLaunchAndWaitSections(spec, cmd, useInlineWait) {
     `## 1. Launch (\`send${waitFlag}\` vs \`ask\`)\n\n` +
     `- **${launchTitle}:**\n` +
     `  \`\`\`bash\n` +
-    `  ${cmd} send --to ${targetId}${waitFlag} [--readonly] [--restricted] [--raw] \\\n` +
+    `  ${cmd} send --to ${targetId}${waitFlag} [--readonly] [--raw] \\\n` +
     `    [--model <id>] [--effort <${effortOptions}>] [--timeout 60m] --prompt "<task>"\n` +
     `  \`\`\`\n` +
-    `  - **Permissions**: Runs \`unrestricted\` by default so cross-directory reads, builds, ` +
-    `and tool caches never stall on OS sandbox prompts. Pass \`--restricted\` (or set ` +
-    `\`"permissions": "restricted"\` in \`config.json\`) only when OS sandboxing is explicitly ` +
-    `desired.\n` +
     `  - Add \`--readonly\` for research, review, or verification where ${targetId} must NOT ` +
     `modify workspace files.\n` +
     `  - Omit \`--readonly\` when ${targetId} should edit files in the current workspace ` +
@@ -341,8 +337,6 @@ function renderCodexMcpDetails(spec) {
     `   - \`prompt\`: your task instructions\n` +
     `   - \`readonly\`: \`true\` for read-only inspection/review, \`false\` (default) when file ` +
     `edits are allowed\n` +
-    `   - \`restricted\` *(optional)*: \`true\` to opt into strict OS sandboxing (defaults to ` +
-    `\`unrestricted\`)\n` +
     `   - \`model\` *(optional)* / \`effort\` *(optional)* / \`raw\` *(optional)* / ` +
     `\`timeout\` *(optional, default \`"${DEFAULT_SEND_TIMEOUT}"\`, ` +
     `max \`"${MAX_BACKGROUND_TIMEOUT}"\` per turn; use \`cospan_continue\` for longer runs)*\n` +
@@ -389,9 +383,8 @@ export function renderCodexHostTargetSkill({ targetId, cospanBin, catalog = TARG
     `# $cospan:${targetId} — Delegate to ${doc.title}\n\n` +
     `\`$cospan:${targetId}\` is a **persona-free** point-to-point delegation primitive. State ` +
     `the concrete task directly in \`prompt\`, and select \`readonly: true\` ` +
-    `(research/review/verification) vs \`readonly: false\` (default writable workspace edits). ` +
-    `Runs \`unrestricted\` by default unless \`restricted: true\` or \`config.json\` opts into ` +
-    `OS sandboxing.\n\n` +
+    `(research/review/verification) vs \`readonly: false\` ` +
+    `(default writable workspace edits).\n\n` +
     renderCodexMcpDetails(spec) +
     `4. **Result Handling & Evidence Boundaries:**\n` +
     `   - Preserve ${targetId}'s \`file:line\` citations, observed facts vs inferences, ` +

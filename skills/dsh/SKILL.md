@@ -5,7 +5,7 @@ description: Point-to-point headless delegation to DeepSeek Harness (`dsh`) via 
 
 # $cospan:dsh — Delegate to DeepSeek Harness (`dsh`)
 
-`$cospan:dsh` is a **persona-free** point-to-point delegation primitive. State the concrete task directly in `prompt`, and select `readonly: true` (research/review/verification) vs `readonly: false` (default writable workspace edits). Runs `unrestricted` by default unless `restricted: true` or `config.json` opts into OS sandboxing.
+`$cospan:dsh` is a **persona-free** point-to-point delegation primitive. State the concrete task directly in `prompt`, and select `readonly: true` (research/review/verification) vs `readonly: false` (default writable workspace edits).
 
 ## 1. Preferred Path: Bundled `cospan` MCP Tools
 
@@ -17,7 +17,6 @@ Always prefer the bundled `cospan` MCP tools over raw shell command calls—they
    - `to`: `"dsh"`
    - `prompt`: your task instructions
    - `readonly`: `true` for read-only inspection/review, `false` (default) when file edits are allowed
-   - `restricted` *(optional)*: `true` to opt into strict OS sandboxing (defaults to `unrestricted`)
    - `model` *(optional)* / `effort` *(optional)* / `raw` *(optional)* / `timeout` *(optional, default `"60m"`, max `"120m"` per turn; use `cospan_continue` for longer runs)*
    - **Models & effort (verbatim shortcut contract)**: pass user model shortcuts **verbatim** to `model` / `--model` (`flash`, `pro`, `v4.1-flash`, `v4-pro`), pass explicit full model IDs or `<provider>/<model>` verbatim when specified, or omit `model` / `--model` when unspecified so `cospan` uses effective target defaults (defaults to `inherit` so `dsh --profile headless` uses your configured DeepSeek Harness provider/model without overriding `~/.dsh`). **Never guess or expand version numbers (such as `gpt-6.0-*`) or append effort suffixes (such as `-medium`) on the host side**—always pass reasoning effort separately via `effort` / `--effort` (supported `--effort`: `off`, `low`, `high`, `max`) and let `cospan` resolve shortcuts deterministically at runtime.
 

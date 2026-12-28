@@ -276,12 +276,27 @@ test('host dispatch and follow-up retain the native session, caller identity and
 test('agy reports denied calls alongside the original send and continue replies', async () => {
   await withTempWorkspace(async ({ repo, home }) => {
     let id;
-    for (const reply of ['', 'I will check.', 'Completed via read_file.']) {
+    const cases = [
+      { reply: '', expected: 'agy denied 1 Bash call.', forbid: /private-command/ },
+      {
+        reply: 'I will check.',
+        cmd: 'git status -- /Users/alice/secret-token-dir',
+        expected: 'agy denied 1 Bash call (git status).',
+        forbid: /alice|secret-token-dir/,
+      },
+      {
+        reply: 'Completed via read_file.',
+        cmd: 'rg --max-columns 300 "SECRET_KEY=sk-123" /private/path',
+        expected: 'agy denied 1 Bash call (rg).',
+        forbid: /SECRET_KEY|sk-123|private\/path/,
+      },
+    ];
+    for (const { reply, cmd, expected, forbid } of cases) {
       const args = id ? ['continue', '--id', id] : ['send', '--to', 'agy', '--readonly'];
       const started = runCospanInHome([...args, '--json', '--prompt', 'Review'], {
         cwd: repo,
         home,
-        env: { FAKE_AGY_DENIED_REPLY: reply },
+        env: { FAKE_AGY_DENIED_REPLY: reply, ...(cmd ? { FAKE_AGY_DENIED_CMD: cmd } : {}) },
       });
       assert.equal(started.code, 0, started.stderr);
       id = JSON.parse(started.stdout).job_id;
@@ -290,10 +305,8 @@ test('agy reports denied calls alongside the original send and continue replies'
       const result = runCospanInHome(['result', id], { cwd: repo, home });
       assert.equal(result.code, 0);
       assert.equal(result.stdout, wait.stdout);
-      assert.ok(
-        result.stdout.includes(reply + '\n\n---\n[cospan warning] agy denied 1 Bash call.')
-      );
-      assert.doesNotMatch(result.stdout, /private-command/);
+      assert.ok(result.stdout.includes(`${reply}\n\n---\n[cospan warning] ${expected}`));
+      assert.doesNotMatch(result.stdout, forbid);
     }
   });
 });

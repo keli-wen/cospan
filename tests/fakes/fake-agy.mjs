@@ -166,16 +166,40 @@ if (process.env.FAKE_AGY_FAIL === '1') {
 }
 
 const deniedReply = process.env.FAKE_AGY_DENIED_REPLY;
+const deniedCmd = process.env.FAKE_AGY_DENIED_CMD;
 const summary =
   deniedReply ??
   `Status: DONE\nagy_model=${model} mode=${mode} skip_perms=${skipPerms} ` +
     `sandbox=${sandbox} resumed=${!!conversation} conv=${convId}\nprompt_echo=${prompt}`;
 
+if (deniedCmd) {
+  process.stdout.write(
+    JSON.stringify({
+      event: 'step_update',
+      step_update: {
+        step_index: 2,
+        step_type: 'tool',
+        state: 'ERROR',
+        tool_name: 'run_command',
+        tool_info: {
+          parameters: { CommandLine: deniedCmd },
+          error: {
+            type: 'TOOL_ERROR',
+            message:
+              `permission check failed for command "${deniedCmd}": ` +
+              'user denied permission to run command: blocked by sandbox',
+          },
+        },
+      },
+    }) + '\n'
+  );
+}
+
 process.stdout.write(
   JSON.stringify({
     event: 'step_update',
     step_update: {
-      step_index: 2,
+      step_index: deniedCmd ? 3 : 2,
       step_type: 'agent_response',
       state: 'DONE',
       text_delta: summary,

@@ -259,3 +259,51 @@ test('default NDJSON record limit accepts a line larger than 8 MiB', () => {
   parser.end();
   assert.deepEqual(sizes, [length]);
 });
+
+test('agy labels only confirmed, matching Bash denials and omits command arguments', () => {
+  const bash = { action: 'command', display_name: 'Bash' };
+  const run = (commands, denied = [bash]) => {
+    const session = getHarness('agy').createStreamSession();
+    for (const [index, line] of commands.entries()) {
+      const message =
+        line === 'hook'
+          ? 'tool call denied by pre-tool hook'
+          : `permission check failed for command "${line}": ` +
+            `user denied permission to run command:\n${line}`;
+      const step = {
+        step_index: index,
+        step_type: 'tool',
+        state: 'ERROR',
+        tool_name: 'run_command',
+        tool_info: { parameters: { CommandLine: line }, error: { type: 'TOOL_ERROR', message } },
+      };
+      session.acceptEvent({ event: 'step_update', step_update: step });
+      session.acceptEvent({ event: 'step_update', step_update: step });
+    }
+    session.acceptEvent({
+      event: 'result',
+      result: { status: 'SUCCESS', response: 'ok', denied_actions: denied },
+    });
+    const { payload } = session.finalize(0);
+    assert.equal(payload.response, 'ok');
+    return payload.warning;
+  };
+  const git = 'git -C private rev-parse HEAD; git -C private status --short | head; ls private';
+  const rg = 'rg -n "secret|key" /private/path';
+  assert.equal(
+    run(['hook', git, rg], [bash, bash]),
+    'agy denied 2 Bash calls (git rev-parse, rg). The response may be incomplete.'
+  );
+  assert.equal(run([git], []), undefined);
+  assert.equal(
+    run([git, rg, git, rg], Array(4).fill(bash)),
+    'agy denied 4 Bash calls. The response may be incomplete.'
+  );
+  for (const calls of [['hook'], ['unknown secret'], [git, rg]]) {
+    assert.equal(run(calls), 'agy denied 1 Bash call. The response may be incomplete.');
+  }
+  assert.equal(
+    run([git], [{ action: 'secret' }]),
+    'agy denied 1 tool call. The response may be incomplete.'
+  );
+});

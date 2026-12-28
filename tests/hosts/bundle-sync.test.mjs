@@ -13,6 +13,10 @@ import {
 } from '../../src/hosts/install/installer.mjs';
 import { renderMcpTargetsMetadataModule } from '../../src/hosts/install/mcp-metadata-sync.mjs';
 import {
+  renderAgyDelegateSkill,
+  renderCodexDelegateSkill,
+} from '../../src/hosts/install/delegate-template.mjs';
+import {
   MOUNTABLE_TARGET_IDS,
   renderAgyHostTargetSkill,
   renderCodexHostTargetSkill,
@@ -228,6 +232,31 @@ test('MCP schema and rendered host skills document default/max turn timeout ceil
     assert.ok(codexSkill.includes(codexNote), `codex skill (${targetId}) missing timeout cap`);
     const agySkill = renderAgyHostTargetSkill({ targetId, cospanBin: 'cospan' });
     assert.ok(agySkill.includes(agyNote), `agy skill (${targetId}) missing timeout cap`);
+  }
+});
+
+test('skills keep readonly prominent and leave permission overrides to MCP', () => {
+  const targets = TARGET_CATALOG.filter((spec) => spec.skill === 'shared');
+  const options = { cospanBin: 'cospan', targets, targetId: 'agy' };
+  for (const text of [
+    renderAgyHostTargetSkill(options),
+    renderCodexHostTargetSkill(options),
+    renderAgyDelegateSkill(options),
+    renderCodexDelegateSkill(options),
+  ]) {
+    assert.doesNotMatch(text, /\brestricted\b/i);
+    assert.match(text, /readonly/);
+  }
+  for (const [name, defaultRe] of [
+    ['cospan_send', /omit by default.*configured/i],
+    ['cospan_continue', /omit by default.*inherit/i],
+  ]) {
+    const prop = TOOLS.find((t) => t.name === name).inputSchema.properties.restricted;
+    assert.equal(prop.type, 'boolean');
+    assert.match(prop.description, defaultRe);
+    assert.match(prop.description, /true.*explicit sandboxing/i);
+    assert.match(prop.description, /false.*unrestricted/i);
+    assert.match(prop.description, /independent of readonly/i);
   }
 });
 

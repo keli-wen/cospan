@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createParser, excerpt, boundSnapshot } from '../observation.mjs';
-import { isPermissionDeniedReason, redactPermissionDeniedSnapshot } from './diagnostics.mjs';
 import { acquireStartupGate } from './startup-gate.mjs';
 import { atomicJSON } from './state-lock.mjs';
 import {
@@ -120,16 +119,6 @@ function evaluateFinalizedStream({
       }
     );
   }
-  if (reason === 'permission_denied') {
-    throw Object.assign(
-      new Error(
-        finalized.streamFailure ||
-          `${adapter.displayName || adapter.id} reported unresolved permission denials. ` +
-            'Check permissions before continuing or retrying.'
-      ),
-      { reason, native }
-    );
-  }
   if (reason === 'target_error') {
     throw Object.assign(new Error(finalized.streamFailure), {
       reason,
@@ -175,12 +164,11 @@ function spawnTargetChild(binary, args, { cwd, env, stdinText, windowsVerbatimAr
 }
 
 function createStreamLifecycle({ job, adapter, session, procTracker, state }) {
-  const publish = (redact = false) => {
+  const publish = () => {
     state.lastPublish = Date.now();
-    const raw = { job_id: job.id, target: adapter.id, ...session.snapshot() };
     atomicJSON(
       job.progress_file,
-      boundSnapshot(redact ? redactPermissionDeniedSnapshot(raw) : raw)
+      boundSnapshot({ job_id: job.id, target: adapter.id, ...session.snapshot() })
     );
   };
   const cleanup = async (initialRows = null) => {
@@ -337,11 +325,10 @@ async function finishChildExecution(opts, ctx, { exited, closed, parser }) {
         'verify descendant cleanup from the original unsandboxed context.'
     );
   }
-  const redactProgress = isPermissionDeniedReason(finalized.reason);
   try {
     return evaluateFinalizedStream({ ...state, adapter, binary, job, session, finalized, outcome });
   } finally {
-    publish(redactProgress);
+    publish();
   }
 }
 

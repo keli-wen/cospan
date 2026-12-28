@@ -174,8 +174,10 @@ function finalizeCompletedWorkerJob({
   root,
 }) {
   const delta = computePorcelainDelta(beforePorcelain, gitPorcelain(spec.cwd), isRewritten);
+  const warning = runResult.payload?.warning;
+  const footer = warning ? `\n\n---\n${FOOTER_WARNING_HEADER} ${warning}` : '';
   const { deliverable, hasWarnings } = appendWorkspaceDeltaReport(
-    (runResult.payload?.response || '').trimEnd(),
+    (runResult.payload?.response || '').trimEnd() + footer,
     spec,
     delta,
     Boolean(runResult.observationWarnings?.length)

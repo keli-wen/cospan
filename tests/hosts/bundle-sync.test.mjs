@@ -17,11 +17,11 @@ import {
   renderAgyHostTargetSkill,
   renderCodexHostTargetSkill,
 } from '../../src/hosts/install/templates.mjs';
-import { callTool, TOOLS } from '../../src/mcp/tools.mjs';
+import { TOOLS } from '../../src/mcp/tools.mjs';
 import { HARNESSES } from '../../src/runtime/harnesses/index.mjs';
 import { DEFAULT_SEND_TIMEOUT, MAX_BACKGROUND_TIMEOUT } from '../../src/runtime/jobs/contract.mjs';
 import { listActiveTargetIds, TARGET_CATALOG } from '../../src/runtime/targets/catalog.mjs';
-import { COSPAN_BIN, FAKE_BIN_ENV, FAKE_FILES, ROOT_DIR } from '../helpers/paths.mjs';
+import { FAKE_BIN_ENV, FAKE_FILES, ROOT_DIR } from '../helpers/paths.mjs';
 import { buildChildEnv, rmTree, writeNpmCmdShim } from '../helpers/windows.mjs';
 
 function snapshotFiles(dir, root = dir, snapshot = {}) {
@@ -538,108 +538,4 @@ test('shared delegate skill covers mixed, empty, forced installs and stale clean
   assert.equal(fs.existsSync(path.join(syncPkg, 'skills/dsh')), false);
   assert.ok(fs.existsSync(path.join(syncPkg, 'skills/grok/SKILL.md')));
   assert.ok(fs.existsSync(draft));
-});
-
-test('MCP schema, skills, and tools distinguish omitted, true, and false restricted', async (t) => {
-  for (const name of ['cospan_send', 'cospan_continue', 'cospan_ask', 'cospan_flow']) {
-    const desc = TOOLS.find((tool) => tool.name === name).inputSchema.properties.restricted
-      .description;
-    assert.doesNotMatch(desc, /false\/omitted/i, name);
-    assert.match(desc, /Omit to/i, name);
-    assert.match(desc, /false explicitly forces `--unrestricted`/i, name);
-  }
-  const sendReadonlyDesc = TOOLS.find((tool) => tool.name === 'cospan_send').inputSchema.properties
-    .readonly.description;
-  assert.match(sendReadonlyDesc, /Independent of `restricted`/i);
-
-  const codexAgy = renderCodexHostTargetSkill({ targetId: 'agy', cospanBin: 'cospan' });
-  const agyAgy = renderAgyHostTargetSkill({ targetId: 'agy', cospanBin: 'cospan' });
-  assert.match(codexAgy, /readonly.*independent/i);
-  assert.match(codexAgy, /`false` explicitly forces `--unrestricted`/);
-  assert.match(codexAgy, /permission denial/i);
-  assert.match(agyAgy, /Permissions \(independent of `--readonly`\)/);
-  assert.match(agyAgy, /permission denial/i);
-
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-mcp-perm-'));
-  const cfgDir = `${repo}-cfg`;
-  t.after(() => {
-    rmTree(repo);
-    rmTree(cfgDir);
-  });
-  spawnSync('git', ['init', '-q'], { cwd: repo });
-  fs.mkdirSync(path.join(repo, '.cospan'), { recursive: true });
-  fs.writeFileSync(path.join(repo, '.cospan', 'config.json'), '{"permissions":"restricted"}\n');
-
-  const env = { ...FAKE_BIN_ENV, COSPAN_HOME: cfgDir, COSPAN_CONFIG_DIR: cfgDir };
-  const runTurn = async (tool, args, extraEnv = {}) => {
-    const started = await callTool(COSPAN_BIN, tool, args, { env: { ...env, ...extraEnv } });
-    assert.equal(started.isError, false, started.content[0].text);
-    const meta = JSON.parse(started.content[0].text);
-    const waited = await callTool(
-      COSPAN_BIN,
-      'cospan_wait',
-      { cwd: repo, id: meta.job_id, timeout: '10s' },
-      { env }
-    );
-    return { meta, waited };
-  };
-
-  // Send: omitted uses config "restricted"; true forces restricted; false forces unrestricted
-  const sendOmitted = await runTurn('cospan_send', {
-    cwd: repo,
-    to: 'agy',
-    readonly: true,
-    prompt: 'send omitted',
-  });
-  assert.equal(sendOmitted.meta.permissions, 'restricted');
-  assert.match(sendOmitted.waited.content[0].text, /mode=plan skip_perms=false sandbox=true/);
-
-  const sendTrue = await runTurn(
-    'cospan_send',
-    { cwd: repo, to: 'agy', readonly: true, restricted: true, prompt: 'send denied' },
-    { FAKE_AGY_DENIED_MODE: 'preamble' }
-  );
-  assert.equal(sendTrue.meta.permissions, 'restricted');
-  assert.equal(sendTrue.waited.isError, false);
-  assert.match(sendTrue.waited.content[0].text, /exit_code=5 status=attention/);
-  assert.match(sendTrue.waited.content[0].text, /reason=permission_denied/);
-
-  const sendFalse = await runTurn('cospan_send', {
-    cwd: repo,
-    to: 'agy',
-    readonly: true,
-    restricted: false,
-    prompt: 'send false',
-  });
-  assert.equal(sendFalse.meta.permissions, 'unrestricted');
-  assert.match(sendFalse.waited.content[0].text, /mode=plan skip_perms=true sandbox=false/);
-
-  // Continue from explicitly restricted job: omitted inherits restricted; true stays restricted;
-  // false explicitly forces unrestricted. Remove workspace config first to prove inheritance.
-  fs.rmSync(path.join(repo, '.cospan', 'config.json'));
-  const contOmitted = await runTurn('cospan_continue', {
-    cwd: repo,
-    id: sendTrue.meta.job_id,
-    prompt: 'continue omitted',
-  });
-  assert.equal(contOmitted.meta.permissions, 'restricted');
-  assert.match(contOmitted.waited.content[0].text, /sandbox=true resumed=true/);
-
-  const contTrue = await runTurn('cospan_continue', {
-    cwd: repo,
-    id: sendTrue.meta.job_id,
-    restricted: true,
-    prompt: 'continue true',
-  });
-  assert.equal(contTrue.meta.permissions, 'restricted');
-  assert.match(contTrue.waited.content[0].text, /sandbox=true resumed=true/);
-
-  const contFalse = await runTurn('cospan_continue', {
-    cwd: repo,
-    id: sendTrue.meta.job_id,
-    restricted: false,
-    prompt: 'continue false',
-  });
-  assert.equal(contFalse.meta.permissions, 'unrestricted');
-  assert.match(contFalse.waited.content[0].text, /skip_perms=true sandbox=false resumed=true/);
 });

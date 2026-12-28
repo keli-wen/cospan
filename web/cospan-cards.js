@@ -116,12 +116,10 @@
         model = shortModelLabel(job.model, job.effort);
         if (job.status === 'running') snippet = liveLine(job, tr);
         else if (statusKey(job.status) === 'error') {
-          snippet =
-            job.reason === 'permission_denied' ? tr.permissionDeniedSnippet : tr.failedSnippet;
+          snippet = tr.failedSnippet;
           alert = true;
         } else if (statusKey(job.status) === 'attention') {
-          snippet =
-            job.reason === 'permission_denied' ? tr.permissionDeniedSnippet : tr.attentionSnippet;
+          snippet = tr.attentionSnippet;
           alert = true;
         } else if (job.origin_flow_id) {
           snippet = `${L().origin} · ${job.origin_flow_id}`;

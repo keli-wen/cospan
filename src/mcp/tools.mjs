@@ -32,15 +32,13 @@ export const TOOLS = [
           type: 'boolean',
           description:
             'Set true for read-only inspection/review/research; ' +
-            'false (default) allows workspace edits. Independent of `restricted` ' +
-            '(sandbox policy).',
+            'false (default) allows workspace edits.',
         },
         restricted: {
           type: 'boolean',
           description:
-            'Independent of `readonly`. Omit to use cospan configured permissions ' +
-            '(default "unrestricted"); true forces `--restricted` (OS sandboxing); ' +
-            'false explicitly forces `--unrestricted`, overriding configured permissions.',
+            'Set true to opt into OS sandboxing; ' +
+            'false/omitted uses cospan config default ("unrestricted").',
         },
         raw: {
           type: 'boolean',
@@ -124,10 +122,7 @@ export const TOOLS = [
         prompt: { type: 'string', description: 'Delta follow-up prompt for the resumed session.' },
         restricted: {
           type: 'boolean',
-          description:
-            "Omit to inherit the previous job's permissions; true forces `--restricted` " +
-            '(OS sandboxing); false explicitly forces `--unrestricted`, overriding prior ' +
-            'restrictions (do not broaden permissions without user approval).',
+          description: 'Optional override to opt into OS sandboxing on the continued turn.',
         },
         model: { type: 'string', description: MODEL_PARAM_DESC },
         effort: { type: 'string', enum: EFFORT_ENUM, description: EFFORT_PARAM_DESC },
@@ -183,10 +178,7 @@ export const TOOLS = [
         prompt: { type: 'string', description: 'Short question to ask.' },
         restricted: {
           type: 'boolean',
-          description:
-            'Omit to use cospan configured permissions (default "unrestricted"); ' +
-            'true forces `--restricted` (OS sandboxing); false explicitly forces ' +
-            '`--unrestricted`, overriding configured permissions.',
+          description: 'Optional override to opt into OS sandboxing.',
         },
         model: { type: 'string', description: MODEL_PARAM_DESC },
         effort: { type: 'string', enum: EFFORT_ENUM, description: EFFORT_PARAM_DESC },

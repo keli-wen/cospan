@@ -52,7 +52,6 @@ export function createStreamOutcome({
   let finalReply = null;
   let confirmedCompletion = false;
   let terminalFailure = null;
-  let terminalReason = 'target_error';
   let genericFailure = false;
   let lastDiagnostic = null;
   let stderrTail = '';
@@ -64,7 +63,7 @@ export function createStreamOutcome({
     if (ctx.stopReason === 'canceled') return { reason: 'canceled' };
     if (ctx.streamError) return { reason: 'stream_error' };
     if (ctx.spawnError) return { reason: 'launch_error' };
-    if (terminalFailure) return { reason: terminalReason, streamFailure: terminalFailure };
+    if (terminalFailure) return { reason: 'target_error', streamFailure: terminalFailure };
     // Timeout teardown takes precedence because taskkill /F and SIGTERM handlers can exit nonzero.
     if (ctx.stopReason === 'hard_timeout') {
       return confirmedCompletion && finalReply?.trim() ? null : { reason: 'hard_timeout' };
@@ -144,15 +143,10 @@ export function createStreamOutcome({
       tracker.warn(lastDiagnostic);
       if (confirmedCompletion && !terminalFailure) terminalFailure = message;
     },
-    markTerminalFailure(
-      rawMessage,
-      fallback = defaultFailureMessage,
-      { override = false, reason = 'target_error' } = {}
-    ) {
+    markTerminalFailure(rawMessage, fallback = defaultFailureMessage, { override = false } = {}) {
       const message = typeof rawMessage === 'string' && rawMessage.trim();
       if (!terminalFailure || ((genericFailure || override) && message)) {
         terminalFailure = message || lastDiagnostic || fallback;
-        terminalReason = reason;
         genericFailure = terminalFailure === fallback || terminalFailure === defaultFailureMessage;
       }
     },

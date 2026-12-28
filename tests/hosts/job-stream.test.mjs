@@ -272,3 +272,28 @@ test('host dispatch and follow-up retain the native session, caller identity and
       while (workers.some(pidAlive) && Date.now() < deadline) await delay(20);
     }
   }));
+
+test('agy reports denied calls alongside the original send and continue replies', async () => {
+  await withTempWorkspace(async ({ repo, home }) => {
+    let id;
+    for (const reply of ['', 'I will check.', 'Completed via read_file.']) {
+      const args = id ? ['continue', '--id', id] : ['send', '--to', 'agy', '--readonly'];
+      const started = runCospanInHome([...args, '--json', '--prompt', 'Review'], {
+        cwd: repo,
+        home,
+        env: { FAKE_AGY_DENIED_REPLY: reply },
+      });
+      assert.equal(started.code, 0, started.stderr);
+      id = JSON.parse(started.stdout).job_id;
+      const wait = runCospanInHome(['wait', id, '--timeout', '10s'], { cwd: repo, home });
+      assert.equal(wait.code, 0, wait.stdout);
+      const result = runCospanInHome(['result', id], { cwd: repo, home });
+      assert.equal(result.code, 0);
+      assert.equal(result.stdout, wait.stdout);
+      assert.ok(
+        result.stdout.includes(reply + '\n\n---\n[cospan warning] agy denied 1 Bash call.')
+      );
+      assert.doesNotMatch(result.stdout, /private-command/);
+    }
+  });
+});

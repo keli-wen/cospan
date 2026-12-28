@@ -51,47 +51,8 @@ for (let i = 0; i < argv.length; i++) {
 
 if (prompt === null) prompt = fs.readFileSync(0, 'utf8');
 
-const convId = process.env.FAKE_AGY_NO_SESSION === '1' ? null : conversation || 'agy-conv-12345';
+const convId = conversation || 'agy-conv-12345';
 const delayMs = Number(process.env.FAKE_AGY_DELAY_MS || 0);
-const deniedMode = process.env.FAKE_AGY_DENIED_MODE || '';
-
-function emitSyntheticDenialStep() {
-  process.stderr.write(
-    'denied cmd: curl -H "Authorization: Bearer sk-secret-stderr-999" /Users/alice/.env\n'
-  );
-  process.stdout.write(
-    JSON.stringify({
-      event: 'step_update',
-      step_update: {
-        step_index: 1,
-        step_type: 'tool',
-        state: 'ERROR',
-        tool_name: 'run_command',
-        tool_info: {
-          parameters: {
-            CommandLine: 'cat /Users/alice/private/.env && echo token=ghp_secret1234567890',
-          },
-          error: {
-            message:
-              'Permission denied executing /Users/alice/private/secret.sh ' +
-              'Bearer sk-secret1234567890',
-          },
-        },
-      },
-    }) + '\n'
-  );
-}
-
-function syntheticDeniedActions() {
-  return [
-    {
-      name: 'run_command',
-      command: 'cat /Users/alice/private/.env',
-      path: '/Users/alice/private/.env',
-      reason: 'Sandbox denied Bearer sk-secret1234567890',
-    },
-  ];
-}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -148,17 +109,6 @@ if (format === 'json') {
     );
     process.exit(1);
   }
-  if (deniedMode === 'empty' || deniedMode === 'preamble') {
-    process.stdout.write(
-      JSON.stringify({
-        status: 'SUCCESS',
-        ...(convId ? { conversation_id: convId } : {}),
-        response: deniedMode === 'preamble' ? 'I will check the repo.' : '',
-        denied_actions: syntheticDeniedActions(),
-      }) + '\n'
-    );
-    process.exit(0);
-  }
   process.stdout.write(
     JSON.stringify({
       status: 'OK',
@@ -177,10 +127,7 @@ if (format === 'json') {
 await waitForFile(process.env.FAKE_AGY_PRE_INIT_WAIT_FILE);
 appendEventLog('init');
 process.stdout.write(
-  JSON.stringify({
-    event: 'init',
-    init: { ...(convId ? { conversation_id: convId } : {}), model },
-  }) + '\n'
+  JSON.stringify({ event: 'init', init: { conversation_id: convId, model } }) + '\n'
 );
 
 if (process.env.FAKE_AGY_HANG === '1') {
@@ -190,57 +137,18 @@ if (process.env.FAKE_AGY_HANG === '1') {
 
 await waitForFile(process.env.FAKE_AGY_POST_INIT_WAIT_FILE);
 
-if (deniedMode === 'empty' || deniedMode === 'preamble' || deniedMode === 'missing_result') {
-  emitSyntheticDenialStep();
-  if (deniedMode === 'missing_result') {
-    appendEventLog('done');
-    process.exit(0);
-  }
-  const response = deniedMode === 'preamble' ? 'I will check the repo.' : '';
-  if (response) {
-    process.stdout.write(
-      JSON.stringify({
-        event: 'step_update',
-        step_update: {
-          step_index: 2,
-          step_type: 'agent_response',
-          state: 'DONE',
-          text_delta: response,
-        },
-      }) + '\n'
-    );
-  }
-  process.stdout.write(
-    JSON.stringify({
-      event: 'result',
-      result: {
-        status: 'SUCCESS',
-        ...(convId ? { conversation_id: convId } : {}),
-        response,
-        denied_actions: syntheticDeniedActions(),
-      },
-    }) + '\n'
-  );
-  appendEventLog('done');
-  process.exit(0);
-}
-
-if (deniedMode === 'recovered') {
-  emitSyntheticDenialStep();
-} else if (deniedMode !== 'no_tool') {
-  process.stdout.write(
-    JSON.stringify({
-      event: 'step_update',
-      step_update: {
-        step_index: 1,
-        step_type: 'tool',
-        state: 'DONE',
-        tool_name: 'read_file',
-        tool_info: { parameters: { Path: 'README.md' }, output: 'ok' },
-      },
-    }) + '\n'
-  );
-}
+process.stdout.write(
+  JSON.stringify({
+    event: 'step_update',
+    step_update: {
+      step_index: 1,
+      step_type: 'tool',
+      state: 'DONE',
+      tool_name: 'read_file',
+      tool_info: { parameters: { Path: 'README.md' }, output: 'ok' },
+    },
+  }) + '\n'
+);
 
 if (delayMs > 0) await sleep(delayMs);
 
@@ -257,9 +165,11 @@ if (process.env.FAKE_AGY_FAIL === '1') {
   process.exit(1);
 }
 
+const deniedReply = process.env.FAKE_AGY_DENIED_REPLY;
 const summary =
+  deniedReply ??
   `Status: DONE\nagy_model=${model} mode=${mode} skip_perms=${skipPerms} ` +
-  `sandbox=${sandbox} resumed=${!!conversation} conv=${convId}\nprompt_echo=${prompt}`;
+    `sandbox=${sandbox} resumed=${!!conversation} conv=${convId}\nprompt_echo=${prompt}`;
 
 process.stdout.write(
   JSON.stringify({
@@ -277,7 +187,11 @@ process.stdout.write(
   JSON.stringify({
     event: 'result',
     result: {
-      status: 'OK',
+      status: deniedReply === undefined ? 'OK' : 'SUCCESS',
+      denied_actions:
+        deniedReply === undefined
+          ? undefined
+          : [{ action: 'command', display_name: 'Bash', command: 'private-command' }],
       conversation_id: convId,
       response: summary,
       stats: { input_tokens: 50, output_tokens: 25 },

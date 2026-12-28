@@ -4399,7 +4399,6 @@ ol.cospan-md-list {
             took: (d) => `用时 ${d}`,
             failedSnippet: '执行失败',
             attentionSnippet: '超时可续',
-            permissionDeniedSnippet: '权限受阻',
             resultLabel: '结果',
             flowFailed: '执行失败',
             flowStopped: '已停止',
@@ -4487,7 +4486,6 @@ ol.cospan-md-list {
             took: (d) => `took ${d}`,
             failedSnippet: 'Failed',
             attentionSnippet: 'Timed out',
-            permissionDeniedSnippet: 'Permission denied',
             resultLabel: 'Result',
             flowFailed: 'Failed',
             flowStopped: 'Stopped',
@@ -5421,12 +5419,10 @@ ol.cospan-md-list {
               model = shortModelLabel(job.model, job.effort);
               if (job.status === 'running') snippet = liveLine(job, tr);
               else if (statusKey(job.status) === 'error') {
-                snippet =
-                  job.reason === 'permission_denied' ? tr.permissionDeniedSnippet : tr.failedSnippet;
+                snippet = tr.failedSnippet;
                 alert = true;
               } else if (statusKey(job.status) === 'attention') {
-                snippet =
-                  job.reason === 'permission_denied' ? tr.permissionDeniedSnippet : tr.attentionSnippet;
+                snippet = tr.attentionSnippet;
                 alert = true;
               } else if (job.origin_flow_id) {
                 snippet = `${L().origin} · ${job.origin_flow_id}`;

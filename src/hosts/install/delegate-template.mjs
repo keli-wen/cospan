@@ -119,9 +119,7 @@ export function renderCodexDelegateSkill({ targets, cospanBin }) {
     `use \`cospan_continue\` for longer runs when supported).\n` +
     `2. **Collect (\`cospan_wait\`):** pass \`{ "cwd": "<workspace>", "id": "<job_id>", ` +
     `"timeout": "20m" }\` (or \`ids: [...]\` for batch WaitAll). Re-call on \`exit_code === 2\` ` +
-    `(\`running\`); on \`exit_code === 5\` (\`attention\`, e.g. timeout or permission denial), ` +
-    `check with the user before continuing—never retry automatically or broaden permissions ` +
-    `without user approval.\n` +
+    `(\`running\`); ask the user on \`exit_code === 5\` (\`attention\`).\n` +
     `3. **Follow-up / Peek / Fast Q&A:** \`cospan_continue\` (when supported by ` +
     `\`references/<id>.md\`), \`cospan_observe\`, \`cospan_ask\`, \`cospan_cancel\`.\n` +
     `4. **Result Discipline:** Preserve \`file:line\` citations, observed facts vs inferences, ` +

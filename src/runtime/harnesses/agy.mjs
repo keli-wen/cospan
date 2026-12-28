@@ -186,18 +186,6 @@ export function createAgyErrorCollector() {
   };
 }
 
-// Even name-like fields in denied_actions can contain commands or credentials.
-function deniedActionCount(payload) {
-  return Array.isArray(payload?.denied_actions) ? payload.denied_actions.length : 0;
-}
-
-function permissionDeniedMessage(count) {
-  return (
-    `agy reported ${count} denied action${count === 1 ? '' : 's'}. ` +
-    'Check permissions before continuing or retrying.'
-  );
-}
-
 function formatAgyNativeResult(payload, diagnostic = {}, exitCode = null) {
   const out = { target: 'agy', ...diagnostic, exit_code: exitCode };
   const warnings = [...(diagnostic.warnings || [])];
@@ -208,8 +196,6 @@ function formatAgyNativeResult(payload, diagnostic = {}, exitCode = null) {
     if (!FINISHED_REASONS.has(finReason))
       warnings.push('Unknown finished_reason; see original result.');
   }
-  const denied = deniedActionCount(payload);
-  if (denied) out.denied_action_count = denied;
   if (warnings.length) out.warnings = warnings;
   return out;
 }
@@ -309,20 +295,11 @@ export const agyAdapter = {
     const collector = createAgyErrorCollector();
     collector.write(stderr || '');
     collector.end();
-    const envelope = parseJsonStdout(stdout);
-    const parsed =
-      envelope?.result && typeof envelope.result === 'object' ? envelope.result : envelope;
+    const parsed = parseJsonStdout(stdout, { unwrapLine: (obj) => obj.result || obj });
     const native = formatAgyNativeResult(parsed, collector.snapshot(), exitCode);
     if (signal) native.signal = signal;
     if (parsed?.status === 'ERROR' || parsed?.error) {
       throw Object.assign(new Error(parsed.error || `agy returned status ${parsed.status}`), {
-        native,
-      });
-    }
-    const denied = native.denied_action_count;
-    if (denied) {
-      throw Object.assign(new Error(permissionDeniedMessage(denied)), {
-        reason: 'permission_denied',
         native,
       });
     }
@@ -362,16 +339,11 @@ export const agyAdapter = {
         if (event.event === 'init') return false;
         if (event.event === 'result' && event.result && typeof event.result === 'object') {
           resultPayload = event.result;
-          const denied = deniedActionCount(resultPayload);
           if (resultPayload.status === 'ERROR' || resultPayload.error) {
             outcome.markTerminalFailure(
               resultPayload.error,
               `agy returned status ${resultPayload.status}`
             );
-          } else if (denied) {
-            outcome.markTerminalFailure(permissionDeniedMessage(denied), undefined, {
-              reason: 'permission_denied',
-            });
           } else {
             outcome.confirmCompletion({
               reply: resultPayload.response,
@@ -396,7 +368,17 @@ export const agyAdapter = {
         errorCollector.end();
         const exitCode = typeof exitOrCtx === 'number' ? exitOrCtx : exitOrCtx?.exitCode;
         const metadata = formatAgyNativeResult(resultPayload, errorCollector.snapshot(), exitCode);
-        return outcome.finalize(exitOrCtx, metadata);
+        const result = outcome.finalize(exitOrCtx, metadata);
+        const denied = resultPayload?.denied_actions;
+        if (result.ok && Array.isArray(denied) && denied.length) {
+          // Never echo arbitrary action names, commands, or error details.
+          const bash = denied.every((d) => d?.action === 'command' && d.display_name === 'Bash');
+          const calls = denied.length === 1 ? 'call' : 'calls';
+          result.payload.warning =
+            `agy denied ${denied.length} ${bash ? 'Bash' : 'tool'} ${calls}. ` +
+            'The response may be incomplete.';
+        }
+        return result;
       },
     };
   },

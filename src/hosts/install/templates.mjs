@@ -125,9 +125,7 @@ export function renderAgyWaitRecipeSection(cmd, useInlineWait) {
       `with the deliverable output!\n` +
       `3. Exit codes of \`--wait\` / \`wait\`: \`0\` = done (stdout has the full report), \`2\` ` +
       `= still running (re-run \`wait <job-id>\`), \`3\` = error, \`4\` = canceled, \`5\` = ` +
-      `needs attention with a resumable session (e.g. timeout or permission denial; inspect ` +
-      `the reason and check with the user before continuing—never retry automatically or ` +
-      `broaden permissions without user approval).\n\n`
+      `timed out with a resumable session (ask the user before continuing).\n\n`
     );
   }
   return (
@@ -158,10 +156,8 @@ export function renderAgyWaitRecipeSection(cmd, useInlineWait) {
     `the deliverable output!\n` +
     `4. Exit codes of \`wait\` / \`--wait\`: \`0\` = done (stdout has the full report), \`2\` ` +
     `= still running (launch \`wait\` again; batch timeout emits bounded <= 8 KiB status JSON ` +
-    `without duplicating completed bodies), \`3\` = error, \`4\` = canceled, \`5\` = needs ` +
-    `attention with a resumable session (e.g. timeout or permission denial; inspect the reason ` +
-    `and check with the user before continuing—never retry automatically or broaden ` +
-    `permissions without user approval).\n\n`
+    `without duplicating completed bodies), \`3\` = error, \`4\` = canceled, \`5\` = timed out ` +
+    `with a resumable session (ask the user before continuing).\n\n`
   );
 }
 
@@ -179,12 +175,10 @@ function renderAgyLaunchAndWaitSections(spec, cmd, useInlineWait) {
     `  ${cmd} send --to ${targetId}${waitFlag} [--readonly] [--restricted] [--raw] \\\n` +
     `    [--model <id>] [--effort <${effortOptions}>] [--timeout 60m] --prompt "<task>"\n` +
     `  \`\`\`\n` +
-    `  - **Permissions (independent of \`--readonly\`)**: Omit \`--restricted\` / ` +
-    `\`--unrestricted\` on \`send\` to use configured permissions (default \`unrestricted\`) ` +
-    `and on \`continue\` to inherit the previous job's permissions. Pass \`--restricted\` ` +
-    `only when OS sandboxing is explicitly desired (a read-only task alone does not require ` +
-    `\`--restricted\`); pass \`--unrestricted\` only to explicitly override configured or ` +
-    `prior restrictions with user approval.\n` +
+    `  - **Permissions**: Runs \`unrestricted\` by default so cross-directory reads, builds, ` +
+    `and tool caches never stall on OS sandbox prompts. Pass \`--restricted\` (or set ` +
+    `\`"permissions": "restricted"\` in \`config.json\`) only when OS sandboxing is explicitly ` +
+    `desired.\n` +
     `  - Add \`--readonly\` for research, review, or verification where ${targetId} must NOT ` +
     `modify workspace files.\n` +
     `  - Omit \`--readonly\` when ${targetId} should edit files in the current workspace ` +
@@ -346,13 +340,9 @@ function renderCodexMcpDetails(spec) {
     `   - \`to\`: \`"${targetId}"\`\n` +
     `   - \`prompt\`: your task instructions\n` +
     `   - \`readonly\`: \`true\` for read-only inspection/review, \`false\` (default) when file ` +
-    `edits are allowed (independent of \`restricted\`; a read-only request alone does not ` +
-    `determine sandbox policy)\n` +
-    `   - \`restricted\` *(optional)*: independent of \`readonly\`; omit on \`cospan_send\` to ` +
-    `use configured permissions (default \`unrestricted\`) and on \`cospan_continue\` to ` +
-    `inherit the previous job's permissions; \`true\` forces \`--restricted\` (OS sandboxing); ` +
-    `\`false\` explicitly forces \`--unrestricted\`, overriding configured or prior ` +
-    `restrictions\n` +
+    `edits are allowed\n` +
+    `   - \`restricted\` *(optional)*: \`true\` to opt into strict OS sandboxing (defaults to ` +
+    `\`unrestricted\`)\n` +
     `   - \`model\` *(optional)* / \`effort\` *(optional)* / \`raw\` *(optional)* / ` +
     `\`timeout\` *(optional, default \`"${DEFAULT_SEND_TIMEOUT}"\`, ` +
     `max \`"${MAX_BACKGROUND_TIMEOUT}"\` per turn; use \`cospan_continue\` for longer runs)*\n` +
@@ -371,10 +361,8 @@ function renderCodexMcpDetails(spec) {
     `want to act on whichever finishes first.\n` +
     `   - If \`exit_code === 2\` (\`status === "running"\`), call \`cospan_wait\` again ` +
     `(batch timeout returns bounded <= 8 KiB JSON without duplicating completed bodies).\n` +
-    `   - If \`exit_code === 5\` (\`status === "attention"\`), inspect the reason (e.g. ` +
-    `timeout or permission denial) and check with the user before calling ` +
-    `\`cospan_continue\`—never retry automatically or broaden permissions ` +
-    `(\`restricted: false\`) without user approval.\n\n` +
+    `   - If \`exit_code === 5\` (\`status === "attention"\`), ask the user before calling ` +
+    `\`cospan_continue\`.\n\n` +
     `3. **Follow-up / Peek / Fast Q&A:**\n` +
     `   - Multi-turn continuation in the same ${targetId} session: \`cospan_continue\` ` +
     `(\`cwd\`, \`id\` or \`last: true\`, \`prompt\` with only the delta instruction) -> ` +
@@ -402,10 +390,8 @@ export function renderCodexHostTargetSkill({ targetId, cospanBin, catalog = TARG
     `\`$cospan:${targetId}\` is a **persona-free** point-to-point delegation primitive. State ` +
     `the concrete task directly in \`prompt\`, and select \`readonly: true\` ` +
     `(research/review/verification) vs \`readonly: false\` (default writable workspace edits). ` +
-    `\`readonly\` and \`restricted\` are independent: omitting \`restricted\` uses configured ` +
-    `permissions (default \`unrestricted\`) on \`cospan_send\` and inherits the previous ` +
-    `job's permissions on \`cospan_continue\`, whereas explicit \`true\`/\`false\` forces ` +
-    `\`--restricted\` or \`--unrestricted\`.\n\n` +
+    `Runs \`unrestricted\` by default unless \`restricted: true\` or \`config.json\` opts into ` +
+    `OS sandboxing.\n\n` +
     renderCodexMcpDetails(spec) +
     `4. **Result Handling & Evidence Boundaries:**\n` +
     `   - Preserve ${targetId}'s \`file:line\` citations, observed facts vs inferences, ` +

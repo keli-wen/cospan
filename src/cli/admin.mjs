@@ -70,12 +70,13 @@ function pingTarget(targetId, binary, config) {
   } catch (err) {
     return { ok: false, latency_ms: 0, error: excerpt(redact(err.message), 240).text };
   }
-  const spawnCmd = buildSpawnCommand(binary, inv.args);
+  const env = buildTargetEnv(process.env, null, process.platform, envOptions);
+  const spawnCmd = buildSpawnCommand(binary, inv.args, process.platform, env);
   const t0 = Date.now();
   return new Promise((resolve) => {
     const child = spawn(spawnCmd.cmd, spawnCmd.args, {
       cwd: inv.cwd || workspace,
-      env: buildTargetEnv(process.env, null, process.platform, envOptions),
+      env,
       windowsHide: true,
       windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
       stdio: [inv.stdinText !== null ? 'pipe' : 'ignore', 'pipe', 'pipe'],

@@ -45,7 +45,7 @@ test('Pi routes ask, send, observe, and continue through the shared harness', (t
   });
   assert.equal(sent.code, 0, sent.stderr);
   const { job_id: id } = JSON.parse(sent.stdout);
-  const wait = run(['wait', id, '--timeout', '10s']);
+  const wait = run(['wait', id, '--timeout', '25s']);
   assert.equal(wait.code, 0, wait.stdout + wait.stderr);
   assert.match(
     wait.stdout,
@@ -121,4 +121,42 @@ test('Pi failures from exit-zero streams surface in job results', (t) => {
     assert.match(result.stdout, detail);
     assert.doesNotMatch(result.stdout, /status=done/);
   }
+});
+
+test('Pi timeouts offer continuation only after a saved session is confirmed or resumed', (t) => {
+  const { run } = setup(t);
+  const timeoutArgs = ['--timeout', '3s', '--json', '--prompt', 'Timeout Pi'];
+  function runToTimeout(args, hangAt) {
+    const sent = run([...args, ...timeoutArgs], { env: { FAKE_PI_HANG_AT: hangAt } });
+    assert.equal(sent.code, 0, sent.stderr);
+    const { job_id: id } = JSON.parse(sent.stdout);
+    const wait = run(['wait', id, '--timeout', '25s']);
+    const observe = run(['observe', id]);
+    assert.equal(observe.code, wait.code, observe.stdout + observe.stderr);
+    const snapshot = JSON.parse(observe.stdout);
+    assert.equal(snapshot.reason, 'hard_timeout', wait.stdout + wait.stderr);
+    const events = fs
+      .readFileSync(snapshot.details.raw_output, 'utf8')
+      .trim()
+      .split(/\r?\n/)
+      .map((line) => JSON.parse(line));
+    assert.equal(events[0]?.type, 'session');
+    if (hangAt === 'session') assert.equal(events.length, 1);
+    return { id, wait, snapshot, sessionId: events[0].id };
+  }
+
+  const fresh = runToTimeout(['send', '--to', 'pi'], 'session');
+  assert.equal(fresh.wait.code, 3, fresh.wait.stdout + fresh.wait.stderr);
+  assert.equal(fresh.snapshot.conversation_id, null);
+  assert.equal(fresh.snapshot.recovery.continue, null);
+
+  const confirmed = runToTimeout(['send', '--to', 'pi'], 'assistant');
+  assert.equal(confirmed.wait.code, 5, confirmed.wait.stdout + confirmed.wait.stderr);
+  assert.equal(confirmed.snapshot.conversation_id, confirmed.sessionId);
+  assert.match(confirmed.snapshot.recovery.continue, /cospan continue --id/);
+
+  const resumed = runToTimeout(['continue', '--id', confirmed.id], 'session');
+  assert.equal(resumed.wait.code, 5, resumed.wait.stdout + resumed.wait.stderr);
+  assert.equal(resumed.snapshot.conversation_id, confirmed.sessionId);
+  assert.equal(resumed.sessionId, confirmed.sessionId);
 });

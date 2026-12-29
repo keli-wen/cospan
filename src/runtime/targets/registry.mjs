@@ -263,10 +263,12 @@ function isPiCmd(binary) {
 }
 
 function isAutomaticPiCandidate(binary) {
+  if (!isPiCmd(binary)) return true;
+  const shim = readCmdShim(binary);
+  if (shim === null) return false;
   return (
-    !isPiCmd(binary) ||
-    isExecutableFile(path.resolve(path.dirname(binary), 'pi-launcher.js'), { platform: 'win32' }) ||
-    !PI_MANAGED_SHIM.test(readCmdShim(binary) ?? '')
+    !PI_MANAGED_SHIM.test(shim) ||
+    isExecutableFile(path.resolve(path.dirname(binary), 'pi-launcher.js'), { platform: 'win32' })
   );
 }
 

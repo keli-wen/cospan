@@ -11,6 +11,7 @@ import {
   resolveTarget,
   saveTargets,
 } from '../../src/runtime/targets/registry.mjs';
+import { FAKE_BIN_ENV } from '../helpers/paths.mjs';
 import {
   buildChildEnv,
   FAKE_FILES,
@@ -157,8 +158,18 @@ test('An incomplete managed Pi shim cannot shadow npm discovery', (t) => {
   assert.ok(saveTargets({ pi: { binary: managed, pinned: true } }));
   assert.deepEqual(discover(), { binary: managed, selection: 'pinned' });
   assert.ok(saveTargets({ pi: { binary: managed, pinned: false } }));
+  fs.writeFileSync(launcher, '');
+  fs.appendFileSync(managed, 'REM ' + 'x'.repeat(4096));
+  assert.deepEqual(discover(), { binary: npm, selection: 'fallback' });
+  assert.deepEqual(discover({ PATH: path.dirname(managed) + ';' + npmDir }), {
+    binary: npm,
+    selection: 'path',
+  });
   fs.unlinkSync(npm);
   assert.deepEqual(discover(), { binary: null, selection: null });
+  const executable = path.join(path.dirname(managed), 'pi.exe');
+  fs.writeFileSync(executable, Buffer.alloc(4096));
+  assert.deepEqual(discover(), { binary: executable, selection: 'fallback' });
 });
 
 test('Windows managed Pi shim recognizes standalone Node and falls back for changed shims', (t) => {
@@ -194,35 +205,101 @@ test('Windows managed Pi shim recognizes standalone Node and falls back for chan
   assertFallback();
 });
 
+function managedEnv(root, agentDir, pathValue) {
+  const config = path.join(root, 'cospan');
+  return buildChildEnv(
+    {
+      APPDATA: path.join(root, 'roaming'),
+      LOCALAPPDATA: path.join(root, 'appdata'),
+      USERPROFILE: root,
+      COSPAN_HOME: config,
+      COSPAN_CONFIG_DIR: config,
+      PI_CODING_AGENT_DIR: agentDir,
+      ComSpec: path.join(root, 'missing-cmd.exe'),
+      PATH: pathValue,
+    },
+    [...TARGET_BIN_ENV_VARS, 'NPM_CONFIG_PREFIX']
+  );
+}
+
+test('Windows managed Pi resolves without PATH', WIN_ONLY, (t) => {
+  const { root, agentDir, managed } = fixture(t);
+  const env = managedEnv(root, agentDir, '');
+  const doctor = runCospan(['doctor', '--check', '--offline', '--json'], { cwd: root, env });
+  assert.equal(doctor.code, 0, doctor.stderr || doctor.stdout);
+  const { targets, contracts } = JSON.parse(doctor.stdout);
+  assert.equal(targets.pi.binary, managed);
+  assert.equal(targets.pi.selection, 'fallback');
+  assert.equal(contracts.pi.ok, true);
+});
+
 test(
-  'Windows managed Pi resolves without PATH and cancel reaps the launcher and CLI',
+  'Windows Pi ask, send, and ping use the interpreter on the target-configured PATH',
+  WIN_ONLY,
+  (t) => {
+    const { root, managed, launcher } = fixture(t);
+    const cwd = makeTempGitRepo(root);
+    const config = path.join(root, 'cospan');
+    const nodeDir = path.join(root, 'target Node');
+    const node = path.join(nodeDir, 'node.exe');
+    const nodeLog = path.join(root, 'node-path.txt');
+    fs.mkdirSync(nodeDir);
+    fs.copyFileSync(process.execPath, node);
+    fs.writeFileSync(
+      launcher,
+      'if (process.argv.includes("--mode")) {\n' +
+        '  require("node:fs").writeFileSync(process.env.FAKE_PI_NODE_LOG, process.execPath);\n' +
+        '}\n' +
+        fs.readFileSync(launcher, 'utf8')
+    );
+    fs.mkdirSync(config);
+    fs.writeFileSync(
+      path.join(config, 'config.json'),
+      JSON.stringify({ env: { targets: { pi: { PATH: nodeDir, FAKE_PI_NODE_LOG: nodeLog } } } })
+    );
+    const env = buildChildEnv({
+      ...FAKE_BIN_ENV,
+      PI_BIN: managed,
+      PATH: [path.dirname(process.execPath), process.env.PATH].join(path.delimiter),
+      COSPAN_HOME: config,
+      COSPAN_CONFIG_DIR: config,
+      COSPAN_NO_UPDATE_CHECK: '1',
+    });
+    for (const args of [
+      ['ask', '--to', 'pi', '--prompt', 'Check Node'],
+      ['send', '--to', 'pi', '--wait', '--prompt', 'Check Node'],
+      ['doctor', '--ping', '--offline', '--json'],
+    ]) {
+      const result = runCospan(args, { cwd, env });
+      assert.equal(result.code, 0, result.stdout + result.stderr);
+      if (args[0] === 'doctor') {
+        const { pings } = JSON.parse(result.stdout);
+        assert.equal(pings.pi.ok, true, JSON.stringify(pings.pi));
+      }
+      assert.equal(
+        fs.realpathSync.native(fs.readFileSync(nodeLog, 'utf8')),
+        fs.realpathSync.native(node),
+        args[0]
+      );
+      fs.unlinkSync(nodeLog);
+    }
+  }
+);
+
+test(
+  'Windows managed Pi cancel reaps the launcher and CLI with process inspection enabled',
   WIN_ONLY,
   async (t) => {
-    const { root, agentDir, managed } = fixture(t);
+    const { root, agentDir } = fixture(t);
     const cwd = makeTempGitRepo(root);
     const pidFile = path.join(root, 'pids.json');
-    const system = process.env.SystemRoot || 'C:\\Windows';
-    const config = path.join(root, 'cospan');
-    const env = buildChildEnv(
-      {
-        APPDATA: path.join(root, 'roaming'),
-        LOCALAPPDATA: path.join(root, 'appdata'),
-        USERPROFILE: root,
-        COSPAN_HOME: config,
-        COSPAN_CONFIG_DIR: config,
-        PI_CODING_AGENT_DIR: agentDir,
-        ComSpec: path.join(root, 'missing-cmd.exe'),
-        PATH: path.join(system, 'System32'),
-      },
-      [...TARGET_BIN_ENV_VARS, 'NPM_CONFIG_PREFIX']
+    const system32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+    const env = managedEnv(
+      root,
+      agentDir,
+      [system32, path.join(system32, 'WindowsPowerShell', 'v1.0')].join(path.delimiter)
     );
     const opts = { cwd, env };
-    const doctor = runCospan(['doctor', '--check', '--offline', '--json'], opts);
-    assert.equal(doctor.code, 0, doctor.stderr || doctor.stdout);
-    const { targets, contracts } = JSON.parse(doctor.stdout);
-    assert.equal(targets.pi.binary, managed);
-    assert.equal(targets.pi.selection, 'fallback');
-    assert.equal(contracts.pi.ok, true);
 
     const send = runCospan(['send', '--to', 'pi', '--json', '--prompt', 'Cancel Pi'], {
       ...opts,
@@ -245,9 +322,17 @@ test(
 
     const cancel = runCospan(['cancel', id], opts);
     assert.equal(cancel.code, 0, cancel.stderr);
+    assert.doesNotMatch(cancel.stderr, /process-tree inspection unavailable/i);
     const wait = runCospan(['wait', id, '--timeout', '10s'], opts);
     assert.equal(wait.code, 4, wait.stderr + wait.stdout);
     assert.match(wait.stdout, /status=canceled/);
+    const observe = runCospan(['observe', id], opts);
+    assert.equal(observe.code, 4, observe.stdout + observe.stderr);
+    const snapshot = JSON.parse(observe.stdout);
+    assert.doesNotMatch(
+      fs.readFileSync(snapshot.details.diagnostics, 'utf8'),
+      /process-tree inspection unavailable/i
+    );
     for (let attempt = 0; attempt < 100 && (pidAlive(pid) || pidAlive(parent)); attempt++) {
       await sleep(50);
     }

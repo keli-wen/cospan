@@ -63,8 +63,13 @@ const failMode = process.env.FAKE_PI_FAIL;
 const cwd = process.cwd();
 
 if (!noSession) emit('session', { version: 3, id, timestamp: new Date().toISOString(), cwd });
+const hangAt = process.env.FAKE_PI_HANG_AT;
+if (hangAt === 'session') await setTimeout(30_000);
 emit('agent_start');
 emit('turn_start');
+const userMessage = { role: 'user', content: prompt };
+emit('message_start', { message: userMessage });
+emit('message_end', { message: userMessage });
 const pidFile = process.env.FAKE_PI_PID_FILE;
 if (pidFile) {
   fs.writeFileSync(pidFile, JSON.stringify({ pid: process.pid, parent: process.ppid }));
@@ -89,6 +94,7 @@ const message = {
   usage: { input: 20, output: 12, totalTokens: 32 },
 };
 emit('message_start', { message: { role: 'assistant' } });
+if (hangAt === 'assistant') await setTimeout(30_000);
 if (!errorMessage)
   emit('message_update', { assistantMessageEvent: { type: 'text_delta', delta: text } });
 emit('message_end', { message });

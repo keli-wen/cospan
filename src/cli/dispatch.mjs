@@ -158,14 +158,14 @@ async function stopForegroundTree(child, killSignal, initialRows = null) {
   }
 }
 
-function runForegroundChild(spawnCmd, { cwd, stdinText, targetId, timeout, timeoutMs }) {
+function runForegroundChild(spawnCmd, { cwd, env, stdinText, targetId, timeout, timeoutMs }) {
   return new Promise((resolve) => {
     const hasStdin = stdinText !== null && stdinText !== undefined;
     let child;
     try {
       child = spawn(spawnCmd.cmd, spawnCmd.args, {
         cwd,
-        env: buildTargetEnv(process.env, null, process.platform, loadGlobalTargetEnv(targetId)),
+        env,
         stdio: [hasStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
         windowsHide: true,
         windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
@@ -275,9 +275,11 @@ function runForegroundChild(spawnCmd, { cwd, stdinText, targetId, timeout, timeo
 
 async function executeForegroundAsk(adapter, binary, inv, options) {
   const { workspace, timeout, timeoutMs, permissions } = options;
-  const spawnCmd = buildSpawnCommand(binary, inv.args);
+  const env = buildTargetEnv(process.env, null, process.platform, loadGlobalTargetEnv(adapter.id));
+  const spawnCmd = buildSpawnCommand(binary, inv.args, process.platform, env);
   const res = await runForegroundChild(spawnCmd, {
     cwd: inv.cwd || workspace,
+    env,
     stdinText: inv.stdinText,
     targetId: adapter.id,
     timeout,

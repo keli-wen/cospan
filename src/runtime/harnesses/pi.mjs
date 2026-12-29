@@ -106,11 +106,8 @@ function settle(event, state) {
 }
 
 function applyEvent(event, state) {
-  const { outcome, session, tracker } = state;
+  const { outcome, tracker } = state;
   switch (event?.type) {
-    case 'session':
-      if (isSessionId(event.id)) session.capture(event.id);
-      break;
     case 'agent_start':
     case 'turn_start':
       resetTurn(state);
@@ -154,6 +151,7 @@ function createPiStreamSession({ onConversation, onActivity } = {}) {
   const tracker = createActivityTracker(onActivity);
   const session = createSessionCapturer(onConversation);
   const outcome = createStreamOutcome({ target: 'pi', displayName: 'Pi', tracker });
+  let pendingSessionId = null;
   const state = {
     tracker,
     session,
@@ -169,6 +167,15 @@ function createPiStreamSession({ onConversation, onActivity } = {}) {
     writeStderr: outcome.noteStderr,
     acceptEvent(event) {
       tracker.touch();
+      // Pi 1.12 emits the prompt's message_end before appending it. The assistant
+      // starts after that append, and turn_end follows the assistant's append.
+      if (event?.type === 'session' && isSessionId(event.id)) pendingSessionId = event.id;
+      if (
+        (event?.type === 'message_start' || event?.type === 'turn_end') &&
+        event.message?.role === 'assistant'
+      ) {
+        session.capture(pendingSessionId);
+      }
       return applyEvent(event, state);
     },
     finalize(exitOrCtx) {
@@ -213,7 +220,12 @@ export const piAdapter = {
       args.push('--tools', READONLY_TOOLS, '--no-mcp', '--no-extensions', '--offline');
     }
     if (model) args.push('--model', assertModel(model));
-    if (effort) args.push('--thinking', effort);
+    if (effort) {
+      if (typeof effort !== 'string' || effort.startsWith('-')) {
+        throw new Error('invalid --effort for pi (expected a Pi thinking level)');
+      }
+      args.push('--thinking', effort);
+    }
     return { args, stdinText: prompt, cwd: workspace };
   },
   parseForegroundOutput: (opts) => replayForegroundNdjson({ ...opts, adapter: piAdapter }),

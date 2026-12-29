@@ -81,6 +81,10 @@ test('Pi maps writable, readonly, ask, and resume flags and validates permission
     assert.equal(piAdapter.humanResumeCommand(id), null);
     assert.throws(() => piAdapter.buildInvocation({ ...opts, conversationId: id }), /session ID/);
   }
+  assert.throws(
+    () => piAdapter.buildInvocation({ ...opts, effort: '--no-session' }),
+    /invalid --effort/
+  );
   for (const request of [{}, { readonly: true }, { kind: 'ask' }]) {
     assert.throws(
       () => piAdapter.buildInvocation({ ...opts, ...request, permissions: 'restricted' }),
@@ -118,6 +122,7 @@ test('Pi NDJSON handles CRLF, usage, and prototype-property event names', () => 
   const events = [
     event('session', { id: 'sess-42' }),
     event('turn_start'),
+    event('message_start', { message: { role: 'assistant' } }),
     event('__proto__'),
     event('constructor'),
     event('toString'),
@@ -132,6 +137,30 @@ test('Pi NDJSON handles CRLF, usage, and prototype-property event names', () => 
   assert.equal(result.conversationId, 'sess-42');
   assert.deepEqual(result.usage, { totalTokens: 32 });
   assert.equal(result.native.stop_reason, 'stop');
+});
+
+test('Pi publishes the session only after an event that follows a persisted message', () => {
+  const user = { role: 'user', content: 'hello' };
+  for (const confirmation of [
+    event('message_start', { message: assistant('') }),
+    event('turn_end', { message: assistant('hello') }),
+  ]) {
+    const ids = [];
+    const stream = piAdapter.createStreamSession({ onConversation: (id) => ids.push(id) });
+    for (const item of [
+      event('session', { id: 'sess-42' }),
+      event('agent_start'),
+      event('turn_start'),
+      event('message_start', { message: user }),
+      event('message_end', { message: user }),
+    ]) {
+      stream.acceptEvent(item);
+      assert.deepEqual(ids, [], item.type);
+    }
+    stream.acceptEvent(confirmation);
+    stream.acceptEvent(event('turn_end', { message: assistant('hello') }));
+    assert.deepEqual(ids, ['sess-42']);
+  }
 });
 
 test('Pi compaction retains completed text and keeps retry and error outcomes distinct', () => {

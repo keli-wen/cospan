@@ -94,7 +94,8 @@ function parseTimestamp(value) {
 }
 
 function secondsSince(endMs, startMs) {
-  return Number.isFinite(startMs) ? Math.max(0, Math.floor((endMs - startMs) / 1000)) : null;
+  if (!Number.isFinite(endMs) || !Number.isFinite(startMs)) return null;
+  return Math.max(0, Math.floor((endMs - startMs) / 1000));
 }
 
 // Estimate stalls from observation.mjs's five-entry activity window without replaying events.
@@ -119,8 +120,15 @@ function singleToolRunningSeconds(activities, endMs) {
 }
 
 function readTimeoutActivity(job, snapshot) {
-  const finishedAt = parseTimestamp(job.finished_at);
-  const endMs = Number.isFinite(finishedAt) ? finishedAt : Date.now();
+  let endMs = parseTimestamp(job.finished_at);
+  if (!Number.isFinite(endMs)) endMs = parseTimestamp(readFinalStatusMeta(job)?.finished_at);
+  if (job.reason === 'hard_timeout') {
+    // Process cleanup can finish after the hard deadline.
+    const deadlineMs = parseTimestamp(job.hard_deadline_at);
+    if (Number.isFinite(deadlineMs)) {
+      endMs = Number.isFinite(endMs) ? Math.min(endMs, deadlineMs) : deadlineMs;
+    }
+  }
   const idle = secondsSince(endMs, parseTimestamp(snapshot?.last_event_at));
   // Flow progress entries describe workflow stages.
   const running =
@@ -139,11 +147,22 @@ function isSingleToolStalled(runningSeconds) {
   return runningSeconds !== null && runningSeconds >= SINGLE_TOOL_STALL_WINDOW_S;
 }
 
-function formatTimeoutActivity(activity) {
+function formatTimeoutActivity(activity, target) {
   const { active_at_timeout: active, idle_seconds_at_timeout: idle, phase } = activity;
+  const phaseContext = phase ? `phase: ${phase}, ` : '';
+  if (target === 'flow') {
+    if (active) {
+      return (
+        'Timed out after recent stage activity ' +
+        `(${phaseContext}last stage event ${idle}s earlier).`
+      );
+    }
+    return idle === null
+      ? 'Stage activity timing unavailable at timeout.'
+      : `No stage transition for ${idle}s before timeout.`;
+  }
   const running = activity.single_tool_running_seconds;
   if (active) {
-    const phaseContext = phase ? `phase: ${phase}, ` : '';
     return `Timed out while active (${phaseContext}last event ${idle}s earlier).`;
   }
   if (isSingleToolStalled(running)) {
@@ -152,8 +171,9 @@ function formatTimeoutActivity(activity) {
       'Check for a stall or loop.'
     );
   }
-  const silence = idle === null ? 'No activity events recorded' : `No activity for ${idle}s`;
-  return `${silence} before timeout. Check for a stall or blockage.`;
+  return idle === null
+    ? 'Activity timing unavailable at timeout.'
+    : `No activity for ${idle}s before timeout. Check for a stall or blockage.`;
 }
 
 function formatFlowRerunTarget(job) {
@@ -172,7 +192,8 @@ function buildFlowRecoveryHint(job, timeout) {
       rerun: `cospan flow ${flowTarget} --timeout ${suggested} --prompt "..."`,
       note:
         (atCeiling ? `Flow reached the ${MAX_BACKGROUND_TIMEOUT} hard ceiling. ` : '') +
-        `Check workspace changes and \`cospan flow trace ${job.id}\`, then ask the user whether ` +
+        'Check workspace changes, inspect child jobs, and review ' +
+        `\`cospan flow trace ${job.id}\`. Then ask the user whether ` +
         (atCeiling
           ? 'to resume or rerun.'
           : `to resume or rerun with a larger timeout (suggested: ${suggested}).`),
@@ -220,7 +241,7 @@ export function timeoutRecovery(job, snapshot = readProgressSnapshot(job.progres
   if (job.target === 'flow' && !isTimeoutReason(job.reason)) return buildFlowRecoveryHint(job);
   const { suggested, atCeiling } = computeSuggestedTimeout(job);
   const activity = readTimeoutActivity(job, snapshot);
-  const activityNote = formatTimeoutActivity(activity);
+  const activityNote = formatTimeoutActivity(activity, job.target);
   const recovery = {
     requires_user_confirmation: true,
     suggested_timeout: suggested,
@@ -322,7 +343,7 @@ function defaultFailureReason(status) {
   return 'job_error';
 }
 
-function nonDoneSummary(status, reason, recovery) {
+function nonDoneSummary(status, reason, recovery, target) {
   if (status === 'attention' && reason === 'blocked') {
     return (
       'Flow halted on a blocker; inspect the blocker report and resume with ' +
@@ -330,13 +351,14 @@ function nonDoneSummary(status, reason, recovery) {
     );
   }
   if (isTimeoutReason(reason)) {
+    if (target === 'flow') return recovery.note;
     let action = 'before restarting';
     if (recovery.continue) {
       action = recovery.at_timeout_ceiling
         ? `whether to continue within the ${recovery.suggested_timeout} ceiling`
         : 'whether to continue with a larger timeout';
     }
-    return `${formatTimeoutActivity(recovery)} Ask the user ${action}.`;
+    return `${formatTimeoutActivity(recovery, target)} Ask the user ${action}.`;
   }
   if (status === 'attention') {
     return 'Timeout with a resumable conversation; ask the user whether to continue.';
@@ -349,7 +371,7 @@ function attachNonDoneObservationFields(snapshot, job, final, status) {
   const packet = diagnosticPacket({ ...job, ...final, reason });
   Object.assign(snapshot, {
     reason,
-    summary: nonDoneSummary(status, reason, packet.recovery),
+    summary: nonDoneSummary(status, reason, packet.recovery, job.target),
     conversation_id: job.conversation_id || null,
     model: job.model || null,
     effort: job.effort || null,
@@ -366,11 +388,9 @@ function attachNonDoneObservationFields(snapshot, job, final, status) {
 }
 
 export function readTerminalObservation(job, status) {
-  let final = {};
-  try {
-    final = JSON.parse(readTextRetry(job.result_file + '.status.json'));
-  } catch {}
-  const finishedAt = job.finished_at || final.finished_at || null;
+  const final = { ...readFinalStatusMeta(job) };
+  if (Number.isFinite(parseTimestamp(job.finished_at))) final.finished_at = job.finished_at;
+  const finishedAt = final.finished_at || job.finished_at || null;
   const native = final.native || job.native;
   const endMs = Date.parse(finishedAt) || Date.now();
   const snapshot = {

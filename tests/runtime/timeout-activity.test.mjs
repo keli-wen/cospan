@@ -8,6 +8,8 @@ import {
   readTerminalObservation,
   timeoutRecovery,
 } from '../../src/runtime/jobs/diagnostics.mjs';
+import { findJob } from '../../src/runtime/jobs/store.mjs';
+import { boundSnapshot } from '../../src/runtime/observation.mjs';
 import { runCospanInHome, seedTrajectory, withTempWorkspace } from '../helpers/sidebar.mjs';
 
 const endMs = Date.parse('2026-01-02T12:00:00Z');
@@ -63,7 +65,7 @@ test('zero events, absent progress and invalid timestamps have unknown activity 
   for (const snapshot of [undefined, { last_event_at: null }, { last_event_at: 'invalid' }]) {
     const recovery = timeoutRecovery(job, snapshot);
     assertActivity(recovery, { idle: null });
-    assert.match(recovery.note, /No activity events recorded before timeout/);
+    assert.match(recovery.note, /Activity timing unavailable at timeout/);
   }
 });
 
@@ -158,19 +160,71 @@ test('only a recent later tool completion clears a long-running tool diagnostic'
   }
 });
 
-test('missing finish time falls back to the clock and future timestamps clamp to zero', (t) => {
-  t.mock.method(Date, 'now', () => endMs);
+test('hard timeout uses the earlier of its deadline and finish time', () => {
+  const snapshot = { last_event_at: secondsBeforeTimeout(170), recent_activities: [bash(300)] };
+  const hard_deadline_at = secondsBeforeTimeout(0);
+  for (const finished_at of [secondsBeforeTimeout(-30), undefined, 'invalid']) {
+    assertActivity(timeoutRecovery({ ...job, hard_deadline_at, finished_at }, snapshot), {
+      idle: 170,
+      running: 300,
+      active: true,
+    });
+  }
+  const earlyFinish = { ...job, hard_deadline_at, finished_at: secondsBeforeTimeout(10) };
+  assertActivity(timeoutRecovery(earlyFinish, snapshot), { idle: 160, running: 290, active: true });
+  const responseTimeout = {
+    ...job,
+    reason: 'response_timeout',
+    hard_deadline_at,
+    finished_at: secondsBeforeTimeout(-30),
+  };
+  assertActivity(timeoutRecovery(responseTimeout, snapshot), { idle: 200, running: 330 });
+});
+
+test('activity timing stays unknown across queries without a finish time or deadline', (t) => {
+  let now = endMs;
+  t.mock.method(Date, 'now', () => now);
+  const snapshot = { last_event_at: secondsBeforeTimeout(12), recent_activities: [bash(45)] };
+  const legacy = { ...job, finished_at: undefined };
+  assertActivity(timeoutRecovery(legacy, snapshot), { idle: null });
+  now += 600_000;
+  const recovery = timeoutRecovery(legacy, snapshot);
+  assertActivity(recovery, { idle: null });
+  assert.deepEqual(recovery, timeoutRecovery({ ...legacy, hard_deadline_at: 'invalid' }, snapshot));
+  assert.match(recovery.note, /Activity timing unavailable at timeout/);
+});
+
+test('timeout activity uses final status metadata when the job has no finish time', () =>
+  withTempWorkspace(({ home }) => {
+    const persisted = {
+      ...job,
+      finished_at: undefined,
+      result_file: path.join(home, 'job.result.md'),
+      progress_file: path.join(home, 'job.progress.json'),
+    };
+    const snapshot = { last_event_at: secondsBeforeTimeout(170), recent_activities: [bash(300)] };
+    fs.writeFileSync(persisted.progress_file, JSON.stringify(snapshot));
+    fs.writeFileSync(
+      persisted.result_file + '.status.json',
+      JSON.stringify({ status: job.status, reason: job.reason, finished_at: job.finished_at })
+    );
+    const withFinish = { ...persisted, finished_at: secondsBeforeTimeout(10) };
+    for (const [record, offset] of [
+      [persisted, 0],
+      [withFinish, 10],
+    ]) {
+      const expected = { idle: 170 - offset, running: 300 - offset, active: true };
+      assertActivity(diagnosticPacket(record).recovery, expected);
+      assertActivity(readTerminalObservation(record, job.status).recovery, expected);
+    }
+  }));
+
+test('future activity timestamps clamp to zero with a known timeout time', () => {
   const snapshot = {
     last_event_at: secondsBeforeTimeout(-1),
     recent_activities: [bash(-1)],
   };
-  for (const finished_at of [undefined, 'invalid']) {
-    assertActivity(timeoutRecovery({ ...job, finished_at }, snapshot), {
-      idle: 0,
-      running: 0,
-      active: true,
-    });
-  }
+  assertActivity(timeoutRecovery(job, snapshot), { idle: 0, running: 0, active: true });
 });
 
 test('terminal observe and diagnostics read persisted activity and respect the 120m ceiling', () =>
@@ -213,6 +267,47 @@ test('terminal observe and diagnostics read persisted activity and respect the 1
     assertActivity(timeoutRecovery(atCeiling, snapshot), { idle: 12, active: true });
   }));
 
+test('oversized terminal observations retain the timeout recovery within 8 KiB', () =>
+  withTempWorkspace(({ home }) => {
+    const persisted = {
+      ...job,
+      timeout: '120m',
+      progress_file: path.join(home, 'job.progress.json'),
+      result_file: path.join(home, 'job.result.md'),
+    };
+    const touched_files = Array.from({ length: 250 }, (_, i) => `${i}/${'文件/'.repeat(60)}`);
+    const native = Object.fromEntries(touched_files.map((file, i) => [`change_${i}`, file]));
+    fs.writeFileSync(
+      persisted.progress_file,
+      JSON.stringify({
+        last_event_at: secondsBeforeTimeout(12),
+        recent_activities: [bash(45)],
+        touched_files,
+      })
+    );
+    const expected = readTerminalObservation(persisted, job.status);
+    const oversized = { ...expected, touched_files, native };
+    const observed = readTerminalObservation({ ...persisted, native }, job.status);
+    const pruned = boundSnapshot(oversized);
+    const minimal = boundSnapshot({ ...oversized, details: { metadata: native } });
+
+    assertActivity(expected.recovery, { idle: 12, running: 45, active: true });
+    assert.deepEqual(observed.recovery, expected.recovery);
+    assert.deepEqual(pruned.recovery, expected.recovery);
+    assert.deepEqual(pruned.collection, expected.collection);
+    assert.equal(minimal.collection, undefined);
+    for (const snapshot of [observed, pruned, minimal]) {
+      assert.ok(Buffer.byteLength(JSON.stringify(snapshot) + '\n', 'utf8') <= 8192);
+      assert.equal(snapshot.truncated, true);
+      assert.equal(snapshot.details_truncated, true);
+      assert.equal(snapshot.reason, 'hard_timeout');
+      assert.equal(snapshot.summary, expected.summary);
+      assertActivity(snapshot.recovery, { idle: 12, running: 45, active: true });
+      assert.equal(snapshot.recovery.suggested_timeout, '120m');
+      assert.equal(snapshot.recovery.at_timeout_ceiling, true);
+    }
+  }));
+
 test('terminal timeout summaries distinguish silence, a stalled tool and absent events', () =>
   withTempWorkspace(({ home }) => {
     const persisted = {
@@ -221,18 +316,20 @@ test('terminal timeout summaries distinguish silence, a stalled tool and absent 
       result_file: path.join(home, 'job.result.md'),
     };
     const cases = [
-      [{ last_event_at: secondsBeforeTimeout(181) }, /No activity for 181s before timeout/],
+      [
+        { last_event_at: secondsBeforeTimeout(181) },
+        /No activity for 181s before timeout\. Check for a stall/,
+      ],
       [
         { last_event_at: secondsBeforeTimeout(12), recent_activities: [bash(780)] },
-        /single tool call was running for 780s/,
+        /single tool call was running for 780s.*Check for a stall/,
       ],
-      [{}, /No activity events recorded before timeout/],
+      [{}, /Activity timing unavailable at timeout/],
     ];
     for (const [snapshot, message] of cases) {
       fs.writeFileSync(persisted.progress_file, JSON.stringify(snapshot));
       const observed = readTerminalObservation(persisted, 'attention');
       assert.match(observed.summary, message);
-      assert.match(observed.summary, /Check for a stall/);
       assert.match(observed.summary, /Ask the user whether to continue/);
     }
   }));
@@ -280,27 +377,45 @@ test('observe reports activity persisted by a real worker hard timeout with the 
         ({ tool, status }) => tool === 'read_file' && status === 'done'
       )
     );
-    const idle = Math.max(0, Math.floor((Date.parse(observed.finished_at) - lastEventMs) / 1000));
+    const deadlineMs = Date.parse(findJob(id, repo).hard_deadline_at);
+    assert.ok(Number.isFinite(deadlineMs));
+    const timeoutMs = Math.min(Date.parse(observed.finished_at), deadlineMs);
+    const idle = Math.max(0, Math.floor((timeoutMs - lastEventMs) / 1000));
     assertActivity(observed.recovery, { idle, active: true });
     assert.equal(observed.recovery.phase, 'investigating');
   }));
 
-test('Flow timeout recovery shares activity facts and treats stage records as stages', () => {
-  const flow = {
-    ...job,
-    id: 'flow-timeout',
-    target: 'flow',
-    status: 'error',
-    conversation_id: null,
-  };
-  const stage = { ...bash(780), tool: 'draft:analyze' };
-  const recovery = timeoutRecovery(flow, {
-    phase: 'draft',
-    last_event_at: secondsBeforeTimeout(12),
-    recent_activities: [stage],
-  });
-  assertActivity(recovery, { idle: 12, active: true });
-  assert.equal(recovery.continue, 'cospan flow continue flow-timeout --timeout 120m');
-  assert.match(recovery.note, /while active \(phase: draft, last event 12s earlier\)/);
-  assert.match(recovery.note, /ask the user whether to resume or rerun/);
-});
+test('Flow timeout recovery and observe describe only the parent stage activity', () =>
+  withTempWorkspace(({ home }) => {
+    const flow = {
+      ...job,
+      id: 'flow-timeout',
+      target: 'flow',
+      status: 'error',
+      conversation_id: null,
+      progress_file: path.join(home, 'flow.progress.json'),
+      result_file: path.join(home, 'flow.result.md'),
+    };
+    const stage = { ...bash(780), tool: 'draft:analyze' };
+    const cases = [
+      [12, true, /recent stage activity \(phase: draft, last stage event 12s earlier\)/],
+      [360, false, /No stage transition for 360s before timeout/],
+    ];
+    for (const [idle, active, message] of cases) {
+      const snapshot = {
+        phase: 'draft',
+        last_event_at: secondsBeforeTimeout(idle),
+        recent_activities: [stage],
+      };
+      fs.writeFileSync(flow.progress_file, JSON.stringify(snapshot));
+      const { recovery, summary } = readTerminalObservation(flow, flow.status);
+      assertActivity(recovery, { idle, active });
+      assert.equal(recovery.continue, 'cospan flow continue flow-timeout --timeout 120m');
+      for (const text of [recovery.note, summary]) {
+        assert.match(text, message);
+        assert.match(text, /child jobs.*cospan flow trace flow-timeout/);
+        assert.match(text, /ask the user whether to resume or rerun/);
+        assert.doesNotMatch(text, /stall|blockage/);
+      }
+    }
+  }));

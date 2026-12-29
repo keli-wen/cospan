@@ -16,6 +16,7 @@ import {
   liveJobOutcome,
   loadState,
   readFinalStatusMeta,
+  reconciledWorkerAlive,
   recheckWorker,
   repoRoot,
   sameWorker,
@@ -142,8 +143,7 @@ function extractFlowSummary(job, familyEntry) {
 const terminalCards = new Map();
 const terminalStatuses = new Set(['done', 'error', 'canceled', 'attention']);
 
-function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry) {
-  const outcome = liveJobOutcome(job);
+function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry, outcome) {
   const { status } = outcome;
   const finished = outcome.finished_at || job.finished_at || null;
   const cacheKey = familyEntry.trajectory_dir + '/' + job.id;
@@ -168,6 +168,7 @@ function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry) {
   const callerSession = callerSessionFor(job);
   return {
     ...card.item,
+    can_cancel: status === 'running' || reconciledWorkerAlive(job, outcome),
     caller_session_id: callerSession,
     ...extractFlowSummary(job, familyEntry),
     caller_match: Boolean(normalizedCallerSessionId && callerSession === normalizedCallerSessionId),
@@ -278,7 +279,7 @@ export function listWorkspaceBoard(workspaceInput, options = {}) {
   const remaining = Math.max(0, recent.length - end - Number(focusIndex >= end));
   const jobs = [...running, ...page].flatMap((g) =>
     g.members.map(({ job, entry }) => {
-      const item = buildBoardJobItem(job, caller, entry);
+      const item = buildBoardJobItem(job, caller, entry, liveJobOutcome(job));
       if (job.flow_id && g.owner) item.flow_owner_root = g.owner;
       if (job.id === g.id && sessionOnly) item.caller_match = true;
       return item;
@@ -327,13 +328,15 @@ export function readBoardJobDetail(workspaceInput, jobId) {
     };
   }
   const { job: rawJob, entry } = found;
-  const item = buildBoardJobItem(rawJob, null, entry);
+  const outcome = liveJobOutcome(rawJob);
+  const item = buildBoardJobItem(rawJob, null, entry, outcome);
   const spec = readJsonSafe(rawJob.spec_file);
   const progress = sanitizeProgressDetail(readJsonSafe(rawJob.progress_file));
   const promptEx = excerpt(extractCleanTaskPrompt(spec?.prompt || ''), PROMPT_DETAIL_BYTES);
   const resultEx = readHeadBounded(rawJob.result_file, RESULT_MAX_BYTES);
   const enrichedRaw = {
     ...rawJob,
+    ...outcome,
     status: item.status,
     finished_at: item.finished_at,
     reason: item.reason,

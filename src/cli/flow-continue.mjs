@@ -4,11 +4,11 @@ import { planResume } from '../runtime/flow/checkpoint.mjs';
 import { atomicJSON, readTextRetry, replaceFile } from '../runtime/jobs/state-lock.mjs';
 import {
   liveJobOutcome,
+  reconciledWorkerAlive,
   repoRoot,
   resolveJob,
   sameWorker,
   updateState,
-  workerAlive,
 } from '../runtime/jobs/store.mjs';
 import { hasRunningDescendants } from '../runtime/jobs/tree.mjs';
 import { spawnDetachedWorkerProcess } from '../runtime/jobs/worker-shared.mjs';
@@ -57,6 +57,7 @@ function relaunch(job, spec, foreground) {
     status: 'running',
     started_at: new Date().toISOString(),
     timeout: spec.timeout,
+    startup_log_offset: fs.statSync(job.log_file, { throwIfNoEntry: false })?.size ?? 0,
     worker_identity: null,
     pid: process.pid,
   };
@@ -91,13 +92,12 @@ export function continueFlow(opts) {
   if (job.target !== 'flow') die(`job "${job.id}" is not a flow`);
   const outcome = liveJobOutcome(job);
   const { status } = outcome;
-  const reconciling = outcome.worker_reconciled || job.worker_reconciled;
   if (
     status === 'running' ||
-    (reconciling && workerAlive(job)) ||
+    reconciledWorkerAlive(job, outcome) ||
     hasRunningDescendants(job.id, root)
   ) {
-    die(`flow "${job.id}" is still running; wait for it or cancel it first`);
+    die(`flow "${job.id}" is still running; wait for it or run \`cospan cancel ${job.id}\` first`);
   }
   const spec = JSON.parse(readTextRetry(job.spec_file));
   if (

@@ -186,16 +186,14 @@ function terminalJobOutcome(job) {
   return TERMINAL_STATUSES.has(final?.status) ? final : null;
 }
 
-function hasStartupActivity(job) {
-  return [job.log_file, job.progress_file, job.events_file].some((file) => {
-    if (!file) return false;
-    try {
-      return fs.statSync(file, { throwIfNoEntry: false })?.size > 0;
-    } catch (error) {
-      // A sharing violation or another read error does not establish an empty artifact.
-      return error.code !== 'ENOTDIR';
-    }
-  });
+function hasArtifactActivity(file, offset = 0) {
+  if (!file) return false;
+  try {
+    return fs.statSync(file, { throwIfNoEntry: false })?.size > offset;
+  } catch (error) {
+    // A sharing violation or another read error does not establish an empty artifact.
+    return error.code !== 'ENOTDIR';
+  }
 }
 
 function workerError(reason, error, endMs) {
@@ -214,7 +212,9 @@ function startupFailure(job, now) {
     now >= end &&
     job.worker_identity === null &&
     !job.worker_started_at &&
-    !hasStartupActivity(job)
+    !hasArtifactActivity(job.log_file, job.startup_log_offset) &&
+    !hasArtifactActivity(job.progress_file) &&
+    !hasArtifactActivity(job.events_file)
   ) {
     return workerError('worker_startup_failed', 'Worker did not publish startup or activity.', end);
   }
@@ -273,6 +273,10 @@ export function workerAlive(job, inspection) {
   return Boolean(job) && (inspection === undefined ? inspectWorker(job) : inspection) === null;
 }
 
+export function reconciledWorkerAlive(job, outcome = job) {
+  return Boolean(job.worker_reconciled || outcome.worker_reconciled) && workerAlive(job);
+}
+
 export function cancellationJobOutcome(job, inspection) {
   const terminal = terminalJobOutcome(job);
   if (terminal && !job.worker_reconciled) return terminal;
@@ -295,10 +299,12 @@ export function liveJobOutcome(job, inspection) {
   const terminal = terminalJobOutcome(job);
   if (terminal) return terminal;
   const evidence = inspection === undefined ? inspectWorker(job) : inspection;
+  if (evidence === 'exited' && !job.spec_file && fileExistsRetry(job.result_file)) {
+    return { status: 'done' };
+  }
   const failure = workerFailure(job, evidence);
   if (failure) return failure;
-  if (evidence !== 'exited') return { status: 'running' };
-  return { status: !job.spec_file && fileExistsRetry(job.result_file) ? 'done' : 'crashed' };
+  return { status: evidence === 'exited' ? 'crashed' : 'running' };
 }
 
 export function recordedJobStatus(job) {

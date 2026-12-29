@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
-import { readObservation } from '../../src/runtime/jobs/diagnostics.mjs';
+import { diagnosticPacket, readObservation } from '../../src/runtime/jobs/diagnostics.mjs';
 import {
   finishJob,
   liveJobOutcome,
@@ -19,8 +19,13 @@ import {
 import { requestSafeJobCancellation } from '../../src/runtime/jobs/tree.mjs';
 import { buildJobArtifactPaths } from '../../src/runtime/jobs/worker-shared.mjs';
 import { startSidecarServer } from '../../src/hosts/sidebar/sidecar-server.mjs';
-import { deleteBoardJob, listWorkspaceBoard } from '../../src/hosts/sidebar/state.mjs';
+import {
+  deleteBoardJob,
+  listWorkspaceBoard,
+  readBoardJobDetail,
+} from '../../src/hosts/sidebar/state.mjs';
 import { listGlobalRepos } from '../../src/hosts/sidebar/global-index.mjs';
+import { settle, withBoardDom } from '../helpers/board-dom.mjs';
 import { runCospanInHome, seedTrajectory, withTempWorkspace } from '../helpers/sidebar.mjs';
 import { spawnTracked, WIN_ONLY } from '../helpers/windows.mjs';
 
@@ -124,6 +129,126 @@ test('recorded deadline takes priority; fallback and teardown grace bound stalle
     assert.equal(workerAlive(expired), true, 'a reporting worker can still be exiting');
     seedTrajectory(repo, [{ ...expired, status: 'done' }]);
     assert.equal(listWorkspaceBoard(repo).jobs[0].finished_at, finished.finished_at);
+  }));
+
+test('continue and restart require canceling a reconciled worker that is still alive', () =>
+  withTempWorkspace(({ repo, home }) => {
+    const job = seedJob(repo, 'overdue-source', { conversation_id: 'resumable-session' });
+    fs.writeFileSync(
+      job.spec_file,
+      JSON.stringify({ cwd: repo, target: 'codex', prompt: 'retry' })
+    );
+    const outcome = liveJobOutcome(job);
+    assert.equal(outcome.reason, 'worker_startup_failed');
+    for (const source of [job, { ...job, ...outcome }]) {
+      const state = seedTrajectory(repo, [source]);
+      const original = fs.readFileSync(state, 'utf8');
+      for (const args of [
+        ['continue', '--id', job.id, '--prompt', 'retry'],
+        ['continue', '--last', '--prompt', 'retry'],
+        ['restart', job.id, '--json'],
+      ]) {
+        const call = runCospanInHome(args, { cwd: repo, home });
+        assert.equal(call.code, 1, call.stderr + call.stdout);
+        assert.match(call.stderr, /cospan cancel overdue-source/);
+      }
+      const observed = runCospanInHome(['observe', job.id], { cwd: repo, home });
+      assert.equal(observed.code, 3, observed.stderr);
+      for (const { recovery } of [JSON.parse(observed.stdout), diagnosticPacket(source)]) {
+        assert.equal(recovery.cancel, `cospan cancel ${job.id}`);
+        assert.equal(recovery.continue, null);
+        assert.equal(recovery.restart, null);
+      }
+      assert.equal(fs.readFileSync(state, 'utf8'), original);
+    }
+    const { recovery } = diagnosticPacket({ ...job, ...outcome, pid: null });
+    assert.match(recovery.continue, /cospan continue --id overdue-source/);
+    assert.equal(recovery.restart, 'cospan restart overdue-source');
+  }));
+
+test('an exited legacy worker with a result stays done after its deadline', (t) =>
+  withTempWorkspace(({ repo, home }) => {
+    const started = Date.now() - 2000;
+    const job = seedJob(repo, 'legacy-result', {
+      pid: null,
+      started_at: iso(started),
+      worker_identity: undefined,
+      spec_file: undefined,
+      timeout: '10s',
+    });
+    fs.writeFileSync(job.result_file, 'Legacy result\n');
+    assert.equal(liveJobStatus(job), 'done');
+    t.mock.method(Date, 'now', () => started + 11_000 + TEARDOWN_BUFFER_MS);
+    assert.equal(liveJobStatus(job), 'done');
+
+    // The CLI subprocess also sees a record whose deadline and grace have expired.
+    seedTrajectory(repo, [{ ...job, started_at: iso(started - TEARDOWN_BUFFER_MS - 11_000) }]);
+    const result = runCospanInHome(['result', job.id], { cwd: repo, home });
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, /Legacy result/);
+  }));
+
+test('sidebar cards and Flow pages keep cancel visible until the reconciled worker exits', () =>
+  withTempWorkspace(async ({ repo }) => {
+    const { child, exited } = spawnTracked(process.execPath, ['-e', 'setInterval(() => {}, 50)'], {
+      windowsHide: true,
+    });
+    try {
+      const fields = { pid: child.pid, caller_session_id: 's' };
+      const job = seedJob(repo, 'source', fields);
+      const flow = seedJob(repo, 'flow-source', { ...fields, target: 'flow' });
+      seedTrajectory(repo, [job, flow]);
+      const options = { callerSessionId: 's' };
+      await withBoardDom(async ({ CospanBoard, container }) => {
+        const board = CospanBoard.mount(container, {
+          getInitialState: () => ({ sessionId: 's' }),
+          fetchRepos: async () => listGlobalRepos([repo], options),
+          fetchBoard: async (query) => listWorkspaceBoard(repo, { ...options, ...query }),
+          fetchDetail: async (id) => readBoardJobDetail(repo, id),
+          deleteJob: async (id) => deleteBoardJob(repo, id),
+        });
+        try {
+          await settle();
+          assert.equal(
+            readBoardJobDetail(repo, job.id).diagnostics.recovery.cancel,
+            'cospan cancel source'
+          );
+          assert.ok(
+            listWorkspaceBoard(repo).jobs.every((j) => j.status === 'error' && j.can_cancel)
+          );
+          assert.equal(deleteBoardJob(repo, flow.id).status, 'running');
+          container.querySelector('[data-kind="job"] .cospan-task-summary').click();
+          await settle();
+          const hidden = (name) => container.querySelector(`.cospan-${name}-btn`).hidden;
+          assert.equal(hidden('cancel'), false);
+          assert.equal(hidden('delete'), true);
+          assert.equal(hidden('continue'), true);
+
+          board.openFlow(flow.id);
+          await settle();
+          assert.ok(container.querySelector('.fp-head .fp-stop.is-danger'));
+          assert.equal(container.querySelector('.fp-head .fp-stop.is-quiet'), null);
+          child.kill();
+          await exited;
+          await board.refresh();
+          await settle();
+          assert.equal(container.querySelector('.fp-head .fp-stop.is-danger'), null);
+          assert.ok(container.querySelector('.fp-head .fp-stop.is-quiet'));
+          assert.ok(
+            listWorkspaceBoard(repo).jobs.every((j) => j.status === 'error' && !j.can_cancel)
+          );
+          container.querySelector('.fp-back').click();
+          assert.equal(hidden('cancel'), true);
+          assert.equal(hidden('delete'), false);
+          assert.equal(hidden('continue'), false);
+        } finally {
+          board.destroy();
+        }
+      });
+    } finally {
+      child.kill();
+      await exited;
+    }
   }));
 
 test('CLI cancel persists orphan errors and removes cancellation markers', () =>

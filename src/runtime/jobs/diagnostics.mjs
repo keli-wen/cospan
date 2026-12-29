@@ -8,7 +8,15 @@ import {
   MAX_BACKGROUND_MS,
   MAX_BACKGROUND_TIMEOUT,
 } from './contract.mjs';
-import { findJob, liveJobOutcome, readFinalStatusMeta, repoRoot, resolveJob } from './store.mjs';
+import {
+  findJob,
+  liveJobOutcome,
+  liveJobStatus,
+  readFinalStatusMeta,
+  reconciledWorkerAlive,
+  repoRoot,
+  resolveJob,
+} from './store.mjs';
 import { fileExistsRetry, readTextRetry } from './state-lock.mjs';
 import { writeOutputFile } from '../file-io.mjs';
 
@@ -195,15 +203,18 @@ export function diagnosticPacket(job, status) {
     model: job.model || null,
     effort: job.effort || null,
     ...(job.native ? { native: job.native } : {}),
-    recovery: buildRecoveryHint(job),
+    recovery: reconciledWorkerAlive(job)
+      ? {
+          cancel: `cospan cancel ${job.id}`,
+          continue: null,
+          restart: null,
+          note: 'The worker is still running. Cancel it before resuming or restarting.',
+        }
+      : buildRecoveryHint(job),
   };
 }
 
-export function readObservation(job, status) {
-  if (status === undefined) {
-    job = { ...job, ...liveJobOutcome(job) };
-    status = job.status;
-  }
+export function readObservation(job, status = liveJobStatus(job)) {
   let snapshot = {
     recent_activities: [],
     latest_text: null,
@@ -213,9 +224,6 @@ export function readObservation(job, status) {
   try {
     snapshot = JSON.parse(readTextRetry(job.progress_file));
   } catch {}
-  const now = Date.now();
-  const finished = Date.parse(job.finished_at);
-  const end = status !== 'running' && Number.isFinite(finished) ? finished : now;
   return boundSnapshot({
     ...snapshot,
     job_id: job.id,
@@ -223,14 +231,24 @@ export function readObservation(job, status) {
     readonly: Boolean(job.readonly),
     status,
     started_at: job.started_at,
-    observed_at: new Date(now).toISOString(),
-    elapsed_seconds: elapsedSeconds(job.started_at, end),
+    ...observationTiming(job, status),
     details: {
       raw_output: job.events_file || null,
       diagnostics: job.log_file,
       result: job.result_file,
     },
   });
+}
+
+function observationTiming(job, status) {
+  const finishedAt =
+    status === 'running' ? null : job.finished_at || liveJobOutcome(job).finished_at;
+  const finished = Date.parse(finishedAt);
+  const now = Date.now();
+  return {
+    observed_at: new Date(now).toISOString(),
+    elapsed_seconds: elapsedSeconds(job.started_at, Number.isFinite(finished) ? finished : now),
+  };
 }
 
 function elapsedSeconds(startedAt, end) {
@@ -262,7 +280,7 @@ function attachNonDoneObservationFields(snapshot, job, final, status) {
   const packet = diagnosticPacket({ ...job, ...final, status, reason }, status);
   Object.assign(snapshot, {
     reason,
-    summary: job.error || nonDoneSummary(status, reason),
+    summary: nonDoneSummary(status, reason),
     conversation_id: job.conversation_id || null,
     model: job.model || null,
     effort: job.effort || null,
@@ -308,6 +326,9 @@ export function readTerminalObservation(job, status) {
   };
   if (status !== 'done') {
     attachNonDoneObservationFields(snapshot, job, final, status);
+    if (job.worker_reconciled && job.error && !isTimeoutReason(snapshot.reason)) {
+      snapshot.summary = job.error;
+    }
   }
   return boundSnapshot(snapshot);
 }

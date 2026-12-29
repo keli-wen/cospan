@@ -123,6 +123,37 @@ test('Pi failures from exit-zero streams surface in job results', (t) => {
   }
 });
 
+test('Pi session write failures keep only a previously saved conversation ID', (t) => {
+  const { run } = setup(t);
+  const sent = run(['send', '--to', 'pi', '--json', '--prompt', 'Start a session']);
+  assert.equal(sent.code, 0, sent.stderr);
+  const { job_id: savedJob } = JSON.parse(sent.stdout);
+  const saved = run(['wait', savedJob, '--timeout', '25s']);
+  assert.equal(saved.code, 0, saved.stdout + saved.stderr);
+  const savedId = /interactive_resume: pi --session ([a-f0-9-]+)/.exec(saved.stdout)?.[1];
+  assert.ok(savedId, saved.stdout);
+
+  for (const [args, expectedId] of [
+    [['send', '--to', 'pi'], null],
+    [['continue', '--id', savedJob], savedId],
+  ]) {
+    const failed = run([...args, '--json', '--prompt', 'Write fails'], {
+      env: { FAKE_PI_FAIL: 'session-write' },
+    });
+    assert.equal(failed.code, 0, failed.stderr);
+    const { job_id: id } = JSON.parse(failed.stdout);
+    const wait = run(['wait', id, '--timeout', '25s']);
+    assert.equal(wait.code, 3, wait.stdout + wait.stderr);
+    assert.match(wait.stdout, /EACCES/);
+    const observe = run(['observe', id]);
+    assert.equal(observe.code, 3, observe.stdout + observe.stderr);
+    const snapshot = JSON.parse(observe.stdout);
+    assert.equal(snapshot.conversation_id, expectedId);
+    if (expectedId) assert.match(snapshot.recovery.continue, /cospan continue --id/);
+    else assert.equal(snapshot.recovery.continue, null);
+  }
+});
+
 test('Pi timeouts offer continuation only after a saved session is confirmed or resumed', (t) => {
   const { run } = setup(t);
   const timeoutArgs = ['--timeout', '3s', '--json', '--prompt', 'Timeout Pi'];

@@ -60,6 +60,7 @@ const model = flags.get('--model') ?? 'inherit';
 const thinking = flags.get('--thinking') ?? 'inherit';
 const tools = flags.get('--tools') ?? 'default';
 const failMode = process.env.FAKE_PI_FAIL;
+const sessionWriteFailed = failMode === 'session-write';
 const cwd = process.cwd();
 
 if (!noSession) emit('session', { version: 3, id, timestamp: new Date().toISOString(), cwd });
@@ -76,8 +77,10 @@ if (pidFile) {
   await setTimeout(30_000);
 }
 
-emitTool('read', 'README.md');
-if (tools === 'default') emitTool('write', 'created.txt');
+if (!sessionWriteFailed) {
+  emitTool('read', 'README.md');
+  if (tools === 'default') emitTool('write', 'created.txt');
+}
 
 const text =
   `Status: DONE\npi_model=${model} thinking=${thinking} tools=${tools} ` +
@@ -85,7 +88,9 @@ const text =
   `no_session=${noSession} offline=${flags.has('--offline')} ` +
   `resumed=${Boolean(resume)} session=${noSession ? 'none' : id} ` +
   `cwd=${cwd}\nprompt_echo=${prompt}`;
-const errorMessage = failMode === 'provider' ? 'Pi model request failed' : undefined;
+let errorMessage;
+if (failMode === 'provider') errorMessage = 'Pi model request failed';
+if (sessionWriteFailed) errorMessage = 'EACCES: permission denied';
 const message = {
   role: 'assistant',
   content: errorMessage ? [] : [{ type: 'text', text }],
@@ -93,12 +98,14 @@ const message = {
   errorMessage,
   usage: { input: 20, output: 12, totalTokens: 32 },
 };
-emit('message_start', { message: { role: 'assistant' } });
+emit('message_start', { message: sessionWriteFailed ? message : { role: 'assistant' } });
 if (hangAt === 'assistant') await setTimeout(30_000);
 if (!errorMessage)
   emit('message_update', { assistantMessageEvent: { type: 'text_delta', delta: text } });
 emit('message_end', { message });
-emit('turn_end', { message });
-emit('agent_end', { messages: [message], willRetry: false });
+if (!sessionWriteFailed) {
+  emit('turn_end', { message });
+  emit('agent_end', { messages: [message], willRetry: false });
+}
 if (failMode === 'missing') process.stderr.write('Operation not permitted\n');
 else emit('agent_settled', { aborted: false });

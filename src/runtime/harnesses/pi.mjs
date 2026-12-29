@@ -167,12 +167,17 @@ function createPiStreamSession({ onConversation, onActivity } = {}) {
     writeStderr: outcome.noteStderr,
     acceptEvent(event) {
       tracker.touch();
-      // Pi 1.12 emits the prompt's message_end before appending it. The assistant
-      // starts after that append, and turn_end follows the assistant's append.
+      // Pi 1.12 emits message_end before appending. A normal assistant starts after
+      // the prompt append, and turn_end follows the assistant append. A failed
+      // append can itself emit synthetic assistant events.
       if (event?.type === 'session' && isSessionId(event.id)) pendingSessionId = event.id;
+      const message = event?.message;
       if (
         (event?.type === 'message_start' || event?.type === 'turn_end') &&
-        event.message?.role === 'assistant'
+        message?.role === 'assistant' &&
+        message.stopReason !== 'error' &&
+        message.stopReason !== 'aborted' &&
+        !errorText(message.errorMessage)
       ) {
         session.capture(pendingSessionId);
       }

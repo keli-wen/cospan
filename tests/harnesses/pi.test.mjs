@@ -158,8 +158,34 @@ test('Pi publishes the session only after an event that follows a persisted mess
       assert.deepEqual(ids, [], item.type);
     }
     stream.acceptEvent(confirmation);
+    assert.deepEqual(ids, ['sess-42'], confirmation.type);
     stream.acceptEvent(event('turn_end', { message: assistant('hello') }));
     assert.deepEqual(ids, ['sess-42']);
+  }
+});
+
+test('Pi failure assistant events do not confirm a new session', () => {
+  for (const [fields, endsTurn] of [
+    [{ stopReason: 'error', errorMessage: 'EACCES: permission denied' }, false],
+    [{ stopReason: 'error' }, true],
+    [{ stopReason: 'aborted' }, true],
+    [{ errorMessage: 'EACCES: permission denied' }, true],
+  ]) {
+    const ids = [];
+    const stream = piAdapter.createStreamSession({ onConversation: (id) => ids.push(id) });
+    const message = assistant('', fields);
+    for (const item of [
+      event('session', { id: 'sess-42' }),
+      event('message_end', { message: { role: 'user', content: 'hello' } }),
+      event('message_start', { message }),
+      event('message_end', { message }),
+      ...(endsTurn ? [event('turn_end', { message })] : []),
+      settled,
+    ]) {
+      stream.acceptEvent(item);
+      assert.deepEqual(ids, [], item.type);
+    }
+    assert.equal(stream.finalize(0).reason, 'target_error');
   }
 });
 

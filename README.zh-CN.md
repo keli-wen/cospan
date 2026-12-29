@@ -17,9 +17,12 @@
 
 <p align="center"><a href="#安装"><b>安装</b></a> · <a href="#常见用法"><b>常见用法</b></a> · <a href="#cospan-flow"><b>cospan-flow</b></a> · <a href="#底层机制"><b>底层机制</b></a> · <a href="#与同类方案对比"><b>方案对比</b></a> · <a href="#faq"><b>FAQ</b></a></p>
 
-## 40 秒演示
+## 视频演示
 
-https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
+|                                  Cospan Intro                                   |                                   Cospan Flow                                   |
+| :-----------------------------------------------------------------------------: | :-----------------------------------------------------------------------------: |
+| https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20 | https://github.com/user-attachments/assets/81524eca-1109-4656-b9af-a20691b9e862 |
+|                              [委派任务](#常见用法)                              |                           [运行工作流](#cospan-flow)                            |
 
 ## 安装
 

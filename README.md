@@ -17,9 +17,12 @@ A zero-dependency CLI, native host plugin, and stdio MCP server for background a
 
 <p align="center"><a href="#install"><b>Install</b></a> · <a href="#usage"><b>Usage</b></a> · <a href="#cospan-flow"><b>cospan-flow</b></a> · <a href="#how-it-works"><b>How It Works</b></a> · <a href="#how-cospan-compares"><b>Compare</b></a> · <a href="#faq"><b>FAQ</b></a></p>
 
-## 40s Demo
+## Demos
 
-https://github.com/user-attachments/assets/f51a33fc-486c-479c-95d5-3cf35a1aeab1
+|                                  Cospan Intro                                   |                                   Cospan Flow                                   |
+| :-----------------------------------------------------------------------------: | :-----------------------------------------------------------------------------: |
+| https://github.com/user-attachments/assets/f51a33fc-486c-479c-95d5-3cf35a1aeab1 | https://github.com/user-attachments/assets/a361d4ec-36bf-4eea-adf9-27d5c67e2b2a |
+|                            [Delegate a task](#usage)                            |                         [Run a workflow](#cospan-flow)                          |
 
 ## Install
 

@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { randomUUID } from 'node:crypto';
-import { loadJobRetentionLimit, workspaceTrajectoryDir } from '../targets/config.mjs';
+import {
+  loadEventCompactionThreshold,
+  loadJobRetentionLimit,
+  workspaceTrajectoryDir,
+} from '../targets/config.mjs';
 import { compareProcessIdentity, processIdentity, processTable } from './process-tree.mjs';
 import { sh } from './envelope.mjs';
 import { registerRepoTrajectory, resolveFamilyTrajectories } from './repo-family.mjs';
@@ -171,6 +176,7 @@ export function unlinkJobArtifacts(old) {
     old.spec_file,
     old.spec_file ? `${old.spec_file}.cancel` : null,
     old.events_file,
+    old.events_file ? `${old.events_file}.gz` : null,
     old.progress_file,
     old.result_file,
     old.result_file ? `${old.result_file}.status.json` : null,
@@ -205,13 +211,7 @@ function terminalCompletedSeq(job) {
   return 0;
 }
 
-function pruneOldJobs(state, limit) {
-  const { jobs } = state;
-  if (!Array.isArray(jobs)) {
-    state.jobs = [];
-    return [];
-  }
-  if (limit === 0 || jobs.length <= limit) return [];
+function sortedTerminalJobs(jobs) {
   const terminal = [];
   for (let i = 0; i < jobs.length; i++) {
     if (recordedJobStatus(jobs[i]) !== 'running') {
@@ -223,19 +223,63 @@ function pruneOldJobs(state, limit) {
       });
     }
   }
-  if (terminal.length <= limit) return [];
   terminal.sort((a, b) => a.completedMs - b.completedMs || a.seq - b.seq || a.idx - b.idx);
+  return terminal;
+}
+
+function pruneOldJobs(state, limit) {
+  const { jobs } = state;
+  if (!Array.isArray(jobs)) {
+    state.jobs = [];
+    return [];
+  }
+  if (limit === 0 || jobs.length <= limit) return [];
+  const terminal = sortedTerminalJobs(jobs);
+  if (terminal.length <= limit) return [];
   const evictable = terminal.slice(0, terminal.length - limit).map((e) => e.job);
   const evictedIds = new Set(evictable.map((j) => j.id));
   state.jobs = jobs.filter((j) => !evictedIds.has(j.id));
   return evictable;
 }
 
+function collectCompactableJobs(state, compactAfter) {
+  const { jobs } = state;
+  if (compactAfter === 0 || !Array.isArray(jobs) || jobs.length <= compactAfter) return [];
+  const terminal = sortedTerminalJobs(jobs);
+  if (terminal.length <= compactAfter) return [];
+  return terminal
+    .slice(0, terminal.length - compactAfter)
+    .map((e) => e.job)
+    .filter((j) => j.events_file && (TERMINAL_STATUSES.has(j.status) || !pidAlive(j.pid)));
+}
+
+export function compactJobEventsFile(eventsFile) {
+  if (!eventsFile || !fileExistsRetry(eventsFile)) return false;
+  const gzFile = `${eventsFile}.gz`;
+  const tmpFile = `${gzFile}.tmp-${process.pid}`;
+  try {
+    const raw = fs.readFileSync(eventsFile);
+    const compressed = zlib.gzipSync(raw);
+    fs.writeFileSync(tmpFile, compressed);
+    replaceFile(tmpFile, gzFile);
+  } catch {
+    try {
+      fs.unlinkSync(tmpFile);
+    } catch {}
+    return false;
+  }
+  try {
+    fs.unlinkSync(eventsFile);
+  } catch {}
+  return true;
+}
+
 export function updateTrajectoryState(trajDir, mutator, onRollback) {
   fs.mkdirSync(path.join(trajDir, 'jobs'), { recursive: true });
   const lock = path.join(trajDir, 'state.lock');
   const file = path.join(trajDir, 'state.json');
-  return withStateLock(lock, () => {
+  let toCompact = [];
+  const result = withStateLock(lock, () => {
     let state = { jobs: [], sessions: {} };
     try {
       const parsed = JSON.parse(readTextRetry(file));
@@ -248,11 +292,12 @@ export function updateTrajectoryState(trajDir, mutator, onRollback) {
     }
     state.jobs ||= [];
     state.sessions ||= {};
-    let result;
+    let res;
     let evicted;
     try {
-      result = mutator(state);
+      res = mutator(state);
       evicted = pruneOldJobs(state, loadJobRetentionLimit(trajDir));
+      toCompact = collectCompactableJobs(state, loadEventCompactionThreshold(trajDir));
       const tmp = `${file}.tmp-${process.pid}`;
       fs.writeFileSync(tmp, JSON.stringify(state, null, 2) + '\n');
       replaceFile(tmp, file);
@@ -262,8 +307,10 @@ export function updateTrajectoryState(trajDir, mutator, onRollback) {
       throw error;
     }
     for (const job of evicted) unlinkJobArtifacts(job);
-    return result;
+    return res;
   });
+  for (const job of toCompact) compactJobEventsFile(job.events_file);
+  return result;
 }
 
 export function updateState(mutator, root = repoRoot(), onRollback) {

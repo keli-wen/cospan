@@ -22,6 +22,7 @@ import {
   validateJsonSchema,
   validateSchemaDefinition,
 } from './schema.mjs';
+import { recallFlowClaudeMemContext } from '../claude-mem.mjs';
 import { recordTraceStep } from './trace.mjs';
 import { REFINE_TURN, hydrateSession, saveTurn } from './checkpoint.mjs';
 
@@ -402,6 +403,20 @@ function checkpointForTurn(ctx, preset, callOpts, resolved) {
       });
 }
 
+async function maybeRecallClaudeMemPrompt(preset, callOpts, resolved, textInput) {
+  const memCfg = callOpts.claudeMem?.enabled === true ? callOpts.claudeMem : preset.claudeMem;
+  if (memCfg?.enabled !== true) return textInput;
+  const memContext = await recallFlowClaudeMemContext({
+    ...memCfg,
+    query: textInput,
+    workspaceDir: resolved.cwd,
+    signal: callOpts.signal,
+  });
+  return memContext
+    ? `${textInput}\n\n## Claude-Mem context (project-isolated)\n${memContext}`
+    : textInput;
+}
+
 export async function runAgentTurn(preset, taskPrompt, callOpts = {}) {
   const ctx = ensureFlowContext();
   assertFlowAdmissionOpen(ctx, callOpts.signal);
@@ -422,9 +437,10 @@ export async function runAgentTurn(preset, taskPrompt, callOpts = {}) {
     : captureGitBaseline(resolved.cwd);
   publishFlowStage(ctx, { phase: resolved.stage, stepLabel: resolved.stepKey, status: 'running' });
 
+  const baseInput = await maybeRecallClaudeMemPrompt(preset, callOpts, resolved, textInput);
   const prompt = composeTurnPrompt(
     preset,
-    guidance ? `${textInput}\n\n## Host guidance\n${guidance}` : textInput,
+    guidance ? `${baseInput}\n\n## Host guidance\n${guidance}` : baseInput,
     resolved.schema,
     Boolean(resolved.priorTurn),
     callOpts.inheritInstructions

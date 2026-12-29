@@ -115,6 +115,7 @@ export function agent(spec, options = {}) {
     },
     schema: { value: schema, enumerable: true },
     role: { value: options.role || null, enumerable: true },
+    claudeMem: { value: options.claudeMem || null, enumerable: true },
   });
   return Object.freeze(preset);
 }

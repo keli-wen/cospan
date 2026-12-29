@@ -76,10 +76,13 @@ function summarizeBatchJob(job, status) {
   }
   const final = readJsonSafe(job.result_file ? `${job.result_file}.status.json` : null);
   const finishedAt = job.finished_at || final?.finished_at || null;
-  const endMs = Date.parse(finishedAt || '') || Date.now();
+  const finished = Date.parse(finishedAt);
+  const endMs = Number.isFinite(finished) ? finished : Date.now();
+  const reason = job.reason || final?.reason;
   return {
     ...base,
-    ...(job.reason ? { reason: job.reason } : {}),
+    ...(reason ? { reason } : {}),
+    ...(job.error ? { error: job.error } : {}),
     finished_at: finishedAt,
     elapsed_seconds: computeElapsedSeconds(job.started_at, endMs),
   };
@@ -172,7 +175,7 @@ function readBatchEntries(ids, rootsById, defaultRoot, missingMessage) {
     }
     if (!job) die(missingMessage(id));
     const outcome = liveJobOutcome(job);
-    if (outcome.reason) job = { ...job, ...outcome };
+    if (outcome.status !== 'running') job = { ...job, ...outcome };
     return { id, job, status: outcome.status };
   });
 }

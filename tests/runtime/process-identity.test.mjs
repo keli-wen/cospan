@@ -327,14 +327,14 @@ test('liveJobStatus rejects a reused PID but keeps the actual worker running', (
   const pid = process.pid;
   const current = processIdentity(pid);
   assert.ok(current?.born && current.born !== 'unknown', 'expected a native process identity');
-  const job = { pid, status: 'running', started_at: '2000-01-01T00:00:00Z' };
+  const job = { pid, status: 'running', started_at: new Date(Date.now() - 1000).toISOString() };
   const status = (worker_identity) => liveJobStatus({ ...job, worker_identity });
   assert.equal(status(current), 'running');
   assert.equal(status(null), 'running');
   assert.equal(status({ pid, born: 'unknown' }), 'running');
   assert.equal(status({ pid, born: '2026-09-12T21:05:00...' }), 'running');
 
-  const born = current.born.startsWith('ticks:') ? 'ticks:0' : job.started_at;
+  const born = current.born.startsWith('ticks:') ? 'ticks:0' : '2000-01-01T00:00:00Z';
   assert.equal(status({ pid, born }), 'error', 'the PID belongs to a different process');
   assert.equal(status(current), 'running', 'a stale record must not poison the live worker');
 });

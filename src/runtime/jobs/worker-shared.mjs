@@ -94,7 +94,7 @@ export function recordWorkerFailure(jobId, error, root) {
     }),
     root
   );
-  process.exitCode = JOB_EXIT_CODES[job.status] ?? 1;
+  if (job) process.exitCode = JOB_EXIT_CODES[job.status] ?? 1;
 }
 
 export async function waitForJobRecord(jobId, root, timeoutMs = 10000) {
@@ -116,12 +116,17 @@ export async function waitForJobRecord(jobId, root, timeoutMs = 10000) {
 
 export function publishWorkerStartup(jobId, root) {
   const identity = processIdentity(process.pid);
-  updateJob(
+  const job = updateJob(
     jobId,
-    { pid: process.pid, worker_identity: identity, worker_started_at: new Date().toISOString() },
+    (current) =>
+      current.pid === process.pid && current.status === 'running'
+        ? { worker_identity: identity, worker_started_at: new Date().toISOString() }
+        : {},
     root
   );
+  if (job?.pid !== process.pid || job.status !== 'running') return false;
   process.stderr.write(`[cospan] worker started ${jobId} pid=${process.pid}\n`);
+  return true;
 }
 
 export function wireWorkerCancelSignal(specFile, onAbort = null, opts = {}) {
@@ -182,9 +187,13 @@ export async function runWorkerLifecycle(
     onAbort ? () => onAbort({ job, spec, root }) : null,
     { ownerPid: spec.owner_pid || null, ownerIdentity: spec.owner_identity || null }
   );
-  publishWorkerStartup(jobId, root);
-
   try {
+    if (!publishWorkerStartup(jobId, root)) {
+      process.stderr.write(
+        `[cospan] worker startup skipped for ${jobId}: job settled or replaced\n`
+      );
+      return;
+    }
     cancelGuard.checkCancel();
     if (cancelGuard.controller.signal.aborted) {
       throw Object.assign(new Error('Execution canceled.'), { reason: 'canceled' });

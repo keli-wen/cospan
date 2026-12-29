@@ -10,7 +10,7 @@ import {
 import { readTextRetry } from '../../runtime/jobs/state-lock.mjs';
 import { resolveFamilyTrajectories } from '../../runtime/jobs/repo-family.mjs';
 import { callerSessionFor, inheritBoardSpecs } from './board-spec.mjs';
-import { workerAlive } from '../../runtime/jobs/store.mjs';
+import { liveJobStatus } from '../../runtime/jobs/store.mjs';
 
 // Cache file projections by version. An inventory drops snapshots for paths it no longer visits.
 const snapshots = new Map();
@@ -181,10 +181,6 @@ function familyRegistrations(home, visited) {
   return byTrajectory;
 }
 
-function isRunning(job) {
-  return job.status === 'running' && (!job.pid || workerAlive(job));
-}
-
 const inferredRoots = new WeakMap();
 
 function inferredRoot(jobs, trajectory) {
@@ -340,7 +336,7 @@ export function groupJobHeaders(entries) {
         group.kind = 'flow';
       }
       group.members.push({ job, entry });
-      if (isRunning(job)) group.running = true;
+      if (liveJobStatus(job) === 'running') group.running = true;
       const started = Date.parse(job.started_at) || 0;
       group.started = job.id === id ? started : group.started || started;
       group.latest = Math.max(group.latest, started, Date.parse(job.finished_at) || 0);

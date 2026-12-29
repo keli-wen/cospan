@@ -420,7 +420,9 @@ test('requestSafeJobCancellation checks processIdentity outside state.lock', () 
     assert.ok(Number.isFinite(Date.parse(stale.finished_at)));
     assert.equal(stale.cancel_requested_at, undefined);
     assert.equal(fs.existsSync(`${specFile}.cancel`), false);
-    const repeat = requestSafeJobCancellation(stale.id, workspace);
+    const repeat = requestSafeJobCancellation(stale.id, workspace, {
+      getProcessIdentity: (pid) => ({ pid, born: 'ticks:11' }),
+    });
     assert.deepEqual(repeat.job, stale);
 
     updateState((s) => {

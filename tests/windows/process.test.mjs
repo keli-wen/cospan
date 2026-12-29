@@ -254,8 +254,9 @@ test('windowsProcessTable: requests 100ns ISO-8601 via PowerShell and falls back
   assert.equal(windowsProcessTable(failingRunner), null);
 });
 
-test('PID reuse requires a distinct Windows creation time, even across WMIC fallback', () => {
+test('PID reuse requires a distinct Windows creation time, even across WMIC fallback', (t) => {
   const pid = 1234;
+  t.mock.method(process, 'kill', () => true);
   const born = '2026-09-12T21:05:00.0000000+08:00';
   const job = { pid, worker_identity: { pid, born } };
   const check = (stdout) =>

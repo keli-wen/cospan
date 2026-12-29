@@ -54,9 +54,10 @@ function packageReadme() {
       /^> \[!(TIP|NOTE|IMPORTANT|WARNING|CAUTION)\][ \t]*$/gm,
       (_, kind) => `> **${kind[0]}${kind.slice(1).toLowerCase()}:**`
     )
+    // npm renders the demo table without GitHub's inline video players.
     .replace(
-      /^(https:\/\/github\.com\/user-attachments\/assets\/\S+)[ \t]*$/gm,
-      '[▶ Watch the 40s demo video on GitHub]($1)'
+      /(\|[ \t]*)(https:\/\/github\.com\/user-attachments\/assets\/[\da-f-]+)(?=[ \t]*\|)/g,
+      '$1[▶ Watch demo]($2)'
     );
   for (const asset of [
     'logo/cospan.svg',
@@ -72,7 +73,10 @@ function packageReadme() {
     assert.ok(body.includes(raw + asset), asset);
   }
   assert.doesNotMatch(body, /^> \[!(?:TIP|NOTE|IMPORTANT|WARNING|CAUTION)\]/m);
-  assert.match(body, /\[▶ Watch the 40s demo video on GitHub\]\(https:\/\/github\.com\//);
+  const demos = body.match(
+    /\[▶ Watch demo\]\(https:\/\/github\.com\/user-attachments\/assets\/[\da-f-]+\)/g
+  );
+  assert.equal(new Set(demos).size, 2, 'Expected distinct Intro and Flow video links');
   for (const [, , url] of body.matchAll(links)) assert.match(url, /^(?:https:\/\/|#)/);
   return body;
 }

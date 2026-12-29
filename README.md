@@ -21,7 +21,7 @@ A zero-dependency CLI, native host plugin, and stdio MCP server for background a
 
 |                                  Cospan Intro                                   |                                   Cospan Flow                                   |
 | :-----------------------------------------------------------------------------: | :-----------------------------------------------------------------------------: |
-| https://github.com/user-attachments/assets/f51a33fc-486c-479c-95d5-3cf35a1aeab1 | https://github.com/user-attachments/assets/1c633698-f66d-41e5-807a-2e83a96768f0 |
+| https://github.com/user-attachments/assets/0df70946-6467-4507-859d-d007cdb9e3b6 | https://github.com/user-attachments/assets/1c633698-f66d-41e5-807a-2e83a96768f0 |
 |                            [Delegate a task](#usage)                            |                         [Run a workflow](#cospan-flow)                          |
 
 ## Install

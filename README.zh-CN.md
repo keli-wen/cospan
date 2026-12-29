@@ -21,7 +21,7 @@
 
 |                                  Cospan Intro                                   |                                   Cospan Flow                                   |
 | :-----------------------------------------------------------------------------: | :-----------------------------------------------------------------------------: |
-| https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20 | https://github.com/user-attachments/assets/81524eca-1109-4656-b9af-a20691b9e862 |
+| https://github.com/user-attachments/assets/b34a5931-7226-4d0a-ab49-e4cb61f66fa4 | https://github.com/user-attachments/assets/81524eca-1109-4656-b9af-a20691b9e862 |
 |                              [委派任务](#常见用法)                              |                           [运行工作流](#cospan-flow)                            |
 
 ## 安装

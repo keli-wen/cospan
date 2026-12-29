@@ -15,6 +15,7 @@ export const FAKE_FILES = {
   dsh: path.join(TESTS_DIR, 'fakes', 'fake-dsh.mjs'),
   grok: path.join(TESTS_DIR, 'fakes', 'fake-grok.mjs'),
   kiro: path.join(TESTS_DIR, 'fakes', 'fake-kiro.mjs'),
+  pi: path.join(TESTS_DIR, 'fakes', 'fake-pi.mjs'),
 };
 
 export const FAKE_BIN_ENV = Object.fromEntries(

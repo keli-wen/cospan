@@ -99,6 +99,8 @@ function pack() {
     'skills/delegate/SKILL.md',
     'skills/delegate/references/kiro.md',
     'src/runtime/harnesses/kiro.mjs',
+    'skills/delegate/references/pi.md',
+    'src/runtime/harnesses/pi.mjs',
     'dsh/client.js',
   ];
   for (const file of required) assert.ok(paths.includes(file), file);

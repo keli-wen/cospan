@@ -48,7 +48,7 @@ test(
 );
 
 test(
-  'win32 .cmd shims: ask and send+wait preserve cmd.exe-hostile prompts on codex and agy',
+  'win32 .cmd shims: ask and send+wait preserve cmd.exe-hostile prompts on codex, agy, and pi',
   WIN_ONLY,
   () => {
     const fx = createCmdShimFixture('cospan-win-cmd-');
@@ -67,7 +67,7 @@ test(
         'Line 3: trailing sentinel END_HOSTILE',
       ].join('\n');
 
-      for (const target of ['codex', 'agy']) {
+      for (const target of ['codex', 'agy', 'pi']) {
         const sendRes = runCospan(['send', '--to', target, '--raw', '--stdin', '--json'], {
           cwd: fx.repo,
           env: fx.env,

@@ -204,7 +204,7 @@ _CLI `--to`, MCP `to`, and `cospan/flow` `agent(...)` accept every registered ta
 
 ### Additional harnesses (`delegate`)
 
-**Supported targets** · [Kiro CLI](skills/delegate/references/kiro.md) (`kiro`)
+**Supported targets** · [Kiro CLI](skills/delegate/references/kiro.md) (`kiro`), [Pi Coding Agent](skills/delegate/references/pi.md) (`pi`)
 
 The core harnesses above each have a dedicated skill and receive regular compatibility checks. [Additional harnesses](skills/delegate/SKILL.md) share one `delegate` skill. Name the harness in your request, and the agent loads only its guide for setup, models, permissions, and session resume.
 

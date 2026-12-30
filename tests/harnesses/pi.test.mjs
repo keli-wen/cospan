@@ -319,6 +319,8 @@ for (const platform of ['win32', 'linux']) {
     };
     const npm = write(win ? path.join(appData, 'npm') : path.join(home, '.local', 'bin'));
     const customNpm = write(win ? prefix : path.join(prefix, 'bin'));
+    // POSIX PATH splitting treats a Windows drive colon as a separator.
+    const canTestPath = win || !root.includes(':');
     const expect = (extra, binary, selection = 'fallback') =>
       assert.deepEqual(resolveTarget('pi', { platform, env: { ...env, ...extra } }), {
         binary,
@@ -326,7 +328,7 @@ for (const platform of ['win32', 'linux']) {
       });
 
     expect({}, npm);
-    expect({ [pathKey]: path.dirname(customNpm) }, customNpm, 'path');
+    if (canTestPath) expect({ [pathKey]: path.dirname(customNpm) }, customNpm, 'path');
     const managed = write(path.join(home, '.pi', 'agent', 'bin'));
     expect({}, managed);
     expect({ [agentKey]: '   ', NPM_CONFIG_PREFIX: '   ' }, managed);
@@ -336,8 +338,9 @@ for (const platform of ['win32', 'linux']) {
     expect({ NPM_CONFIG_PREFIX: ` ${prefix} ` }, customNpm);
     const overridden = write(path.join(customDir, 'bin'));
     expect({ [agentKey]: ` ${customDir} ` }, overridden);
-    expect({ [agentKey]: customDir, [pathKey]: path.dirname(npm) }, npm, 'path');
-    expect({ PI_BIN: overridden, [pathKey]: path.dirname(npm) }, overridden, 'env');
+    const npmPath = canTestPath ? path.dirname(npm) : '';
+    if (canTestPath) expect({ [agentKey]: customDir, [pathKey]: npmPath }, npm, 'path');
+    expect({ PI_BIN: overridden, [pathKey]: npmPath }, overridden, 'env');
     fs.unlinkSync(npm);
     fs.unlinkSync(managed);
     expect({ NPM_CONFIG_PREFIX: prefix }, customNpm);

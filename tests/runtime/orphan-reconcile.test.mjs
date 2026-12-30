@@ -188,6 +188,21 @@ test('an exited legacy worker with a result stays done after its deadline', (t) 
     assert.match(result.stdout, /Legacy result/);
   }));
 
+test('a missing legacy worker stays done only when its result exists', () =>
+  withTempWorkspace(({ repo }) => {
+    const job = seedJob(repo, 'legacy-missing', {
+      worker_identity: undefined,
+      spec_file: undefined,
+    });
+    const missing = liveJobOutcome(job, 'worker_pid_missing');
+    assert.equal(missing.status, 'error');
+    assert.equal(missing.reason, 'worker_pid_missing');
+
+    fs.writeFileSync(job.result_file, 'Legacy result\n');
+    assert.deepEqual(liveJobOutcome(job, 'exited'), { status: 'done' });
+    assert.deepEqual(liveJobOutcome(job, 'worker_pid_missing'), { status: 'done' });
+  }));
+
 test('sidebar cards and Flow pages keep cancel visible until the reconciled worker exits', () =>
   withTempWorkspace(async ({ repo }) => {
     const { child, exited } = spawnTracked(process.execPath, ['-e', 'setInterval(() => {}, 50)'], {

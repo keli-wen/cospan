@@ -299,7 +299,11 @@ export function liveJobOutcome(job, inspection) {
   const terminal = terminalJobOutcome(job);
   if (terminal) return terminal;
   const evidence = inspection === undefined ? inspectWorker(job) : inspection;
-  if (evidence === 'exited' && !job.spec_file && fileExistsRetry(job.result_file)) {
+  if (
+    (evidence === 'exited' || evidence === 'worker_pid_missing') &&
+    !job.spec_file &&
+    fileExistsRetry(job.result_file)
+  ) {
     return { status: 'done' };
   }
   const failure = workerFailure(job, evidence);

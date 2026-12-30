@@ -26,7 +26,12 @@ import {
 } from '../../src/hosts/sidebar/state.mjs';
 import { listGlobalRepos } from '../../src/hosts/sidebar/global-index.mjs';
 import { settle, withBoardDom } from '../helpers/board-dom.mjs';
-import { runCospanInHome, seedTrajectory, withTempWorkspace } from '../helpers/sidebar.mjs';
+import {
+  runCospanInHome,
+  runCospanInHomeAsync,
+  seedTrajectory,
+  withTempWorkspace,
+} from '../helpers/sidebar.mjs';
 import { spawnTracked, WIN_ONLY } from '../helpers/windows.mjs';
 
 const iso = (ms) => new Date(ms).toISOString();
@@ -522,7 +527,8 @@ test('CLI cancel waits for an overdue live worker to consume its cancellation ma
     try {
       await waitForStdout('ready');
       const state = seedTrajectory(repo, [{ ...job, pid: child.pid }]);
-      const cancel = runCospanInHome(['cancel', job.id], { cwd: repo, home });
+      // Keep the event loop free to reap the worker while cancel polls its PID.
+      const cancel = await runCospanInHomeAsync(['cancel', job.id], { cwd: repo, home });
       assert.equal(cancel.code, 0, cancel.stderr);
       assert.equal((await exited).code, 0);
       const [stored] = JSON.parse(fs.readFileSync(state, 'utf8')).jobs;

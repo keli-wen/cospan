@@ -104,12 +104,13 @@
           state.detailQueued.delete(id);
           continue;
         }
-        const prev = prevStatuses.get(id);
+        const prev = prevStatuses.get(id) || {};
         if (
           !state.details.has(id) ||
           job.status === 'running' ||
-          prev?.status !== job.status ||
-          prev?.started_at !== job.started_at ||
+          prev.status !== job.status ||
+          prev.can_cancel !== job.can_cancel ||
+          prev.started_at !== job.started_at ||
           state.detailQueued.has(id)
         ) {
           state.detailQueued.delete(id);

@@ -12,8 +12,8 @@ import {
   findJob,
   liveJobOutcome,
   liveJobStatus,
-  PID_REUSED_ERROR,
   readFinalStatusMeta,
+  reconciledWorkerAlive,
   repoRoot,
   resolveJob,
 } from './store.mjs';
@@ -175,7 +175,8 @@ function buildRecoveryHint(job) {
   };
 }
 
-export function diagnosticPacket(job) {
+export function diagnosticPacket(job, status) {
+  if (status === undefined) job = { ...job, ...liveJobOutcome(job) };
   let logBytes = null;
   try {
     logBytes = fs.statSync(job.log_file).size;
@@ -185,8 +186,9 @@ export function diagnosticPacket(job) {
     target: job.target,
     readonly: Boolean(job.readonly),
     cwd: job.cwd || process.cwd(),
-    status: liveJobStatus(job),
+    status: status ?? job.status,
     ...(job.reason ? { reason: job.reason } : {}),
+    ...(job.error ? { error: job.error } : {}),
     started_at: job.started_at,
     worker_started_at: job.worker_started_at || null,
     finished_at: job.finished_at || null,
@@ -201,7 +203,14 @@ export function diagnosticPacket(job) {
     model: job.model || null,
     effort: job.effort || null,
     ...(job.native ? { native: job.native } : {}),
-    recovery: buildRecoveryHint(job),
+    recovery: reconciledWorkerAlive(job)
+      ? {
+          cancel: `cospan cancel ${job.id}`,
+          continue: null,
+          restart: null,
+          note: 'The worker is still running. Cancel it before resuming or restarting.',
+        }
+      : buildRecoveryHint(job),
   };
 }
 
@@ -222,14 +231,29 @@ export function readObservation(job, status = liveJobStatus(job)) {
     readonly: Boolean(job.readonly),
     status,
     started_at: job.started_at,
-    observed_at: new Date().toISOString(),
-    elapsed_seconds: Math.max(0, Math.round((Date.now() - Date.parse(job.started_at)) / 1000)),
+    ...observationTiming(job, status),
     details: {
       raw_output: job.events_file || null,
       diagnostics: job.log_file,
       result: job.result_file,
     },
   });
+}
+
+function observationTiming(job, status) {
+  const finishedAt =
+    status === 'running' ? null : job.finished_at || liveJobOutcome(job).finished_at;
+  const finished = Date.parse(finishedAt);
+  const now = Date.now();
+  return {
+    observed_at: new Date(now).toISOString(),
+    elapsed_seconds: elapsedSeconds(job.started_at, Number.isFinite(finished) ? finished : now),
+  };
+}
+
+function elapsedSeconds(startedAt, end) {
+  const start = Date.parse(startedAt);
+  return Number.isFinite(start) ? Math.max(0, Math.round((end - start) / 1000)) : 0;
 }
 
 function defaultFailureReason(status) {
@@ -253,7 +277,7 @@ function nonDoneSummary(status, reason) {
 
 function attachNonDoneObservationFields(snapshot, job, final, status) {
   const reason = job.reason || final.reason || defaultFailureReason(status);
-  const packet = diagnosticPacket({ ...job, ...final, reason });
+  const packet = diagnosticPacket({ ...job, ...final, status, reason }, status);
   Object.assign(snapshot, {
     reason,
     summary: nonDoneSummary(status, reason),
@@ -279,7 +303,8 @@ export function readTerminalObservation(job, status) {
   } catch {}
   const finishedAt = job.finished_at || final.finished_at || null;
   const native = final.native || job.native;
-  const endMs = Date.parse(finishedAt) || Date.now();
+  const finished = Date.parse(finishedAt);
+  const endMs = Number.isFinite(finished) ? finished : Date.now();
   const snapshot = {
     job_id: job.id,
     target: job.target,
@@ -288,7 +313,7 @@ export function readTerminalObservation(job, status) {
     started_at: job.started_at,
     finished_at: finishedAt,
     observed_at: new Date().toISOString(),
-    elapsed_seconds: Math.max(0, Math.round((endMs - Date.parse(job.started_at)) / 1000)),
+    elapsed_seconds: elapsedSeconds(job.started_at, endMs),
     result_file: job.result_file,
     result_available: fileExistsRetry(job.result_file),
     ...(native ? { native } : {}),
@@ -301,6 +326,9 @@ export function readTerminalObservation(job, status) {
   };
   if (status !== 'done') {
     attachNonDoneObservationFields(snapshot, job, final, status);
+    if (job.worker_reconciled && job.error && !isTimeoutReason(snapshot.reason)) {
+      snapshot.summary = job.error;
+    }
   }
   return boundSnapshot(snapshot);
 }
@@ -313,7 +341,7 @@ function formatStoredJobDeliverable(job, status, body) {
   } catch {}
   return (
     `# Job ${job.id} (target=${job.target}, ${accessLabel}, status=${status}` +
-    (job.reason === PID_REUSED_ERROR.reason ? `, reason=${job.reason}` : '') +
+    (job.worker_reconciled || job.reason === 'worker_pid_reused' ? `, reason=${job.reason}` : '') +
     (job.conversation_id ? `, session=${job.conversation_id}` : '') +
     `)\n` +
     (resumeCmd ? `<!-- interactive_resume: ${resumeCmd} -->\n` : '') +
@@ -341,7 +369,7 @@ function writeMissingResultDiagnostics(job, status) {
     `Job ${job.id} (${job.target}) finished with status ${status} and no stored result. ` +
       `Log: ${job.log_file}\n`
   );
-  process.stdout.write(JSON.stringify(diagnosticPacket(job), null, 2) + '\n');
+  process.stdout.write(JSON.stringify(diagnosticPacket(job, status), null, 2) + '\n');
   if (status === 'crashed') process.stdout.write(`\n${CRASH_SANDBOX_HINT}\n`);
 }
 
@@ -379,7 +407,7 @@ export function renderJobResponse(
   const jobRoot = resolved.root;
   let outcome = liveJobOutcome(job);
   if (outcome.status === 'running') {
-    const snapshot = readObservation(job);
+    const snapshot = readObservation(job, 'running');
     job = findJob(job.id, jobRoot);
     outcome = liveJobOutcome(job);
     if (outcome.status === 'running') {

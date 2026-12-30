@@ -1,31 +1,26 @@
 import fs from 'node:fs';
 import {
+  cancellationJobOutcome,
   completeJobRecord,
-  liveJobStatus,
+  inspectWorker,
   loadState,
   loadTrajectoryJobs,
-  PID_REUSED_ERROR,
-  recordedJobStatus,
+  recheckWorker,
   repoRoot,
   sameWorker,
   updateState,
   workerIdentitySnapshot,
-  workerPidReused,
 } from './store.mjs';
 import { compareProcessIdentity, processIdentity } from './process-tree.mjs';
 import { resolveFamilyTrajectories } from './repo-family.mjs';
 import { DEFAULT_CANCEL_GRACE_MS } from './worker-shared.mjs';
 
-export function requestSafeJobCancellation(
-  id,
-  root,
-  { getProcessIdentity = processIdentity } = {}
-) {
+export function requestSafeJobCancellation(id, root, { getProcessIdentity } = {}) {
   const preJob = (loadState(root).jobs || []).find((j) => j.id === id) || null;
-  const reused =
-    preJob &&
-    recordedJobStatus(preJob) === 'running' &&
-    workerPidReused(preJob, getProcessIdentity);
+  const inspection =
+    preJob?.status === 'running' || preJob?.worker_reconciled
+      ? inspectWorker(preJob, getProcessIdentity)
+      : null;
   return updateState((state) => {
     const targetJob = state.jobs?.find((j) => j.id === id);
     if (!targetJob) {
@@ -36,18 +31,23 @@ export function requestSafeJobCancellation(
         error: `no job "${id}" in this repository`,
       };
     }
-    const status = recordedJobStatus(targetJob);
-    // The unrelated process may have exited while we waited for the lock.
-    // A published terminal report still takes precedence over our inspection.
-    if (reused && (status === 'running' || status === 'crashed')) {
-      if (!sameWorker(targetJob, preJob)) {
-        return { ok: false, status, error: 'worker changed during cancellation; retry' };
-      }
-      completeJobRecord(state, targetJob, PID_REUSED_ERROR);
-      // changed means a cancellation was requested and permits signaling the worker.
-      return { ok: true, changed: false, job: targetJob, status: targetJob.status };
+    const same = sameWorker(targetJob, preJob);
+    const outcome = cancellationJobOutcome(
+      targetJob,
+      recheckWorker(targetJob, same ? inspection : null)
+    );
+    const { status } = outcome;
+    if (inspection && !same && (status === 'running' || outcome.worker_reconciled)) {
+      return { ok: false, status, error: 'worker changed during cancellation; retry' };
     }
     if (status !== 'running') {
+      if (outcome.worker_reconciled || targetJob.worker_reconciled) {
+        if (targetJob.spec_file) fs.rmSync(`${targetJob.spec_file}.cancel`, { force: true });
+        delete targetJob.cancel_requested_at;
+        if (outcome.worker_reconciled) {
+          completeJobRecord(state, targetJob, outcome, outcome.finished_at);
+        }
+      }
       return { ok: true, changed: false, job: targetJob, status };
     }
     if (targetJob.worker_identity && targetJob.worker_identity.pid !== targetJob.pid) {
@@ -60,6 +60,18 @@ export function requestSafeJobCancellation(
     fs.writeFileSync(targetJob.spec_file + '.cancel', targetJob.cancel_requested_at);
     return { ok: true, changed: true, job: targetJob, status };
   }, root);
+}
+
+export function readCancellationOutcome(job, root) {
+  if (!job) return { status: 'canceled' };
+  const outcome = cancellationJobOutcome(job);
+  if (!outcome.worker_reconciled && !(job.worker_reconciled && job.cancel_requested_at)) {
+    return outcome;
+  }
+  if (outcome.status === 'running') return outcome;
+  const res = requestSafeJobCancellation(job.id, root);
+  if (!res.ok || res.changed) return { status: 'running' };
+  return { status: res.status, worker_reconciled: res.job.worker_reconciled };
 }
 
 export function terminateVerifiedWorker(job, { getProcessIdentity = processIdentity } = {}) {
@@ -121,7 +133,7 @@ export function collectTransitiveDescendants(rootId, root = repoRoot()) {
 
 export function listRunningDescendants(rootId, root = repoRoot(), { strict = false } = {}) {
   const { descendants, readErrors } = scanTransitiveDescendants(rootId, root, { strict });
-  const running = descendants.filter(({ job }) => liveJobStatus(job) === 'running');
+  const running = descendants.filter(({ job }) => cancellationJobOutcome(job).status === 'running');
   return { running, readErrors };
 }
 
@@ -139,7 +151,7 @@ export function cancelFlowDescendants(parentOrFlowId, root = repoRoot(), opts) {
   const canceled = [];
   const failed = [...readErrors];
   for (const { job, wsRoot } of descendants) {
-    if (recordedJobStatus(job) !== 'running') continue;
+    if (job.status !== 'running' && !job.worker_reconciled) continue;
     try {
       const res = requestSafeJobCancellation(job.id, wsRoot, { getProcessIdentity });
       if (!res.ok) {

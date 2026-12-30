@@ -211,7 +211,7 @@
 
       if (state.destroyed || !canDelete() || state.deleting.has(jobId)) return;
       const job = this.findJob(jobId);
-      if (!job || job.status === 'running') return;
+      if (!job || job.can_cancel || job.status === 'running') return;
       const version = this.board.generation;
       state.deleting.add(jobId);
       this.board.cards.renderCardById(jobId);

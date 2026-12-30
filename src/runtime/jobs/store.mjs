@@ -12,9 +12,14 @@ import {
   replaceFile,
   withStateLock,
 } from './state-lock.mjs';
-import { die } from './contract.mjs';
+import { die, durationToMs } from './contract.mjs';
 
 const TERMINAL_STATUSES = new Set(['done', 'canceled', 'error', 'attention']);
+// The worker can wait 10s for its record, then inspect its identity and acquire state.lock.
+export const STARTUP_GRACE_MS = 60_000;
+// Allow startup-gate waits on the fallback path and multiple Windows process scans in teardown.
+export const TEARDOWN_BUFFER_MS = 180_000;
+const PROCESS_TABLE_STARTUP_GRACE_MS = 500;
 const repoRootCache = new Map();
 
 export function repoRoot(cwd = process.cwd()) {
@@ -55,14 +60,18 @@ export function loadState(root = repoRoot()) {
   return parsed;
 }
 
-export function pidAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 1) return false;
+function probePid(pid) {
+  if (!Number.isInteger(pid) || pid <= 1) return 'exited';
   try {
     process.kill(pid, 0);
-    return true;
+    return 'present';
   } catch (error) {
-    return error.code === 'EPERM';
+    return error.code === 'EPERM' ? 'denied' : 'exited';
   }
+}
+
+export function pidAlive(pid) {
+  return probePid(pid) !== 'exited';
 }
 
 export function readFinalStatusMeta(job) {
@@ -74,10 +83,17 @@ export function readFinalStatusMeta(job) {
   }
 }
 
-export const PID_REUSED_ERROR = Object.freeze({ status: 'error', reason: 'worker_pid_reused' });
-
 function indexProcesses() {
-  return new Map((processTable() || []).map((row) => [row.pid, row]));
+  const rows = processTable();
+  return rows ? new Map(rows.map((row) => [row.pid, row])) : null;
+}
+
+// undefined means a successful lookup found no PID. null means absence is unverified.
+function indexedIdentity(byPid, pid, startedAt, capturedAt) {
+  if (!byPid || !Number.isFinite(startedAt) || startedAt >= capturedAt) return null;
+  const identity = byPid.get(pid);
+  // A newly created process may not be visible in the first Windows listing.
+  return identity ?? (capturedAt - startedAt >= PROCESS_TABLE_STARTUP_GRACE_MS ? undefined : null);
 }
 
 // Each delete or descendant scan gets a fresh, lazy table. Linux looks up
@@ -85,67 +101,221 @@ function indexProcesses() {
 export function workerIdentitySnapshot() {
   if (process.platform === 'linux') return processIdentity;
   let byPid;
-  return (pid) => (byPid ??= indexProcesses()).get(pid);
+  let capturedAt;
+  return (pid, { startedAt }) => {
+    if (!Number.isFinite(startedAt)) return null;
+    if (byPid === undefined) {
+      capturedAt = Date.now();
+      byPid = indexProcesses();
+    }
+    return indexedIdentity(byPid, pid, startedAt, capturedAt);
+  };
+}
+
+function workerStartMs(job) {
+  const started = Date.parse(job.worker_started_at);
+  return Number.isFinite(started) ? started : Date.parse(job.started_at);
 }
 
 let snapshot;
-function polledIdentity(job) {
-  const options = { expectedBorn: job.worker_identity.born };
-  if (process.platform === 'linux') return processIdentity(job.pid, options);
+function polledIdentity(pid, options) {
+  if (process.platform === 'linux') return processIdentity(pid, options);
+  if (!Number.isFinite(options.startedAt)) return processIdentity(pid, options);
   const now = Date.now();
   if (!snapshot || now >= snapshot.expires || now < snapshot.at) {
     // A slow PowerShell query can itself take longer than the cache lifetime.
     const byPid = indexProcesses();
     snapshot = { at: now, expires: Date.now() + 2000, byPid };
-  } else {
-    const workerStart = Date.parse(job.worker_started_at);
-    const started = Number.isFinite(workerStart) ? workerStart : Date.parse(job.started_at);
-    if (!Number.isFinite(started)) return processIdentity(job.pid, options);
-    if (started >= snapshot.at) return null;
   }
-  return snapshot.byPid.get(job.pid);
+  return indexedIdentity(snapshot.byPid, pid, options.startedAt, snapshot.at);
 }
 
-export function workerPidReused(job, getProcessIdentity) {
-  // A flow can inherit a child's failure reason. Only its own identity proves reuse.
+function expectedWorkerIdentity(job) {
   const expected = job.worker_identity;
-  if (!expected?.born || expected.born === 'unknown' || expected.pid !== job.pid) return false;
-  const current = getProcessIdentity
-    ? getProcessIdentity(job.pid, { expectedBorn: expected.born })
-    : polledIdentity(job);
-  return current?.pid === job.pid && compareProcessIdentity(current, expected) === 'mismatch';
+  return expected?.born && expected.born !== 'unknown' && expected.pid === job.pid
+    ? expected
+    : null;
+}
+
+export function workerPidReused(job, getIdentity) {
+  return inspectWorker(job, getIdentity) === 'worker_pid_reused';
+}
+
+export function inspectWorker(job, getIdentity = polledIdentity, { checkIdentity = true } = {}) {
+  const probe = probePid(job?.pid);
+  if (probe === 'exited') return probe;
+  const checkAbsence = process.platform === 'win32' && probe === 'denied';
+  const expected = expectedWorkerIdentity(job);
+  if (!checkAbsence && (!checkIdentity || !expected)) return null;
+  const startedAt = workerStartMs(job);
+  const current = getIdentity(job.pid, { expectedBorn: expected?.born, startedAt });
+  if (
+    checkAbsence &&
+    current === undefined &&
+    Date.now() - startedAt >= PROCESS_TABLE_STARTUP_GRACE_MS
+  ) {
+    return 'worker_pid_missing';
+  }
+  return current?.pid === job.pid && compareProcessIdentity(current, expected) === 'mismatch'
+    ? 'worker_pid_reused'
+    : null;
+}
+
+// Apply an inspection only to the same attempt. Recheck the signal probe under
+// state.lock without launching another process-table command there.
+export function recheckWorker(job, inspection) {
+  if (inspection === 'worker_pid_reused') return inspection;
+  const probe = probePid(job.pid);
+  if (probe === 'exited') return inspection ?? probe;
+  return probe === 'denied' && inspection === 'worker_pid_missing' ? inspection : null;
 }
 
 export function sameWorker(job, previous) {
   return (
     job.pid === previous?.pid &&
+    job.started_at === previous?.started_at &&
+    job.worker_started_at === previous?.worker_started_at &&
     job.worker_identity?.pid === previous?.worker_identity?.pid &&
     job.worker_identity?.born === previous?.worker_identity?.born
   );
 }
 
-export function workerAlive(job) {
-  return pidAlive(job?.pid) && !workerPidReused(job);
-}
-
-// Safe under state.lock: no process table lookup. Pruning conservatively retains
-// live PIDs until a writer has reconciled a confirmed mismatch.
-export function recordedJobStatus(job) {
-  if (TERMINAL_STATUSES.has(job.status)) return job.status;
+function terminalJobOutcome(job) {
+  if (TERMINAL_STATUSES.has(job.status)) return { status: job.status };
   const final = readFinalStatusMeta(job);
-  if (final && TERMINAL_STATUSES.has(final.status)) return final.status;
-  if (pidAlive(job.pid)) return 'running';
-  return !job.spec_file && fileExistsRetry(job.result_file) ? 'done' : 'crashed';
+  return TERMINAL_STATUSES.has(final?.status) ? final : null;
 }
 
-export function liveJobOutcome(job) {
-  const status = recordedJobStatus(job);
-  return status === 'running' && workerPidReused(job) ? PID_REUSED_ERROR : { status };
+function hasArtifactActivity(file, offset = 0) {
+  if (!file) return false;
+  try {
+    return fs.statSync(file, { throwIfNoEntry: false })?.size > offset;
+  } catch (error) {
+    // A sharing violation or another read error does not establish an empty artifact.
+    return error.code !== 'ENOTDIR';
+  }
 }
 
-export function liveJobStatus(job) {
+function workerError(reason, error, endMs) {
+  return {
+    status: 'error',
+    reason,
+    error,
+    finished_at: new Date(endMs).toISOString(),
+    worker_reconciled: true,
+  };
+}
+
+function startupFailure(job, now) {
+  const end = Date.parse(job.started_at) + STARTUP_GRACE_MS;
+  if (
+    now >= end &&
+    job.worker_identity === null &&
+    !job.worker_started_at &&
+    !hasArtifactActivity(job.log_file, job.startup_log_offset) &&
+    !hasArtifactActivity(job.progress_file) &&
+    !hasArtifactActivity(job.events_file)
+  ) {
+    return workerError('worker_startup_failed', 'Worker did not publish startup or activity.', end);
+  }
+  return null;
+}
+
+function deadlineFailure(job, now) {
+  const recorded = Date.parse(job.hard_deadline_at);
+  const timeout = durationToMs(job.timeout);
+  const deadline = Number.isFinite(recorded)
+    ? recorded
+    : timeout > 0
+      ? Date.parse(job.started_at) + timeout
+      : NaN;
+  const end = deadline + TEARDOWN_BUFFER_MS;
+  return now >= end
+    ? workerError(
+        'worker_deadline_exceeded',
+        'Worker exceeded its deadline and teardown grace.',
+        end
+      )
+    : null;
+}
+
+function lastKnownWorkerTime(job) {
+  return (
+    Date.parse(job.execution_started_at) ||
+    Date.parse(job.worker_started_at) ||
+    Date.parse(job.started_at) ||
+    0
+  );
+}
+
+function workerFailure(job, inspection) {
+  const now = Date.now();
+  if (inspection === 'worker_pid_reused') {
+    return workerError(
+      inspection,
+      'Recorded worker PID belongs to another process.',
+      lastKnownWorkerTime(job)
+    );
+  }
+  const startup = startupFailure(job, now);
+  if (startup) return startup;
+  if (inspection === 'worker_pid_missing') {
+    return workerError(
+      inspection,
+      'Recorded worker PID is absent from the Windows process table.',
+      lastKnownWorkerTime(job)
+    );
+  }
+  return deadlineFailure(job, now);
+}
+
+export function workerAlive(job, inspection) {
+  return Boolean(job) && (inspection === undefined ? inspectWorker(job) : inspection) === null;
+}
+
+export function reconciledWorkerAlive(job, outcome = job) {
+  return Boolean(job.worker_reconciled || outcome.worker_reconciled) && workerAlive(job);
+}
+
+export function cancellationJobOutcome(job, inspection) {
+  const terminal = terminalJobOutcome(job);
+  if (terminal && !job.worker_reconciled) return terminal;
+  const evidence = inspection === undefined ? inspectWorker(job) : inspection;
+  if (workerAlive(job, evidence)) {
+    // A reconciled record from an earlier version may still own a live worker.
+    return { status: 'running' };
+  }
+  const outcome = terminal ?? liveJobOutcome(job, evidence);
+  return outcome.status === 'crashed'
+    ? workerError(
+        'worker_exited',
+        'Worker exited without publishing a report.',
+        lastKnownWorkerTime(job)
+      )
+    : outcome;
+}
+
+export function liveJobOutcome(job, inspection) {
+  const terminal = terminalJobOutcome(job);
+  if (terminal) return terminal;
+  const evidence = inspection === undefined ? inspectWorker(job) : inspection;
+  if (
+    (evidence === 'exited' || evidence === 'worker_pid_missing') &&
+    !job.spec_file &&
+    fileExistsRetry(job.result_file)
+  ) {
+    return { status: 'done' };
+  }
+  const failure = workerFailure(job, evidence);
+  if (failure) return failure;
+  return { status: evidence === 'exited' ? 'crashed' : 'running' };
+}
+
+export function recordedJobStatus(job) {
   return liveJobOutcome(job).status;
 }
+
+export { recordedJobStatus as liveJobStatus };
 
 export function refreshJobs(state) {
   for (const job of state.jobs || []) Object.assign(job, liveJobOutcome(job));
@@ -214,7 +384,8 @@ function pruneOldJobs(state, limit) {
   if (limit === 0 || jobs.length <= limit) return [];
   const terminal = [];
   for (let i = 0; i < jobs.length; i++) {
-    if (recordedJobStatus(jobs[i]) !== 'running') {
+    // Prune under state.lock without slow OS inspection or age-based eviction of live PIDs.
+    if (terminalJobOutcome(jobs[i]) || !pidAlive(jobs[i].pid)) {
       terminal.push({
         job: jobs[i],
         idx: i,
@@ -346,27 +517,24 @@ export function completeJobRecord(state, job, fields, finishedAt = new Date().to
 }
 
 export function finishJob(jobId, bodyOrBuilder, fieldsOrBuilder, root) {
-  const current = findJob(jobId, root);
-  const finishedAt = new Date().toISOString();
-  const extra = typeof fieldsOrBuilder === 'function' ? fieldsOrBuilder(current) : fieldsOrBuilder;
-  const preview = { ...current, ...extra, finished_at: finishedAt };
-  const body = typeof bodyOrBuilder === 'function' ? bodyOrBuilder(preview) : bodyOrBuilder;
-
-  const tmpResult = `${current.result_file}.tmp-${process.pid}`;
-  fs.writeFileSync(tmpResult, body);
-  replaceFile(tmpResult, current.result_file);
-
-  atomicJSON(current.result_file + '.status.json', {
-    status: preview.status,
-    reason: preview.reason || null,
-    finished_at: finishedAt,
-    warnings: Boolean(preview.warnings),
-    ...(preview.native ? { native: preview.native } : {}),
-  });
-
   return updateState((state) => {
     const job = state.jobs.find((j) => j.id === jobId);
-    if (!job) return null;
+    // Reconciliation, deletion and flow relaunch can retire this attempt.
+    if (job?.status !== 'running' || job.pid !== process.pid) return null;
+    const finishedAt = new Date().toISOString();
+    const extra = typeof fieldsOrBuilder === 'function' ? fieldsOrBuilder(job) : fieldsOrBuilder;
+    const preview = { ...job, ...extra, finished_at: finishedAt };
+    const body = typeof bodyOrBuilder === 'function' ? bodyOrBuilder(preview) : bodyOrBuilder;
+    const tmpResult = `${job.result_file}.tmp-${process.pid}`;
+    fs.writeFileSync(tmpResult, body);
+    replaceFile(tmpResult, job.result_file);
+    atomicJSON(job.result_file + '.status.json', {
+      status: preview.status,
+      reason: preview.reason || null,
+      finished_at: finishedAt,
+      warnings: Boolean(preview.warnings),
+      ...(preview.native ? { native: preview.native } : {}),
+    });
     return completeJobRecord(state, job, extra, finishedAt);
   }, root);
 }

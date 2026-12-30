@@ -203,7 +203,7 @@ function finalizeCompletedWorkerJob({
     },
     root
   );
-  if (job.status === 'done' && !job.warnings && job.progress_file) {
+  if (job?.status === 'done' && !job.warnings && job.progress_file) {
     try {
       fs.unlinkSync(job.progress_file);
     } catch {}
@@ -213,7 +213,8 @@ function finalizeCompletedWorkerJob({
 function rememberWorkerSession(jobId, targetId, convId, root) {
   updateState((state) => {
     const j = state.jobs.find((x) => x.id === jobId);
-    if (j) j.conversation_id = convId;
+    if (j?.status !== 'running' || j.pid !== process.pid) return;
+    j.conversation_id = convId;
     state.sessions[jobId] = {
       target: targetId,
       conversation_id: convId,

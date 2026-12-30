@@ -4765,7 +4765,7 @@ ol.cospan-md-list {
 
             if (state.destroyed || !canDelete() || state.deleting.has(jobId)) return;
             const job = this.findJob(jobId);
-            if (!job || job.status === 'running') return;
+            if (!job || job.can_cancel || job.status === 'running') return;
             const version = this.board.generation;
             state.deleting.add(jobId);
             this.board.cards.renderCardById(jobId);
@@ -5139,7 +5139,7 @@ ol.cospan-md-list {
             const { state, t, canDelete } = this.board;
 
             const tr = t();
-            const isRunning = job.status === 'running';
+            const canCancel = job.can_cancel || job.status === 'running';
             const nextMetaSig = JSON.stringify([job.id, Boolean(job.caller_match), state.lang]);
             if (detailRec.metaSig !== nextMetaSig) {
               detailRec.metaSig = nextMetaSig;
@@ -5152,7 +5152,7 @@ ol.cospan-md-list {
               detailRec.meta.appendChild(idChip);
             }
 
-            const showCancel = isRunning && !opts.inFlow;
+            const showCancel = canCancel && !opts.inFlow;
             detailRec.cancelBtn.hidden = !showCancel;
             if (showCancel) {
               const isCanceling = state.canceling.has(job.id);
@@ -5171,7 +5171,7 @@ ol.cospan-md-list {
               }
             }
 
-            const showDelete = !isRunning && !opts.inFlow && canDelete();
+            const showDelete = !canCancel && !opts.inFlow && canDelete();
             detailRec.deleteBtn.hidden = !showDelete;
             if (showDelete) {
               const isDeleting = state.deleting.has(job.id);
@@ -5197,13 +5197,13 @@ ol.cospan-md-list {
               }
             }
 
-            this.updateContinueButton(detailRec, job, isRunning);
+            this.updateContinueButton(detailRec, job, canCancel);
           }
 
-          updateContinueButton(detailRec, job, isRunning) {
+          updateContinueButton(detailRec, job, canCancel) {
             const { state, t, canInsert } = this.board;
             const tr = t();
-            detailRec.contBtn.hidden = isRunning;
+            detailRec.contBtn.hidden = canCancel;
             const insert = canInsert();
             const contKey = `cont:${job.id}`;
             const contCopied = state.copiedKeys.has(contKey);
@@ -6269,6 +6269,7 @@ ol.cospan-md-list {
             const tr = t();
             const flow = model.flow;
             const running = flow.status === 'running';
+            const canCancel = flow.can_cancel || running;
             const title = flow.prompt_preview || (flow.placeholder ? L().unknownFlow : flow.id);
             const ago = formatTimeTag(flow.finished_at || flow.started_at, tr);
             const dur = formatClockDuration(flow.elapsed_ms);
@@ -6303,7 +6304,7 @@ ol.cospan-md-list {
                     class: 'cospan-status',
                     html: statusMarkup(model.blocked && !running ? 'attention' : flow.status),
                   }),
-                  running
+                  canCancel
                     ? !flow.placeholder
                       ? this.stopButtonV(flow)
                       : null
@@ -7345,12 +7346,13 @@ ol.cospan-md-list {
                 state.detailQueued.delete(id);
                 continue;
               }
-              const prev = prevStatuses.get(id);
+              const prev = prevStatuses.get(id) || {};
               if (
                 !state.details.has(id) ||
                 job.status === 'running' ||
-                prev?.status !== job.status ||
-                prev?.started_at !== job.started_at ||
+                prev.status !== job.status ||
+                prev.can_cancel !== job.can_cancel ||
+                prev.started_at !== job.started_at ||
                 state.detailQueued.has(id)
               ) {
                 state.detailQueued.delete(id);

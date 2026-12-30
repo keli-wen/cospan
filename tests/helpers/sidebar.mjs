@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { workspaceTrajectoryDir } from '../../src/runtime/targets/config.mjs';
 import { COSPAN_BIN, FAKE_FILES } from './paths.mjs';
-import { rmTree } from './windows.mjs';
+import { rmTree, spawnTracked } from './windows.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX } = FAKE_FILES;
 
@@ -45,10 +45,9 @@ export async function withTempWorkspace(fn) {
   return withTempWorkspaces(1, ({ repos, home }) => fn({ repo: repos[0], home }));
 }
 
-export function runCospanInHome(args, { cwd, home, env = {} }) {
-  const r = spawnSync(process.execPath, [COSPAN_BIN, ...args], {
+function cospanInHomeOptions({ cwd, home, env = {} }) {
+  return {
     cwd,
-    encoding: 'utf8',
     windowsHide: true,
     env: {
       ...process.env,
@@ -63,8 +62,19 @@ export function runCospanInHome(args, { cwd, home, env = {} }) {
       ANTIGRAVITY_CONVERSATION_ID: '',
       ...env,
     },
+  };
+}
+
+export function runCospanInHome(args, options) {
+  const r = spawnSync(process.execPath, [COSPAN_BIN, ...args], {
+    ...cospanInHomeOptions(options),
+    encoding: 'utf8',
   });
   return { code: r.status ?? -1, stdout: r.stdout || '', stderr: r.stderr || '' };
+}
+
+export function runCospanInHomeAsync(args, options) {
+  return spawnTracked(process.execPath, [COSPAN_BIN, ...args], cospanInHomeOptions(options)).exited;
 }
 
 export function loadDshClientModule(

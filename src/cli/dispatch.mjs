@@ -17,7 +17,14 @@ import {
   validatePermissionsFlags,
   validateSendTimeout,
 } from './args.mjs';
-import { liveJobStatus, loadState, repoRoot, resolveJob } from '../runtime/jobs/store.mjs';
+import {
+  liveJobOutcome,
+  liveJobStatus,
+  loadState,
+  reconciledWorkerAlive,
+  repoRoot,
+  resolveJob,
+} from '../runtime/jobs/store.mjs';
 import { emitDeliverable, formatCliFailure } from '../runtime/jobs/diagnostics.mjs';
 import { launchDetachedJob } from '../runtime/jobs/worker.mjs';
 import { processTable, stopExecution } from '../runtime/jobs/process-tree.mjs';
@@ -399,14 +406,19 @@ function resolveExistingJobCwd(job, fallbackRoot, explicitCwd = null) {
   return targetCwd;
 }
 
+function requireSettledSource(job) {
+  const outcome = liveJobOutcome(job);
+  if (outcome.status === 'running' || reconciledWorkerAlive(job, outcome)) {
+    die(`job ${job.id} is still running — wait for it or run \`cospan cancel ${job.id}\` first`);
+  }
+}
+
 export async function cmdContinue(opts) {
   validatePermissionsFlags(opts);
   validateWaitFlags(opts);
   const root = repoRoot();
   const { job: prev, root: jobRoot } = resolveContinuationSourceJob(opts, root);
-  if (liveJobStatus(prev) === 'running') {
-    die(`job ${prev.id} is still running — wait for it or cancel it before continuing`);
-  }
+  requireSettledSource(prev);
   if (getTargetSpec(prev.target)?.resume?.supported === false) {
     die(
       `target "${prev.target}" does not support session continuation ` +
@@ -484,6 +496,7 @@ export async function cmdRestart(opts) {
   if (!prevId) die('`restart` requires `<job-id>`');
   const root = repoRoot();
   const { job: prev, root: jobRoot } = resolveJob(prevId, root);
+  requireSettledSource(prev);
   if (prev.target === 'flow') {
     const rawTarget = String(prev.flow_specifier || prev.model || '<flow-name>');
     const flowTarget = /\s/u.test(rawTarget) ? JSON.stringify(rawTarget) : rawTarget;
@@ -492,9 +505,6 @@ export async function cmdRestart(opts) {
         `resume with \`cospan flow continue ${prev.id}\` or start a new run with ` +
         `\`cospan flow ${flowTarget} --prompt "..."\``
     );
-  }
-  if (liveJobStatus(prev) === 'running') {
-    die(`job ${prev.id} is still running — cancel it before restarting`);
   }
   if (!prev.spec_file || !fs.existsSync(prev.spec_file)) {
     die(`job ${prev.id} has no stored spec_file to restart`);

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { continueFlow } from '../../src/cli/flow-continue.mjs';
+import { liveJobOutcome, STARTUP_GRACE_MS } from '../../src/runtime/jobs/store.mjs';
 import { readFlowJson, runFlowCospan, startCheckpointFlow } from '../helpers/flow.mjs';
 
 test('retry failed step, preserve repeated ordinals, reject edited source and --from', (t) => {
@@ -160,4 +162,40 @@ test('failed relaunch keeps original artifacts intact and stops any spawned work
   assert.ok(
     !fs.readdirSync(path.dirname(job.spec_file)).some((name) => name.includes('.previous-'))
   );
+});
+
+test('retained flow logs count only new bytes during the next startup grace', (t) => {
+  const f = startCheckpointFlow(
+    t,
+    `
+    const s = await coder.run(prompt);
+    return refine(s, { evaluator: () => ({verdict: 'blocked', summary: 'Need sign-off'}) });
+  `
+  );
+  f.wait(5);
+  const previous = f.flow();
+  fs.appendFileSync(previous.log_file, 'previous attempt\n');
+  const log = fs.readFileSync(previous.log_file);
+  const cwd = process.cwd();
+  const home = process.env.COSPAN_HOME;
+  process.env.COSPAN_HOME = f.env.COSPAN_HOME;
+  try {
+    process.chdir(f.cwd);
+    // Claim a new foreground attempt and leave it at the startup gate for the clock check.
+    continueFlow({ _: ['continue', f.id], foreground: true, prompt: 'retry' });
+  } finally {
+    process.chdir(cwd);
+    if (home === undefined) delete process.env.COSPAN_HOME;
+    else process.env.COSPAN_HOME = home;
+  }
+  const current = f.flow();
+  assert.equal(current.startup_log_offset, log.length);
+  assert.deepEqual(fs.readFileSync(current.log_file), log);
+  const cutoff = Date.parse(current.started_at) + STARTUP_GRACE_MS;
+  const now = t.mock.method(Date, 'now', () => cutoff - 1);
+  assert.equal(liveJobOutcome(current).status, 'running');
+  now.mock.mockImplementation(() => cutoff);
+  assert.equal(liveJobOutcome(current).reason, 'worker_startup_failed');
+  fs.appendFileSync(current.log_file, 'current attempt\n');
+  assert.equal(liveJobOutcome(current).status, 'running');
 });

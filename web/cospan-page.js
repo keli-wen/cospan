@@ -193,6 +193,7 @@
       const tr = t();
       const flow = model.flow;
       const running = flow.status === 'running';
+      const canCancel = flow.can_cancel || running;
       const title = flow.prompt_preview || (flow.placeholder ? L().unknownFlow : flow.id);
       const ago = formatTimeTag(flow.finished_at || flow.started_at, tr);
       const dur = formatClockDuration(flow.elapsed_ms);
@@ -227,7 +228,7 @@
               class: 'cospan-status',
               html: statusMarkup(model.blocked && !running ? 'attention' : flow.status),
             }),
-            running
+            canCancel
               ? !flow.placeholder
                 ? this.stopButtonV(flow)
                 : null

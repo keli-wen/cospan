@@ -8,9 +8,10 @@ import { readFlowGraph } from '../runtime/flow/board-graph.mjs';
 import { readObservation } from '../runtime/jobs/diagnostics.mjs';
 import { readTextRetry } from '../runtime/jobs/state-lock.mjs';
 import {
+  inspectWorker,
   lookupJob,
+  liveJobOutcome,
   readFinalStatusMeta,
-  recordedJobStatus,
   repoRoot,
 } from '../runtime/jobs/store.mjs';
 import { createParser, excerpt } from '../runtime/observation.mjs';
@@ -205,7 +206,7 @@ function reportFor(job) {
     if (job.status === 'done') {
       throw new Error(`Missing Cospan result for ${job.id}`, { cause: error });
     }
-    return `${job.id}: ${job.reason || job.status}`;
+    return `${job.id}: ${job.error || job.reason || job.status}`;
   }
 }
 
@@ -215,8 +216,8 @@ function currentRecord(dir, id) {
   return current;
 }
 
-async function settledEvent(dir, current, status, signal) {
-  // finishJob writes the status sidecar before acquiring state.lock. Wait only in that
+async function settledEvent(dir, current, outcome, signal) {
+  // The status sidecar can become visible before the state update. Wait in that
   // gap for usage; a worker that exits before updating state must not strand a watcher.
   if (current.status === 'running') {
     const final = readFinalStatusMeta(current);
@@ -226,7 +227,7 @@ async function settledEvent(dir, current, status, signal) {
         current = currentRecord(dir, current.id);
       }
     }
-    if (current.status === 'running') current = { ...current, status, ...final };
+    if (current.status === 'running') current = { ...current, ...outcome, ...final };
   }
   return {
     type: 'settled',
@@ -247,7 +248,14 @@ export async function* watchJob({ job, root }, { signal, pollMs = 200 } = {}) {
     for (;;) {
       signal?.throwIfAborted();
       const current = currentRecord(dir, job.id);
-      const status = recordedJobStatus(current);
+      // Keep the stream responsive while the PID probe succeeds. Windows EPERM
+      // still needs an inspection to distinguish a missing worker from denied access.
+      const inspection =
+        current.status === 'running'
+          ? inspectWorker(current, undefined, { checkIdentity: false })
+          : null;
+      const outcome = liveJobOutcome(current, inspection);
+      const { status } = outcome;
       const finished = status !== 'running';
       const events = worker ? worker.drain(finished, signal) : flowEvents(current, status);
       for await (const event of events) {
@@ -258,7 +266,7 @@ export async function* watchJob({ job, root }, { signal, pollMs = 200 } = {}) {
       }
       signal?.throwIfAborted();
       if (finished) {
-        yield await settledEvent(dir, current, status, signal);
+        yield await settledEvent(dir, current, outcome, signal);
         return;
       }
       await delay(pollMs, undefined, { signal });

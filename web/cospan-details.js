@@ -343,7 +343,7 @@
       const { state, t, canDelete } = this.board;
 
       const tr = t();
-      const isRunning = job.status === 'running';
+      const canCancel = job.can_cancel || job.status === 'running';
       const nextMetaSig = JSON.stringify([job.id, Boolean(job.caller_match), state.lang]);
       if (detailRec.metaSig !== nextMetaSig) {
         detailRec.metaSig = nextMetaSig;
@@ -356,7 +356,7 @@
         detailRec.meta.appendChild(idChip);
       }
 
-      const showCancel = isRunning && !opts.inFlow;
+      const showCancel = canCancel && !opts.inFlow;
       detailRec.cancelBtn.hidden = !showCancel;
       if (showCancel) {
         const isCanceling = state.canceling.has(job.id);
@@ -375,7 +375,7 @@
         }
       }
 
-      const showDelete = !isRunning && !opts.inFlow && canDelete();
+      const showDelete = !canCancel && !opts.inFlow && canDelete();
       detailRec.deleteBtn.hidden = !showDelete;
       if (showDelete) {
         const isDeleting = state.deleting.has(job.id);
@@ -401,13 +401,13 @@
         }
       }
 
-      this.updateContinueButton(detailRec, job, isRunning);
+      this.updateContinueButton(detailRec, job, canCancel);
     }
 
-    updateContinueButton(detailRec, job, isRunning) {
+    updateContinueButton(detailRec, job, canCancel) {
       const { state, t, canInsert } = this.board;
       const tr = t();
-      detailRec.contBtn.hidden = isRunning;
+      detailRec.contBtn.hidden = canCancel;
       const insert = canInsert();
       const contKey = `cont:${job.id}`;
       const contCopied = state.copiedKeys.has(contKey);

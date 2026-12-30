@@ -288,8 +288,8 @@ export async function cmdFlowWorker(flowJobId) {
       const finishMeta = isBlocked
         ? { status: 'attention', reason: 'blocked', warnings: true }
         : { status: 'done', warnings: false };
-      finishJob(flowJobId, body, finishMeta, root);
-      if (!isBlocked && job.progress_file) {
+      const finished = finishJob(flowJobId, body, finishMeta, root);
+      if (finished && !isBlocked && job.progress_file) {
         try {
           fs.unlinkSync(job.progress_file);
         } catch {}

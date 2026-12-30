@@ -5,23 +5,25 @@ import {
   cancelFlowDescendants,
   cancelJobTree,
   hasRunningDescendants,
+  readCancellationOutcome,
   settleFlowDescendants,
 } from '../../runtime/jobs/tree.mjs';
 import { getTargetSpec } from '../../runtime/targets/catalog.mjs';
 import { readFlowGraph } from '../../runtime/flow/board-graph.mjs';
 import { diagnosticPacket, readTail } from '../../runtime/jobs/diagnostics.mjs';
 import {
+  inspectWorker,
   liveJobOutcome,
-  liveJobStatus,
   loadState,
-  pidAlive,
+  readFinalStatusMeta,
+  reconciledWorkerAlive,
+  recheckWorker,
   repoRoot,
   sameWorker,
   unlinkJobArtifacts,
   updateTrajectoryState,
   workerAlive,
   workerIdentitySnapshot,
-  workerPidReused,
 } from '../../runtime/jobs/store.mjs';
 import {
   flowMemberEntries,
@@ -98,19 +100,9 @@ function extractProgressText(progress) {
 function computeElapsedMs(startedAt, finishedAt, status) {
   const startMs = Date.parse(startedAt || '');
   if (!Number.isFinite(startMs)) return 0;
-  const endMs = status === 'running' ? Date.now() : Date.parse(finishedAt || '') || Date.now();
+  const finished = Date.parse(finishedAt || '');
+  const endMs = status !== 'running' && Number.isFinite(finished) ? finished : Date.now();
   return Math.max(0, endMs - startMs);
-}
-
-function enrichTerminalFields(job, status) {
-  if (status === 'running') {
-    return { finishedAt: job.finished_at || null, reason: job.reason || null };
-  }
-  const final = job.result_file ? readJsonSafe(`${job.result_file}.status.json`) : null;
-  return {
-    finishedAt: job.finished_at || final?.finished_at || null,
-    reason: job.reason || final?.reason || null,
-  };
 }
 
 function extractBoardProgressSummary(progress) {
@@ -151,9 +143,9 @@ function extractFlowSummary(job, familyEntry) {
 const terminalCards = new Map();
 const terminalStatuses = new Set(['done', 'error', 'canceled', 'attention']);
 
-function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry) {
-  const outcome = liveJobOutcome(job);
+function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry, outcome) {
   const { status } = outcome;
+  const finished = outcome.finished_at || job.finished_at || null;
   const cacheKey = familyEntry.trajectory_dir + '/' + job.id;
   const resultStat = job.result_file && fs.statSync(job.result_file, { throwIfNoEntry: false });
   const resultMtime = resultStat?.mtimeMs ?? null;
@@ -161,13 +153,12 @@ function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry) {
   if (
     !card ||
     card.status !== status ||
-    card.finished !== job.finished_at ||
+    card.finished !== finished ||
     card.resultMtime !== resultMtime ||
     !terminalStatuses.has(status)
   ) {
-    const item = hydrateCard(job, status, resultMtime !== null);
-    if (outcome.reason) item.reason = outcome.reason;
-    card = { item, status, finished: job.finished_at, resultMtime };
+    const item = hydrateCard(job, outcome, finished, resultMtime !== null);
+    card = { item, status, finished, resultMtime };
     if (terminalStatuses.has(status)) {
       // FIFO bounds long-lived sidecars without evicting every visible card at once.
       if (terminalCards.size >= 1000) terminalCards.delete(terminalCards.keys().next().value);
@@ -177,16 +168,29 @@ function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry) {
   const callerSession = callerSessionFor(job);
   return {
     ...card.item,
+    can_cancel: status === 'running' || reconciledWorkerAlive(job, outcome),
     caller_session_id: callerSession,
     ...extractFlowSummary(job, familyEntry),
     caller_match: Boolean(normalizedCallerSessionId && callerSession === normalizedCallerSessionId),
   };
 }
 
-function hydrateCard(job, status, hasResult) {
+function boardTerminalFields(job, outcome, finished) {
+  // Older terminal records may have their finish time or reason only in the sidecar.
+  const final =
+    outcome.status !== 'running' && !outcome.finished_at ? readFinalStatusMeta(job) : null;
+  return {
+    finishedAt: finished || final?.finished_at || null,
+    reason: outcome.reason || job.reason || final?.reason || null,
+  };
+}
+
+function hydrateCard(job, outcome, finished, hasResult) {
   const specMeta = boardSpecMeta(job);
   const progress = readJsonSafe(job.progress_file);
-  const { finishedAt, reason } = enrichTerminalFields(job, status);
+  const { status } = outcome;
+  const { finishedAt, reason } = boardTerminalFields(job, outcome, finished);
+  const error = outcome.error || job.error;
   return {
     id: job.id,
     target: job.target,
@@ -206,6 +210,7 @@ function hydrateCard(job, status, hasResult) {
     continued_from: job.continued_from || null,
     restarted_from: job.restarted_from || null,
     reason,
+    ...(error ? { error } : {}),
     has_result: hasResult,
   };
 }
@@ -274,7 +279,7 @@ export function listWorkspaceBoard(workspaceInput, options = {}) {
   const remaining = Math.max(0, recent.length - end - Number(focusIndex >= end));
   const jobs = [...running, ...page].flatMap((g) =>
     g.members.map(({ job, entry }) => {
-      const item = buildBoardJobItem(job, caller, entry);
+      const item = buildBoardJobItem(job, caller, entry, liveJobOutcome(job));
       if (job.flow_id && g.owner) item.flow_owner_root = g.owner;
       if (job.id === g.id && sessionOnly) item.caller_match = true;
       return item;
@@ -323,12 +328,20 @@ export function readBoardJobDetail(workspaceInput, jobId) {
     };
   }
   const { job: rawJob, entry } = found;
-  const item = buildBoardJobItem(rawJob, null, entry);
+  const outcome = liveJobOutcome(rawJob);
+  const item = buildBoardJobItem(rawJob, null, entry, outcome);
   const spec = readJsonSafe(rawJob.spec_file);
   const progress = sanitizeProgressDetail(readJsonSafe(rawJob.progress_file));
   const promptEx = excerpt(extractCleanTaskPrompt(spec?.prompt || ''), PROMPT_DETAIL_BYTES);
   const resultEx = readHeadBounded(rawJob.result_file, RESULT_MAX_BYTES);
-  const enrichedRaw = { ...rawJob, finished_at: item.finished_at, reason: item.reason };
+  const enrichedRaw = {
+    ...rawJob,
+    ...outcome,
+    status: item.status,
+    finished_at: item.finished_at,
+    reason: item.reason,
+    error: item.error,
+  };
   const flowGraph = rawJob.target === 'flow' ? readFlowGraph({ job: rawJob, spec }) : null;
 
   return {
@@ -338,7 +351,7 @@ export function readBoardJobDetail(workspaceInput, jobId) {
     job: item,
     prompt: promptEx.text,
     prompt_truncated: promptEx.truncated,
-    diagnostics: diagnosticPacket(enrichedRaw),
+    diagnostics: diagnosticPacket(enrichedRaw, item.status),
     progress,
     result_text: resultEx.text,
     result_truncated: resultEx.truncated,
@@ -362,7 +375,7 @@ async function awaitJobTermination(workspace, targetId, waitMs) {
     const { failed } = cancelFlowDescendants(targetId, workspace);
     if (failed.length) lastDescError = failed.map((e) => `${e.id}: ${e.error}`).join('; ');
     const current = (loadState(workspace).jobs || []).find((j) => j.id === targetId);
-    const status = current ? liveJobStatus(current) : 'canceled';
+    const { status } = readCancellationOutcome(current, workspace);
     const settled =
       status !== 'running' && !workerAlive(current) && !hasRunningDescendants(targetId, workspace);
     if (settled) {
@@ -470,20 +483,26 @@ function collectDeletionBuckets(roots, targetId, includeFlowRepos) {
   for (const entry of entries) {
     const matched = entry.jobs.filter((j) => matchesDeletionTarget(j, targetId));
     if (!matched.length) continue;
-    // Even terminal jobs may still have a worker exiting. Only carry confirmed
-    // mismatches into the lock, where we recheck the saved worker identity.
-    const reused = new Map();
+    const inspected = new Map();
     for (const job of matched) {
-      if (!pidAlive(job.pid)) continue;
-      if (!workerPidReused(job, lookup)) return null;
-      reused.set(job.id, job);
+      const inspection = inspectWorker(job, lookup);
+      if (workerAlive(job, inspection)) return null;
+      inspected.set(job.id, { job, inspection });
     }
-    const bucket = { trajectory_dir: entry.trajectory_dir, reused };
+    const bucket = { trajectory_dir: entry.trajectory_dir, inspected };
     // Remove the parent last so an interrupted deletion can be retried from the same flow.
     if (matched.some((j) => j.id === targetId)) buckets.push(bucket);
     else buckets.unshift(bucket);
   }
   return buckets;
+}
+
+function canDeleteWorker(job, previous) {
+  return (
+    previous &&
+    sameWorker(job, previous.job) &&
+    !workerAlive(job, recheckWorker(job, previous.inspection))
+  );
 }
 
 export function deleteBoardJob(workspaceInput, jobId, { includeFlowRepos = false } = {}) {
@@ -503,7 +522,7 @@ export function deleteBoardJob(workspaceInput, jobId, { includeFlowRepos = false
     const res = updateTrajectoryState(entry.trajectory_dir, (state) => {
       const victims = (state.jobs || []).filter((j) => matchesDeletionTarget(j, targetId));
       if (!victims.length) return { running: false, removed: [] };
-      if (victims.some((j) => pidAlive(j.pid) && !sameWorker(j, entry.reused.get(j.id)))) {
+      if (victims.some((j) => !canDeleteWorker(j, entry.inspected.get(j.id)))) {
         return { running: true, removed: [] };
       }
       const victimIds = new Set(victims.map((j) => j.id));

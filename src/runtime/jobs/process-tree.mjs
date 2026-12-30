@@ -39,13 +39,13 @@ export function parseWindowsProcessTable(stdout) {
   for (const line of lines) {
     if (/^(ProcessId|ParentProcessId|CreationDate|--+)/i.test(line)) continue;
     if (format === 'wmic') {
-      const match = /^(\S+)\s+(\d+)\s+(\d+)$/.exec(line);
+      const match = /^(?:(\S+)\s+)?(\d+)\s+(\d+)$/.exec(line);
       if (match)
         rows.push({
           pid: Number(match[3]),
           parent: Number(match[2]),
           group: Number(match[3]),
-          born: match[1],
+          born: match[1] || 'unknown',
         });
     } else {
       const match = /^(\d+)\s+(\d+)\s*(.*)$/.exec(line);
@@ -62,35 +62,40 @@ export function parseWindowsProcessTable(stdout) {
   return rows;
 }
 
+function readWindowsProcessTable(runner, command, args) {
+  try {
+    const res = runner(command, args, { encoding: 'utf8', timeout: 15000, windowsHide: true });
+    if (res?.error || res?.status !== 0) return null;
+    const rows = parseWindowsProcessTable(res.stdout);
+    // Even an idle Windows host has system processes. An empty or unparseable
+    // listing cannot prove that a particular PID is absent.
+    return rows.length ? rows : null;
+  } catch {
+    return null;
+  }
+}
+
 export function windowsProcessTable(runner = spawnSync) {
-  let res;
   const psScript =
-    'Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,CreationDate | ' +
+    'Get-CimInstance Win32_Process -ErrorAction Stop ' +
+    '-Property ProcessId,ParentProcessId,CreationDate | ' +
     'Select-Object ProcessId,ParentProcessId,' +
     "@{Name='CreationDate';Expression={if ($_.CreationDate) " +
-    "{ $_.CreationDate.ToString('o') } else { '' }}}";
-  try {
-    res = runner('powershell', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', psScript], {
-      encoding: 'utf8',
-      timeout: 15000,
-      windowsHide: true,
-    });
-  } catch (err) {
-    res = { error: err };
-  }
-  if (res?.error || res?.status !== 0) {
-    try {
-      res = runner('wmic', ['process', 'get', 'ProcessId,ParentProcessId,CreationDate'], {
-        encoding: 'utf8',
-        timeout: 15000,
-        windowsHide: true,
-      });
-    } catch (err) {
-      res = { error: err };
-    }
-  }
-  if (res?.error || res?.status !== 0 || !res?.stdout) return null;
-  return parseWindowsProcessTable(res.stdout);
+    "{ $_.CreationDate.ToString('o') } else { '' }}} | Format-Table | Out-String -Width 4096";
+  return (
+    readWindowsProcessTable(runner, 'powershell', [
+      '-NoLogo',
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      psScript,
+    ]) ??
+    readWindowsProcessTable(runner, 'wmic', [
+      'process',
+      'get',
+      'ProcessId,ParentProcessId,CreationDate',
+    ])
+  );
 }
 
 let inspectionUnavailable = false;

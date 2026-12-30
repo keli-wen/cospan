@@ -25,6 +25,7 @@ import {
   cancelJobTree,
   hasRunningDescendants,
   listRunningDescendants,
+  readCancellationOutcome,
   terminateVerifiedWorker,
 } from '../runtime/jobs/tree.mjs';
 
@@ -202,12 +203,12 @@ async function waitForCancelTreeSettlement(id, targetRoot, rootChanged) {
       lastDescError = descRes.failed.map((e) => `${e.id}: ${e.error}`).join('; ');
     }
     const current = findJob(id, targetRoot);
-    const status = liveJobStatus(current);
+    const { status, worker_reconciled: reconciled } = readCancellationOutcome(current, targetRoot);
     const rootSettled = rootChanged
-      ? status === 'canceled' && !workerAlive(current)
+      ? reconciled || (status === 'canceled' && !workerAlive(current))
       : status !== 'running';
-    if (rootSettled && !hasRunningDescendants(id, targetRoot)) return { ok: true };
-    if (rootChanged && status !== 'running' && status !== 'canceled') {
+    if (rootSettled && !hasRunningDescendants(id, targetRoot)) return status;
+    if (rootChanged && !reconciled && status !== 'running' && status !== 'canceled') {
       die(
         `Cancellation requested, but job transitioned to ${status}; ` +
           `inspect \`cospan observe ${id}\`.`
@@ -244,9 +245,11 @@ export async function cmdCancel(opts) {
     process.stdout.write(`Job ${id} is not running (status: ${res.status}).\n`);
     return;
   }
-  await waitForCancelTreeSettlement(id, targetRoot, res.changed);
+  const status = await waitForCancelTreeSettlement(id, targetRoot, res.changed);
   const note = res.changed
-    ? `Canceled job ${id} (pid ${res.job.pid}).`
+    ? status === 'canceled'
+      ? `Canceled job ${id} (pid ${res.job.pid}).`
+      : `Job ${id} is ${status}.`
     : `Canceled running descendants of job ${id} (job status: ${res.status}).`;
   process.stdout.write(`${note}\n`);
 }

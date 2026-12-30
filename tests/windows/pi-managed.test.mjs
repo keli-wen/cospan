@@ -222,9 +222,9 @@ function managedEnv(root, agentDir, pathValue) {
   );
 }
 
-test('Windows managed Pi resolves without PATH', WIN_ONLY, (t) => {
-  const { root, agentDir, managed } = fixture(t);
-  const env = managedEnv(root, agentDir, '');
+test('Windows managed Pi expands a home-relative agent directory without PATH', WIN_ONLY, (t) => {
+  const { root, managed } = fixture(t);
+  const env = managedEnv(root, '~\\managed agent', '');
   const doctor = runCospan(['doctor', '--check', '--offline', '--json'], { cwd: root, env });
   assert.equal(doctor.code, 0, doctor.stderr || doctor.stdout);
   const { targets, contracts } = JSON.parse(doctor.stdout);

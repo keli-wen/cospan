@@ -286,6 +286,10 @@ test('Pi POSIX fallback list includes Homebrew and system npm launchers', () => 
       '/usr/local/bin/pi',
     ]
   );
+  const [literalTilde] = discovery.posixFallbacks(home, {
+    getEnv: (key) => (key === 'PI_CODING_AGENT_DIR' ? '~otheruser' : undefined),
+  });
+  assert.equal(literalTilde, path.resolve('~otheruser', 'bin', 'pi'));
 });
 
 for (const platform of ['win32', 'linux']) {
@@ -326,6 +330,8 @@ for (const platform of ['win32', 'linux']) {
     const managed = write(path.join(home, '.pi', 'agent', 'bin'));
     expect({}, managed);
     expect({ [agentKey]: '   ', NPM_CONFIG_PREFIX: '   ' }, managed);
+    expect({ [agentKey]: ' ~/.pi/agent ' }, managed);
+    expect({ [agentKey]: '~' }, write(path.join(home, 'bin')));
     if (win) expect({ npm_config_prefix: ` ${prefix} ` }, customNpm);
     expect({ NPM_CONFIG_PREFIX: ` ${prefix} ` }, customNpm);
     const overridden = write(path.join(customDir, 'bin'));

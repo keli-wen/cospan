@@ -12,8 +12,11 @@ import path from 'node:path';
  * - `support`: `'core'` (proactive compatibility checks) | `'best-effort'` (issue-driven)
  * - `skill`: `'dedicated'` (own skill directory) | `'shared'` (routed via shared `delegate` skill)
  */
-function piManagedBin(home, getEnv) {
-  const agentDir = getEnv('PI_CODING_AGENT_DIR')?.trim() || path.join(home, '.pi', 'agent');
+function piManagedBin(home, getEnv, { windows = false } = {}) {
+  let agentDir = getEnv('PI_CODING_AGENT_DIR')?.trim() || path.join(home, '.pi', 'agent');
+  if (agentDir === '~' || agentDir.startsWith('~/') || (windows && agentDir.startsWith('~\\'))) {
+    agentDir = path.join(home, agentDir.slice(2));
+  }
   return path.resolve(agentDir, 'bin', 'pi');
 }
 
@@ -474,7 +477,10 @@ export const TARGET_CATALOG = Object.freeze([
     discovery: {
       envVar: 'PI_BIN',
       binName: 'pi',
-      winFallbacks: (home, { getEnv }) => [...piNpmPrefixBins(getEnv), piManagedBin(home, getEnv)],
+      winFallbacks: (home, { getEnv }) => [
+        ...piNpmPrefixBins(getEnv),
+        piManagedBin(home, getEnv, { windows: true }),
+      ],
       posixFallbacks: (home, { getEnv }) => [
         ...piNpmPrefixBins(getEnv, 'bin'),
         piManagedBin(home, getEnv),

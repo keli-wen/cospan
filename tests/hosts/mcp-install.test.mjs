@@ -461,11 +461,11 @@ test('dsh Cordis bundle registers cospan-* skills and native cospan_* tools', as
   }
   assert.ok(dshSkills.some((s) => s.name === 'cospan-flow' && s.invocation.userInvocable === true));
   const dshDel = dshSkills.find((s) => s.name === 'cospan-delegate' && s.invocation.userInvocable);
-  assert.ok(dshDel && fs.existsSync(path.join(dshDel.resourceBase.path, 'references/kiro.md')));
-  assert.equal(
-    dshSkills.some((s) => s.name === 'cospan-kiro'),
-    false
-  );
+  assert.ok(dshDel);
+  for (const id of ['kiro', 'pi']) {
+    assert.ok(fs.existsSync(path.join(dshDel.resourceBase.path, `references/${id}.md`)));
+    assert.ok(!dshSkills.some((skill) => skill.name === `cospan-${id}`));
+  }
   assert.ok(
     dshSkills.some((s) => s.name === 'cospan-jobs' && s.invocation.userInvocable === false)
   );
@@ -531,12 +531,12 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
     const list = await rpc('tools/list', {});
     const sendTool = list.result.tools.find((t) => t.name === 'cospan_send');
     assert.ok(sendTool);
-    assert.ok(sendTool.inputSchema.properties.to.enum.includes('kiro'));
     assertMcpModelDescriptionContract(sendTool.inputSchema.properties.model.description);
     for (const toolName of ['cospan_send', 'cospan_continue', 'cospan_ask']) {
       const tool = list.result.tools.find((t) => t.name === toolName);
       assert.ok(tool, `missing MCP tool ${toolName}`);
       assertMcpEffortContract(tool.inputSchema.properties.effort);
+      assert.ok(['kiro', 'pi'].every((id) => tool.inputSchema.properties.to.enum.includes(id)));
     }
     const waitTool = list.result.tools.find((t) => t.name === 'cospan_wait');
     assert.ok(waitTool);
@@ -573,7 +573,7 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
 
     const sendCall2 = await rpc('tools/call', {
       name: 'cospan_send',
-      arguments: { cwd: repo, to: 'codex', readonly: true, prompt: 'Verify MCP batch wait' },
+      arguments: { cwd: repo, to: 'pi', readonly: true, prompt: 'Verify MCP batch wait' },
     });
     const sendInfo2 = JSON.parse(sendCall2.result.content[0].text);
     const batchWait = await rpc('tools/call', {
@@ -583,6 +583,7 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
     assert.equal(batchWait.result.isError, false);
     assert.match(batchWait.result.content[0].text, /exit_code=0 status=done/);
     assert.match(batchWait.result.content[0].text, /Verify MCP delegation path/);
+    assert.match(batchWait.result.content[0].text, /pi_model=inherit thinking=inherit/);
     assert.match(batchWait.result.content[0].text, /Verify MCP batch wait/);
 
     const emptyBatch = await rpc('tools/call', {

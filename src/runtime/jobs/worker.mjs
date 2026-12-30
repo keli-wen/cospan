@@ -270,7 +270,8 @@ export async function cmdWorker(jobId) {
         permissions: spec.permissions || 'unrestricted',
         conversationId: spec.conversation_id,
       });
-      const spawnCmd = buildSpawnCommand(spec.binary, inv.args);
+      const env = buildWorkerTargetEnv(spec);
+      const spawnCmd = buildSpawnCommand(spec.binary, inv.args, process.platform, env);
       const canResume = adapter.supportsResume !== false;
       const rememberSession = canResume
         ? (convId) => rememberWorkerSession(jobId, adapter.id, convId, root)
@@ -283,7 +284,7 @@ export async function cmdWorker(jobId) {
         windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
         stdinText: inv.stdinText,
         cwd: inv.cwd || spec.cwd,
-        env: buildWorkerTargetEnv(spec),
+        env,
         job,
         budget: durationToMs(spec.timeout),
         signal,

@@ -1,6 +1,6 @@
 ---
 name: delegate
-description: "Point-to-point headless delegation via cospan ($cospan:delegate) to additional CLI harnesses without a dedicated skill: Kiro CLI (`kiro`) [kiro-cli]. Open this skill and read references/<id>.md only for the selected target."
+description: "Point-to-point headless delegation via cospan ($cospan:delegate) to additional CLI harnesses without a dedicated skill: Kiro CLI (`kiro`) [kiro-cli], Pi Coding Agent (`pi`) [pi-coding-agent]. Open this skill and read references/<id>.md only for the selected target."
 ---
 
 # $cospan:delegate — Delegate to Additional CLI Harnesses
@@ -12,6 +12,7 @@ Prefer a target's dedicated `$cospan:<id>` skill when available. Use `$cospan:de
 | Target | ID | Support | Details |
 | --- | --- | --- | --- |
 | Kiro CLI (`kiro`) | `kiro` | best-effort | `<skill-dir>/references/kiro.md` |
+| Pi Coding Agent (`pi`) | `pi` | best-effort | `<skill-dir>/references/pi.md` |
 
 - Read **only** `<skill-dir>/references/<id>.md` (`references/<id>.md` in this skill's directory) for the target you are dispatching—do not load unrelated references.
 

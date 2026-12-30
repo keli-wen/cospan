@@ -12,11 +12,15 @@ For scripts, check whether the target ID appears in `doctor --json` under `targe
 
 Cospan resolves each target CLI in this exact order:
 
-1. Explicit env override (`AGY_BIN`, `CODEX_BIN`, `CLAUDE_BIN`, `DSH_BIN`, `GROK_BIN`, `KIRO_BIN`) — always wins, even if invalid.
+1. Explicit env override (`AGY_BIN`, `CODEX_BIN`, `CLAUDE_BIN`, `DSH_BIN`, `GROK_BIN`, `KIRO_BIN`, `PI_BIN`) — always wins, even if invalid.
 2. Explicit pin in `~/.cospan/targets.json` (`"pinned": true` with an executable `binary` path).
 3. First executable match on `PATH`.
 4. Standard / desktop fallback locations.
 5. Path remembered by `cospan install` for GUI hosts with a limited `PATH`.
+
+For Pi, fallback discovery checks `NPM_CONFIG_PREFIX` first when set. It looks for `pi.cmd` or another Windows launcher at the prefix root and for `pi` in the `bin` subdirectory on POSIX. Standard fallbacks include the managed launcher under `$PI_CODING_AGENT_DIR/bin` (default `~/.pi/agent/bin`), Windows `%APPDATA%\npm`, and `~/.local/bin`. POSIX also checks `/opt/homebrew/bin` and `/usr/local/bin`.
+
+If you configured a custom prefix in npmrc with `npm config set prefix`, get the effective path with `npm config get prefix`. Add its launcher directory to `PATH` or set `NPM_CONFIG_PREFIX` for the Cospan host. You can also set `PI_BIN` to the full launcher path.
 
 To pin a CLI explicitly, edit `~/.cospan/targets.json` (`cospan install` preserves explicit pins and never creates one automatically):
 

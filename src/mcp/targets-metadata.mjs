@@ -8,6 +8,7 @@ export const TARGET_ENUM = [
   "dsh",
   "grok",
   "kiro",
+  "pi",
 ];
 // prettier-ignore
 export const EFFORT_ENUM = [
@@ -34,26 +35,26 @@ export const EFFORT_PARAM_DESC =
   "(such as -medium) to model. Supported values per target: agy: low|medium|high|xhigh (xhigh " +
   "on neon, helium, hydrogen); codex: none|minimal|low|medium|high|xhigh|max|ultra|persistent " +
   "(persistent on astra); claude: low|medium|high|xhigh|max; dsh: off|low|high|max; grok: " +
-  "none|minimal|low|medium|high|xhigh|max; kiro: low|medium|high|xhigh|max. Pass only values " +
-  "supported by the chosen target.";
+  "none|minimal|low|medium|high|xhigh|max; kiro: low|medium|high|xhigh|max; pi: " +
+  "off|minimal|low|medium|high|xhigh|max. Pass only values supported by the chosen target.";
 // prettier-ignore
 export const MCP_INSTRUCTIONS =
   "Use cospan_send + cospan_wait (always passing your workspace `cwd`) to delegate tasks to " +
-  "external headless harnesses (`agy`, `codex`, `claude`, `dsh`, `grok`, `kiro`), or " +
+  "external headless harnesses (`agy`, `codex`, `claude`, `dsh`, `grok`, `kiro`, `pi`), or " +
   "cospan_flow + cospan_wait to run programmable cross-harness workflows, and collect results " +
   "cleanly without polling.";
 // prettier-ignore
 export const SEND_TOOL_DESC =
   "Launch an asynchronous background delegation job to an external headless harness (`agy`, " +
-  "`codex`, `claude`, `dsh`, `grok`, or `kiro`). Returns immediately with `job_id`; call " +
+  "`codex`, `claude`, `dsh`, `grok`, `kiro`, or `pi`). Returns immediately with `job_id`; call " +
   "`cospan_wait` next to collect its output.";
 // prettier-ignore
 export const ASK_TOOL_DESC =
   "Run a fast, synchronous, read-only foreground Q&A check against `agy`, `codex`, `claude`, " +
-  "`dsh`, `grok`, or `kiro`.";
+  "`dsh`, `grok`, `kiro`, or `pi`.";
 // prettier-ignore
 export const CONTINUE_TOOL_DESC =
   "Continue a previous job in its native target conversation/thread (`--conversation` in agy, " +
   "`exec resume` in codex, `--resume` in claude/grok, `--session-id` in dsh, `--resume-id` in " +
-  "kiro). Pass either `id` or `last: true`. Returns a new linked `job_id`; collect it with " +
-  "`cospan_wait`.";
+  "kiro, `--session` in pi). Pass either `id` or `last: true`. Returns a new linked `job_id`; " +
+  "collect it with `cospan_wait`.";

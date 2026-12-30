@@ -275,6 +275,7 @@ test('catalog matches harnesses, checked-in MCP metadata, and shared delegate bu
   assert.equal(fs.existsSync(path.join(ROOT_DIR, 'skills/kiro')), false);
   const delegateSkill = fs.readFileSync(path.join(ROOT_DIR, 'skills/delegate/SKILL.md'), 'utf8');
   assert.match(delegateSkill, /kiro/i);
+  assert.match(delegateSkill, /Pi Coding Agent/);
   const kiroRef = fs.readFileSync(
     path.join(ROOT_DIR, 'skills/delegate/references/kiro.md'),
     'utf8'
@@ -285,13 +286,23 @@ test('catalog matches harnesses, checked-in MCP metadata, and shared delegate bu
   assert.match(kiroRef, /--sandbox/);
   assert.match(kiroRef, /best-effort/);
 
-  // Non-forced installs mount delegate only when kiro is installed, never a dedicated skill.
+  const piRef = fs.readFileSync(path.join(ROOT_DIR, 'skills/delegate/references/pi.md'), 'utf8');
+  assert.match(piRef, /PI_BIN/);
+  assert.match(piRef, /PI_CODING_AGENT_DIR/);
+  assert.match(piRef, /--thinking/);
+  assert.match(piRef, /--session/);
+
+  // Non-forced installs mount only the discovered shared targets.
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-kiro-host-'));
   try {
     const coreDiscovered = { codex: { id: 'codex', installed: true, binary: FAKE_FILES.codex } };
     const withKiro = {
       ...coreDiscovered,
       kiro: { id: 'kiro', installed: true, binary: FAKE_FILES.kiro },
+    };
+    const withPi = {
+      ...coreDiscovered,
+      pi: { id: 'pi', installed: true, binary: FAKE_FILES.pi },
     };
     const agyNoKiro = installForAgyHost({
       discovered: coreDiscovered,
@@ -309,15 +320,16 @@ test('catalog matches harnesses, checked-in MCP metadata, and shared delegate bu
     );
 
     const codexPkg = path.join(tmp, 'codex-yes');
-    const codexKiro = installForCodexHost({
-      discovered: withKiro,
+    const codexPi = installForCodexHost({
+      discovered: withPi,
       registerWithCodexCli: false,
       packageRoot: codexPkg,
       marketplaceRoot: path.join(tmp, 'market-yes'),
     });
-    assert.ok(codexKiro.skills.includes('$cospan:delegate'));
-    assert.equal(fs.existsSync(path.join(codexPkg, 'skills/kiro')), false);
-    assert.ok(fs.existsSync(path.join(codexPkg, 'skills/delegate/references/kiro.md')));
+    assert.ok(codexPi.skills.includes('$cospan:delegate'));
+    assert.equal(fs.existsSync(path.join(codexPkg, 'skills/pi')), false);
+    assert.ok(fs.existsSync(path.join(codexPkg, 'skills/delegate/references/pi.md')));
+    assert.equal(fs.existsSync(path.join(codexPkg, 'skills/delegate/references/kiro.md')), false);
   } finally {
     rmTree(tmp);
   }

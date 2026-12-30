@@ -12,6 +12,19 @@ import path from 'node:path';
  * - `support`: `'core'` (proactive compatibility checks) | `'best-effort'` (issue-driven)
  * - `skill`: `'dedicated'` (own skill directory) | `'shared'` (routed via shared `delegate` skill)
  */
+function piManagedBin(home, getEnv, { windows = false } = {}) {
+  let agentDir = getEnv('PI_CODING_AGENT_DIR')?.trim() || path.join(home, '.pi', 'agent');
+  if (agentDir === '~' || agentDir.startsWith('~/') || (windows && agentDir.startsWith('~\\'))) {
+    agentDir = path.join(home, agentDir.slice(2));
+  }
+  return path.resolve(agentDir, 'bin', 'pi');
+}
+
+function piNpmPrefixBins(getEnv, ...parts) {
+  const prefix = getEnv('NPM_CONFIG_PREFIX')?.trim();
+  return prefix ? [path.resolve(prefix, ...parts, 'pi')] : [];
+}
+
 export const TARGET_CATALOG = Object.freeze([
   {
     id: 'agy',
@@ -452,6 +465,75 @@ export const TARGET_CATALOG = Object.freeze([
           '`cospan doctor --check`—never guess model IDs.',
         '**Native auth only**: Uses existing local `kiro-cli` login or `KIRO_API_KEY`; never ' +
           'copy credentials or run interactive login during delegated turns.',
+      ],
+    },
+  },
+  {
+    id: 'pi',
+    displayName: 'Pi Coding Agent',
+    availability: 'implemented',
+    support: 'best-effort',
+    skill: 'shared',
+    discovery: {
+      envVar: 'PI_BIN',
+      binName: 'pi',
+      winFallbacks: (home, { getEnv }) => [
+        ...piNpmPrefixBins(getEnv),
+        piManagedBin(home, getEnv, { windows: true }),
+      ],
+      posixFallbacks: (home, { getEnv }) => [
+        ...piNpmPrefixBins(getEnv, 'bin'),
+        piManagedBin(home, getEnv),
+        path.join(home, '.local', 'bin', 'pi'),
+        '/opt/homebrew/bin/pi',
+        '/usr/local/bin/pi',
+      ],
+      installHint: 'Install Pi from https://pi.dev/ and verify with `pi --version`.',
+    },
+    config: {
+      efforts: {
+        values: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
+      },
+    },
+    contracts: [
+      {
+        args: ['--help', '--offline', '--no-extensions', '--no-mcp'],
+        requiredFlags: [
+          '--mode',
+          '--print',
+          '--session',
+          '--no-session',
+          '--model',
+          '--thinking',
+          '--tools',
+          '--no-mcp',
+          '--no-extensions',
+          '--offline',
+        ],
+      },
+    ],
+    resume: {
+      supported: true,
+      flag: '--session',
+    },
+    docs: {
+      title: 'Pi Coding Agent (`pi`)',
+      aliases: ['pi-coding-agent'],
+      strengths:
+        'Delegate repository review, debugging, and implementation to Pi headless sessions.',
+      setupNote:
+        'Install [Pi](https://pi.dev/) with its official installer or through npm ' +
+        '(`@earendil-works/pi-coding-agent`). Use Pi 1.12.0 or later with the `agent_settled` ' +
+        'JSON stream event and Node.js 22.19.0 or later. Verified with Pi 1.12.0. ' +
+        'The managed launcher is under `$PI_CODING_AGENT_DIR/bin` or `~/.pi/agent/bin`.',
+      permissionsNote:
+        '`ask` and `--readonly` expose only `read,grep,find,ls`, disable extensions and MCP, ' +
+        'and pass `--offline` to disable startup network operations. ' +
+        'Writable `send` uses native Pi settings. Pi has no OS sandbox, so `--restricted` fails ' +
+        'explicitly.',
+      notes: [
+        '**Native settings**: Use `pi --list-models [search]` to look up a model ID when needed. ' +
+          'Cospan forwards the effort to `--thinking` and uses the existing Pi provider login.',
       ],
     },
   },

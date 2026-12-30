@@ -2,8 +2,6 @@
 
 Delegate repository research, code review, debugging, or scoped implementation tasks to local Kiro CLI (`kiro-cli`) headless sessions.
 
-Use the dispatch, wait, and result workflow in `SKILL.md` with target ID `kiro`.
-
 - **Support**: Maintainer-supported on a best-effort basis. Report regressions via GitHub issues with the CLI version, OS, host, resolved binary source (`cospan doctor --check`), and a minimal redacted reproduction.
 - **Setup & binary**: binary `kiro-cli`, override `KIRO_BIN`. Install [Kiro CLI](https://kiro.dev/docs/getting-started/installation/) with V3 support, verify with `kiro-cli --version`, and sign in via `kiro-cli login` or `KIRO_API_KEY`.
 - **Models**: defaults to native CLI settings (`inherit`); pass an explicit `model` / `--model` verbatim when overriding.

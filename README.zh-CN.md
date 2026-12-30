@@ -204,7 +204,7 @@ _无论采用独立技能还是共享 `delegate` 技能，CLI `--to`、MCP `to` 
 
 ### 扩展客户端（`delegate`）
 
-**已支持** · [Kiro CLI](skills/delegate/references/kiro.md)（`kiro`）
+**已支持** · [Kiro CLI](skills/delegate/references/kiro.md)（`kiro`）、[Pi Coding Agent](skills/delegate/references/pi.md)（`pi`）
 
 上表中的核心客户端各有独立技能，维护者会定期检查兼容性。[扩展客户端](skills/delegate/SKILL.md)共用一个 `delegate` 技能。在请求中指明客户端，Agent 就会按需读取它的安装、模型、权限和续聊说明。
 

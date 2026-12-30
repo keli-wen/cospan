@@ -382,7 +382,7 @@ function createSyntheticRepoFixture(root) {
   const indexSrc = fs.readFileSync(indexPath, 'utf8');
   const withAdapter = indexSrc.replace(
     /const ADAPTERS = \[([^\]]+)\];/,
-    'const ADAPTERS = [$1, synthAdapter];'
+    (_, entries) => `const ADAPTERS = [${entries.trimEnd().replace(/,$/, '')}, synthAdapter];`
   );
   assert.notEqual(withAdapter, indexSrc, 'expected harness adapter list anchor');
   fs.writeFileSync(indexPath, `import { synthAdapter } from './synth.mjs';\n${withAdapter}`);

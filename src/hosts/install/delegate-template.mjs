@@ -192,8 +192,6 @@ export function renderDelegateTargetReference(spec) {
   return (
     `# ${title}\n\n` +
     `${summary}\n\n` +
-    `Use the dispatch, wait, and result workflow in \`SKILL.md\` with target ID ` +
-    `\`${spec.id}\`.\n\n` +
     `- **Support**: ${supportNote}\n` +
     `${formatSetupLine(spec)}\n` +
     `${formatModelAndEffortLines(spec)}\n` +

@@ -32,20 +32,7 @@ import {
 
 function pingTarget(targetId, binary, config) {
   const adapter = getHarness(targetId);
-  const resolvedCfg = adapter.resolveConfig({ kind: 'ask', config });
   const workspace = repoRoot();
-  const permissions = resolveEffectivePermissions(config, targetId);
-  const inv = adapter.buildInvocation({
-    kind: 'ask',
-    prompt: 'Reply with the exact word OK and nothing else.',
-    model: resolvedCfg.model,
-    effort: resolvedCfg.effort,
-    timeout: '45s',
-    workspace,
-    readonly: true,
-    permissions,
-  });
-  const spawnCmd = buildSpawnCommand(binary, inv.args);
   const envOptions = loadGlobalTargetEnv(targetId);
   const values = Object.values(envOptions)
     .flatMap((vars) => Object.values(vars || {}))
@@ -65,11 +52,31 @@ function pingTarget(targetId, binary, config) {
     for (const value of matches) text = text.replaceAll(value, '[REDACTED]');
     return text;
   }
+  let model;
+  let inv;
+  try {
+    const resolved = adapter.resolveConfig({ kind: 'ask', config });
+    model = resolved.model;
+    inv = adapter.buildInvocation({
+      kind: 'ask',
+      prompt: 'Reply with the exact word OK and nothing else.',
+      model,
+      effort: resolved.effort,
+      timeout: '45s',
+      workspace,
+      readonly: true,
+      permissions: resolveEffectivePermissions(config, targetId),
+    });
+  } catch (err) {
+    return { ok: false, latency_ms: 0, error: excerpt(redact(err.message), 240).text };
+  }
+  const env = buildTargetEnv(process.env, null, process.platform, envOptions);
+  const spawnCmd = buildSpawnCommand(binary, inv.args, process.platform, env);
   const t0 = Date.now();
   return new Promise((resolve) => {
     const child = spawn(spawnCmd.cmd, spawnCmd.args, {
       cwd: inv.cwd || workspace,
-      env: buildTargetEnv(process.env, null, process.platform, envOptions),
+      env,
       windowsHide: true,
       windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
       stdio: [inv.stdinText !== null ? 'pipe' : 'ignore', 'pipe', 'pipe'],
@@ -114,7 +121,7 @@ function pingTarget(targetId, binary, config) {
         resolve({
           ok: true,
           ...result,
-          model: resolvedCfg.model,
+          model,
           reply: excerpt(redact(out.response || '').trim(), 80).text,
         });
       } catch (err) {

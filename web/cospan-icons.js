@@ -213,6 +213,12 @@
       '<path fill="#FFF" d="M7 2h3v1h2v2h1v5h-1v2h-1v1h-1v1H8v-1H7v1H5v-3H3V9h1V5h1V3h2Z"/>' +
       '<path fill="#10091B" d="M8 5h1v2H8zM10 5h1v2h-1z"/>' +
       '</svg>',
+    pi:
+      '<svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges" ' +
+      'aria-hidden="true">' +
+      '<path fill="#5B39A4" d="M2 0h12v1h1v1h1v12h-1v1h-1v1H2v-1H1v-1H0V2h1V1h1z"/>' +
+      '<path fill="#FFF" d="M3 4h10v2h-2v5h1v1H9V6H7v6H5V6H3z"/>' +
+      '</svg>',
     flow:
       '<svg width="16" height="16" viewBox="0 0 20 20" shape-rendering="crispEdges" ' +
       'aria-hidden="true">' +

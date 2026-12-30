@@ -3,10 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  cospanHomeDir,
+  cospanHomeDirFor,
   realpathNative,
   workspaceTrajectoryDir,
 } from '../../runtime/targets/config.mjs';
+import { wslDistroOf, wslFsPath } from '../../runtime/targets/wsl-path.mjs';
 import { readTextRetry } from '../../runtime/jobs/state-lock.mjs';
 import { resolveFamilyTrajectories } from '../../runtime/jobs/repo-family.mjs';
 import { callerSessionFor, inheritBoardSpecs } from './board-spec.mjs';
@@ -62,11 +63,12 @@ function canonical(dir) {
   }
 }
 
-function absolutePath(input) {
+function absolutePath(input, distro) {
   if (typeof input !== 'string' || !input.trim()) return null;
   try {
-    const value = input.startsWith('file://') ? fileURLToPath(input) : input.trim();
-    return path.isAbsolute(value) ? path.resolve(value) : null;
+    const value = wslFsPath(input, distro);
+    const resolved = value.startsWith('file://') ? fileURLToPath(value) : value.trim();
+    return path.isAbsolute(resolved) ? path.resolve(resolved) : null;
   } catch {
     return null;
   }
@@ -146,13 +148,13 @@ function workspaceIdentity(input, visited) {
   }
 }
 
-function parseRegistration(record) {
-  const common = absolutePath(record?.common_git_dir);
+function parseRegistration(record, distro) {
+  const common = absolutePath(record?.common_git_dir, distro);
   if (!common || !Array.isArray(record.trajectories)) return null;
   const registered = new Map();
   for (const item of record.trajectories) {
-    const root = absolutePath(item?.workspace_root);
-    const trajectory = absolutePath(item?.trajectory_dir);
+    const root = absolutePath(item?.workspace_root, distro);
+    const trajectory = absolutePath(item?.trajectory_dir, distro);
     if (root && trajectory) registered.set(trajectory, root);
   }
   return { common, registered };
@@ -160,12 +162,13 @@ function parseRegistration(record) {
 
 function familyRegistrations(home, visited) {
   const byTrajectory = new Map();
+  const distro = wslDistroOf(home);
   const dir = path.join(home, 'repo-index');
   for (const file of children(dir)) {
     if (!file.isFile() || !file.name.endsWith('.json')) continue;
     const filePath = path.join(dir, file.name);
     visited.add(filePath);
-    const record = readSnapshot(filePath, parseRegistration);
+    const record = readSnapshot(filePath, (value) => parseRegistration(value, distro));
     if (!record) continue;
     const { common, registered } = record;
     // A primary checkout points directly to common. A linked checkout points to its own
@@ -187,10 +190,11 @@ function isRunning(job) {
 
 const inferredRoots = new WeakMap();
 
-function inferredRoot(jobs, trajectory) {
+function inferredRoot(jobs, trajectory, distro) {
   if (inferredRoots.has(jobs)) return inferredRoots.get(jobs);
-  const job = jobs.find((j) => absolutePath(j?.workspace_root) || absolutePath(j?.cwd));
-  const cwd = absolutePath(job?.workspace_root) || absolutePath(job?.cwd);
+  const findCwd = (j) => absolutePath(j?.workspace_root, distro) || absolutePath(j?.cwd, distro);
+  const job = jobs.find(findCwd);
+  const cwd = findCwd(job);
   let root = cwd;
   // Older records carry only the launch cwd, which can be a subdirectory of the stored root.
   while (root && workspaceTrajectoryDir(root) !== trajectory) {
@@ -202,8 +206,8 @@ function inferredRoot(jobs, trajectory) {
   return resolved;
 }
 
-function inferredIdentity(jobs, trajectory, commonDirs, visited) {
-  const root = inferredRoot(jobs, trajectory);
+function inferredIdentity(jobs, trajectory, commonDirs, visited, distro) {
+  const root = inferredRoot(jobs, trajectory, distro);
   if (!root) return null;
   const gitDir = commonDirs.size ? checkoutGitDir(root, visited) : null;
   return commonDirs.has(gitDir) ? { root, common: gitDir, source: root } : { root, common: null };
@@ -249,7 +253,8 @@ function finalizeFamily(family) {
 }
 
 function inventory(inputs) {
-  const home = cospanHomeDir();
+  const home = cospanHomeDirFor(inputs);
+  const distro = wslDistroOf(home);
   const visited = new Set();
   const registrations = familyRegistrations(home, visited);
   const families = new Map();
@@ -277,7 +282,8 @@ function inventory(inputs) {
     visited.add(path.join(trajectory, 'state.json'));
     const jobs = trajectoryHeaders(trajectory);
     const identity =
-      registrations.get(trajectory) || inferredIdentity(jobs, trajectory, commonDirs, visited);
+      registrations.get(trajectory) ||
+      inferredIdentity(jobs, trajectory, commonDirs, visited, distro);
     if (identity) addEntry(families, identity, trajectory, jobs);
   }
   for (const file of snapshots.keys()) if (!visited.has(file)) snapshots.delete(file);
@@ -429,7 +435,7 @@ function catalog(inputs) {
 // One sidebar poll fans out to several repo page requests. Reuse only its family membership;
 // each page stats its own state files so newly finished jobs are visible immediately.
 let lastCatalog;
-const catalogKey = (roots) => JSON.stringify([cospanHomeDir(), roots]);
+const catalogKey = (roots) => JSON.stringify([cospanHomeDirFor(roots), roots]);
 function lookupFamilies(roots) {
   if (lastCatalog?.key === catalogKey(roots) && Date.now() - lastCatalog.at < 2000) {
     return lastCatalog.families;

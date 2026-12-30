@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { cospanHomeDir, realpathNative, workspaceTrajectoryDir } from '../targets/config.mjs';
+import { cospanHomeDirFor, realpathNative, workspaceTrajectoryDir } from '../targets/config.mjs';
+import { wslDistroOf, wslFsPath, wslPathIdentity, wslStatePath } from '../targets/wsl-path.mjs';
 import { sh } from './envelope.mjs';
 import { readTextRetry, replaceFile } from './state-lock.mjs';
 
@@ -47,8 +48,10 @@ export function isInSameRepoFamily(currentCwd, currentRoot, targetRoot, { fresh 
 }
 
 export function repoIndexFilePath(commonDir) {
-  const hash = createHash('sha256').update(commonDir).digest('hex').slice(0, 16);
-  return path.join(cospanHomeDir(), 'repo-index', `${hash}.json`);
+  // WSL-side cospan keyed this file by its Linux common dir; keep both views on one record.
+  const identity = wslPathIdentity(commonDir) ?? commonDir;
+  const hash = createHash('sha256').update(identity).digest('hex').slice(0, 16);
+  return path.join(cospanHomeDirFor(commonDir), 'repo-index', `${hash}.json`);
 }
 
 function readRepoIndex(filePath) {
@@ -70,19 +73,24 @@ export function registerRepoTrajectory(workspaceRoot) {
   if (!commonDir) return null;
 
   const indexFile = repoIndexFilePath(commonDir);
+  // Records owned by a WSL distribution keep Linux paths so a cospan running inside it can use
+  // them; the host only translates them while reading.
+  const distro = wslDistroOf(indexFile);
+  const stateRoot = wslStatePath(canonicalRoot, distro);
+  const stateTrajDir = wslStatePath(trajDir, distro);
   const existing = readRepoIndex(indexFile);
   const found = existing.trajectories.find(
-    (item) => item.trajectory_dir === trajDir && item.workspace_root === canonicalRoot
+    (item) => item.trajectory_dir === stateTrajDir && item.workspace_root === stateRoot
   );
   if (found) {
     registeredTrajectories.set(trajDir, indexFile);
     return indexFile;
   }
 
-  const nextEntries = existing.trajectories.filter((item) => item.trajectory_dir !== trajDir);
+  const nextEntries = existing.trajectories.filter((item) => item.trajectory_dir !== stateTrajDir);
   nextEntries.push({
-    workspace_root: canonicalRoot,
-    trajectory_dir: trajDir,
+    workspace_root: stateRoot,
+    trajectory_dir: stateTrajDir,
     updated_at: new Date().toISOString(),
   });
   fs.mkdirSync(path.dirname(indexFile), { recursive: true });
@@ -153,10 +161,11 @@ export function resolveFamilyTrajectories(workspaceRoot) {
     addSibling(wtRoot, workspaceTrajectoryDir(wtRoot));
   }
 
-  const indexed = readRepoIndex(repoIndexFilePath(commonDir));
-  for (const item of indexed.trajectories) {
+  const indexFile = repoIndexFilePath(commonDir);
+  const distro = wslDistroOf(indexFile);
+  for (const item of readRepoIndex(indexFile).trajectories) {
     if (item && item.trajectory_dir && item.workspace_root) {
-      addSibling(item.workspace_root, item.trajectory_dir);
+      addSibling(wslFsPath(item.workspace_root, distro), wslFsPath(item.trajectory_dir, distro));
     }
   }
 

@@ -71,3 +71,11 @@ Rules & safety boundaries:
 ## Windows-Specific Failures
 
 - **DSH `--restricted` ACL sandbox (`0xC0000142`)**: can fail when a child process has no inherited console. Check for a newer DSH build first; do not silently switch the user's requested `--restricted` mode to `--unrestricted` without consent.
+
+## WSL Workspaces on a Windows Host
+
+A Windows host session opened by `dsh-wsl-workspace` reports a `\\wsl.localhost\<distro>\home\<user>\...` cwd while cospan inside WSL keeps its state in that distribution. Cospan resolves such a workspace against the distribution: the cospan home becomes `\\wsl.localhost\<distro>\home\<user>\.cospan`, and trajectory/repo-index directories are named from the Linux path (`/home/<user>/...`) so `cospan status`, `observe`, and the sidebar read exactly the jobs WSL-side cospan recorded instead of an empty Windows-home twin.
+
+- The user home is inferred from the workspace path (`/home/<user>` or `/root`). A workspace elsewhere on the WSL filesystem keeps using the host's cospan home.
+- An explicit `COSPAN_HOME` / `COSPAN_CONFIG_DIR` always wins over this resolution.
+- Paths recorded into WSL state stay Linux paths; delegated target CLIs still run in the host process, so launch jobs from a shell inside the distribution when they must execute there.

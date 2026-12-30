@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { listActiveTargetSpecs } from './catalog.mjs';
 import { applyEnvConfig, resolveGlobalTargetEnv } from './env-config.mjs';
+import { wslHomeDir, wslPathIdentity } from './wsl-path.mjs';
 
 export const MAX_RETAINED_JOBS = 200;
 
@@ -55,6 +56,20 @@ export function cospanHomeDir() {
 
 export const configDir = cospanHomeDir;
 
+/**
+ * Cospan home that owns the state of the given workspace(s). A Windows host session opened
+ * through `dsh-wsl-workspace` reports a `\\wsl.localhost\<distro>\...` cwd while cospan inside
+ * that distribution owns `~/.cospan` there, so state lookups must follow the distribution.
+ */
+export function cospanHomeDirFor(inputs) {
+  if (process.env.COSPAN_HOME || process.env.COSPAN_CONFIG_DIR) return cospanHomeDir();
+  for (const input of Array.isArray(inputs) ? inputs : [inputs]) {
+    const home = wslHomeDir(input);
+    if (home) return home;
+  }
+  return cospanHomeDir();
+}
+
 export function targetsFilePath() {
   return path.join(cospanHomeDir(), 'targets.json');
 }
@@ -72,12 +87,16 @@ export function workspaceTrajectoryDir(workspaceRoot) {
   try {
     canonical = realpathNative(canonical);
   } catch {}
+  // Cospan running inside WSL hashed the Linux path. Reuse that identity from the host so a
+  // `\\wsl.localhost\...` workspace resolves to the same `trajectories/<slug>-<hash>` directory
+  // instead of an empty Windows-home twin.
+  const identity = wslPathIdentity(canonical) ?? canonical;
   const baseSlug =
-    (path.basename(canonical) || 'workspace')
+    (path.basename(identity) || 'workspace')
       .replace(/[^a-zA-Z0-9._-]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'workspace';
-  const hash = createHash('sha256').update(canonical).digest('hex').slice(0, 16);
-  return path.join(cospanHomeDir(), 'trajectories', `${baseSlug}-${hash}`);
+  const hash = createHash('sha256').update(identity).digest('hex').slice(0, 16);
+  return path.join(cospanHomeDirFor(workspaceRoot), 'trajectories', `${baseSlug}-${hash}`);
 }
 
 export function trajectoryConfigFilePath(workspaceRoot) {

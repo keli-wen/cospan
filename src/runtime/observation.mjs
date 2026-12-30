@@ -43,16 +43,35 @@ function truncateTopLevelStrings(out) {
   out.details_truncated = true;
 }
 
-function fallbackMinimalSnapshot(out) {
-  for (const limit of [256, 128, 64]) {
-    const compact = trimValueDeep(out, limit);
-    if (bytes(compact) + 1 <= SNAPSHOT_MAX_BYTES) return compact;
+function compactRecovery(recovery) {
+  const compact = {};
+  for (const key of [
+    'requires_user_confirmation',
+    'suggested_timeout',
+    'at_timeout_ceiling',
+    'active_at_timeout',
+    'idle_seconds_at_timeout',
+    'single_tool_running_seconds',
+  ]) {
+    const value = recovery[key];
+    if (typeof value === 'string') compact[key] = excerpt(value, 64).text;
+    else if (value === null || typeof value === 'boolean' || typeof value === 'number') {
+      compact[key] = value;
+    }
   }
+  return compact;
+}
+
+function fallbackMinimalSnapshot(out) {
+  // Only fixed keys and bounded scalars survive, keeping the serialized result under 8 KiB.
   return {
     job_id: excerpt(out.job_id || '', 256).text,
     target: excerpt(out.target || '', 64).text,
-    status: out.status,
+    status: typeof out.status === 'string' ? excerpt(out.status, 64).text : undefined,
     result_file: excerpt(out.result_file || out.details?.result || '', 512).text,
+    ...(typeof out.reason === 'string' && { reason: excerpt(out.reason, 256).text }),
+    ...(typeof out.summary === 'string' && { summary: excerpt(out.summary, 256).text }),
+    ...(out.recovery && { recovery: compactRecovery(out.recovery) }),
     truncated: true,
     details_truncated: true,
   };
@@ -68,15 +87,20 @@ export function boundSnapshot(snapshot) {
     out.latest_text = null;
     out.truncated = true;
   }
-  if (bytes(out) + 1 > SNAPSHOT_MAX_BYTES) {
-    truncateTopLevelStrings(out);
+  if (bytes(out) + 1 <= SNAPSHOT_MAX_BYTES) return out;
+
+  truncateTopLevelStrings(out);
+  for (const key of ['touched_files', 'warnings', 'native']) {
+    if (bytes(out) + 1 <= SNAPSHOT_MAX_BYTES) return out;
+    delete out[key];
   }
-  if (bytes(out) + 1 > SNAPSHOT_MAX_BYTES) {
-    out.truncated = true;
-    out.details_truncated = true;
-    return fallbackMinimalSnapshot(out);
+  if (bytes(out) + 1 <= SNAPSHOT_MAX_BYTES) return out;
+
+  for (const limit of [256, 128, 64]) {
+    const compact = trimValueDeep(out, limit);
+    if (bytes(compact) + 1 <= SNAPSHOT_MAX_BYTES) return compact;
   }
-  return out;
+  return fallbackMinimalSnapshot(out);
 }
 
 const VERIFICATION_CMD_RE =

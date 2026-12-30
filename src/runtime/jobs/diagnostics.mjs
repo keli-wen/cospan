@@ -25,6 +25,9 @@ export const CRASH_SANDBOX_HINT =
   'unsandboxed/MCP context, rerun wait/status/result from the same context before ' +
   'treating it as crashed.';
 
+const ACTIVE_TIMEOUT_WINDOW_S = 180;
+const SINGLE_TOOL_STALL_WINDOW_S = 600;
+
 const CLI_ACCESS_ERRORS = [
   /\b(unsupported|unknown|invalid) model\b|model_not_found/i,
   /\bmodel\b.{0,120}\b(not supported|unsupported|not available|unavailable|not found|does not exist)/i,
@@ -76,29 +79,124 @@ function computeSuggestedTimeout(job) {
   return { suggested, atCeiling: next <= previous };
 }
 
+function readProgressSnapshot(file) {
+  if (!file) return null;
+  try {
+    const parsed = JSON.parse(readTextRetry(file));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseTimestamp(value) {
+  return typeof value === 'string' ? Date.parse(value) : NaN;
+}
+
+function secondsSince(endMs, startMs) {
+  if (!Number.isFinite(endMs) || !Number.isFinite(startMs)) return null;
+  return Math.max(0, Math.floor((endMs - startMs) / 1000));
+}
+
+// Estimate stalls from observation.mjs's five-entry activity window without replaying events.
+function singleToolRunningSeconds(activities, endMs) {
+  if (!Array.isArray(activities)) return null;
+  let runningStartedAt = Infinity;
+  let completedAt = -Infinity;
+  // The tracker updates entries in place, so a completion can precede a running item in the array.
+  for (const item of activities) {
+    if (item?.status === 'running') {
+      const startedAt = parseTimestamp(item.started_at);
+      if (startedAt < runningStartedAt) runningStartedAt = startedAt;
+    } else if (item?.status === 'done' || item?.status === 'error') {
+      const updatedAt = parseTimestamp(item.updated_at);
+      if (updatedAt > completedAt) completedAt = updatedAt;
+    }
+  }
+  const recentCompletion = completedAt > endMs - SINGLE_TOOL_STALL_WINDOW_S * 1000;
+  return recentCompletion && completedAt > runningStartedAt
+    ? null
+    : secondsSince(endMs, runningStartedAt);
+}
+
+function readTimeoutActivity(job, snapshot) {
+  let endMs = parseTimestamp(job.finished_at);
+  if (!Number.isFinite(endMs)) endMs = parseTimestamp(readFinalStatusMeta(job)?.finished_at);
+  if (job.reason === 'hard_timeout') {
+    // Process cleanup can finish after the hard deadline.
+    const deadlineMs = parseTimestamp(job.hard_deadline_at);
+    if (Number.isFinite(deadlineMs)) {
+      endMs = Number.isFinite(endMs) ? Math.min(endMs, deadlineMs) : deadlineMs;
+    }
+  }
+  const idle = secondsSince(endMs, parseTimestamp(snapshot?.last_event_at));
+  // Flow progress entries describe workflow stages.
+  const running =
+    job.target === 'flow' ? null : singleToolRunningSeconds(snapshot?.recent_activities, endMs);
+  const phase = typeof snapshot?.phase === 'string' && snapshot.phase;
+  return {
+    idle_seconds_at_timeout: idle,
+    single_tool_running_seconds: running,
+    active_at_timeout:
+      idle !== null && idle <= ACTIVE_TIMEOUT_WINDOW_S && !isSingleToolStalled(running),
+    ...(phase ? { phase } : {}),
+  };
+}
+
+function isSingleToolStalled(runningSeconds) {
+  return runningSeconds !== null && runningSeconds >= SINGLE_TOOL_STALL_WINDOW_S;
+}
+
+function formatTimeoutActivity(activity, target) {
+  const { active_at_timeout: active, idle_seconds_at_timeout: idle, phase } = activity;
+  const phaseContext = phase ? `phase: ${phase}, ` : '';
+  if (target === 'flow') {
+    if (active) {
+      return (
+        'Timed out after recent stage activity ' +
+        `(${phaseContext}last stage event ${idle}s earlier).`
+      );
+    }
+    return idle === null
+      ? 'Stage activity timing unavailable at timeout.'
+      : `No stage transition for ${idle}s before timeout.`;
+  }
+  const running = activity.single_tool_running_seconds;
+  if (active) {
+    return `Timed out while active (${phaseContext}last event ${idle}s earlier).`;
+  }
+  if (isSingleToolStalled(running)) {
+    return (
+      `A single tool call was running for ${running}s without a recent tool completion. ` +
+      'Check for a stall or loop.'
+    );
+  }
+  return idle === null
+    ? 'Activity timing unavailable at timeout.'
+    : `No activity for ${idle}s before timeout. Check for a stall or blockage.`;
+}
+
 function formatFlowRerunTarget(job) {
   const raw = String(job.flow_specifier || job.model || '<flow-name>');
   return /\s/u.test(raw) ? JSON.stringify(raw) : raw;
 }
 
-function buildFlowRecoveryHint(job) {
+function buildFlowRecoveryHint(job, timeout) {
   const flowTarget = formatFlowRerunTarget(job);
-  if (isTimeoutReason(job.reason)) {
-    const { suggested, atCeiling } = computeSuggestedTimeout(job);
+  if (timeout) {
+    const { suggested, atCeiling } = timeout;
     return {
       inspect: `git status --short; git diff; cospan flow trace ${job.id}`,
-      requires_user_confirmation: true,
-      suggested_timeout: suggested,
-      at_timeout_ceiling: atCeiling,
       continue: `cospan flow continue ${job.id} --timeout ${suggested}`,
       restart: null,
       rerun: `cospan flow ${flowTarget} --timeout ${suggested} --prompt "..."`,
-      note: atCeiling
-        ? `Flow timed out at the ${MAX_BACKGROUND_TIMEOUT} hard ceiling; inspect workspace ` +
-          `changes and \`cospan flow trace ${job.id}\`, then resume with ` +
-          `\`cospan flow continue ${job.id}\` or rerun.`
-        : `Flow timed out; inspect workspace changes and \`cospan flow trace ${job.id}\`, ` +
-          `then resume with \`cospan flow continue ${job.id} --timeout ${suggested}\` or rerun.`,
+      note:
+        (atCeiling ? `Flow reached the ${MAX_BACKGROUND_TIMEOUT} hard ceiling. ` : '') +
+        'Check workspace changes, inspect child jobs, and review ' +
+        `\`cospan flow trace ${job.id}\`. Then ask the user whether ` +
+        (atCeiling
+          ? 'to resume or rerun.'
+          : `to resume or rerun with a larger timeout (suggested: ${suggested}).`),
     };
   }
   if (job.reason === 'blocked') {
@@ -139,21 +237,31 @@ function formatSendTimeoutNote(hasConv, { suggested, atCeiling }) {
   );
 }
 
-export function timeoutRecovery(job) {
-  if (job.target === 'flow') return buildFlowRecoveryHint(job);
+export function timeoutRecovery(job, snapshot = readProgressSnapshot(job.progress_file)) {
+  if (job.target === 'flow' && !isTimeoutReason(job.reason)) return buildFlowRecoveryHint(job);
   const { suggested, atCeiling } = computeSuggestedTimeout(job);
-  const hasConv = Boolean(job.conversation_id);
-  return {
-    inspect: 'git status --short; git diff; git diff --cached',
+  const activity = readTimeoutActivity(job, snapshot);
+  const activityNote = formatTimeoutActivity(activity, job.target);
+  const recovery = {
     requires_user_confirmation: true,
     suggested_timeout: suggested,
     at_timeout_ceiling: atCeiling,
+    ...activity,
+  };
+  if (job.target === 'flow') {
+    const flow = buildFlowRecoveryHint(job, { suggested, atCeiling });
+    return { ...recovery, ...flow, note: `${activityNote} ${flow.note}` };
+  }
+  const hasConv = Boolean(job.conversation_id);
+  return {
+    ...recovery,
+    inspect: 'git status --short; git diff; git diff --cached',
     continue: hasConv
       ? `cospan continue --id ${job.id} --timeout ${suggested} ` +
         '--prompt "Continue after inspecting partial workspace changes"'
       : null,
     restart: `cospan restart ${job.id} --timeout ${suggested}`,
-    note: formatSendTimeoutNote(hasConv, { suggested, atCeiling }),
+    note: `${activityNote} ${formatSendTimeoutNote(hasConv, { suggested, atCeiling })}`,
   };
 }
 
@@ -163,8 +271,8 @@ function computeLogState(logBytes) {
 }
 
 function buildRecoveryHint(job) {
-  if (job.target === 'flow') return buildFlowRecoveryHint(job);
   if (isTimeoutReason(job.reason)) return timeoutRecovery(job);
+  if (job.target === 'flow') return buildFlowRecoveryHint(job);
   return {
     inspect: 'git status --short; git diff',
     continue: job.conversation_id
@@ -206,15 +314,12 @@ export function diagnosticPacket(job) {
 }
 
 export function readObservation(job, status = liveJobStatus(job)) {
-  let snapshot = {
+  const snapshot = readProgressSnapshot(job.progress_file) ?? {
     recent_activities: [],
     latest_text: null,
     last_event_at: null,
     warnings: ['No activity record is available for this job yet.'],
   };
-  try {
-    snapshot = JSON.parse(readTextRetry(job.progress_file));
-  } catch {}
   return boundSnapshot({
     ...snapshot,
     job_id: job.id,
@@ -238,12 +343,22 @@ function defaultFailureReason(status) {
   return 'job_error';
 }
 
-function nonDoneSummary(status, reason) {
+function nonDoneSummary(status, reason, recovery, target) {
   if (status === 'attention' && reason === 'blocked') {
     return (
       'Flow halted on a blocker; inspect the blocker report and resume with ' +
       '`cospan flow continue`.'
     );
+  }
+  if (isTimeoutReason(reason)) {
+    if (target === 'flow') return recovery.note;
+    let action = 'before restarting';
+    if (recovery.continue) {
+      action = recovery.at_timeout_ceiling
+        ? `whether to continue within the ${recovery.suggested_timeout} ceiling`
+        : 'whether to continue with a larger timeout';
+    }
+    return `${formatTimeoutActivity(recovery, target)} Ask the user ${action}.`;
   }
   if (status === 'attention') {
     return 'Timeout with a resumable conversation; ask the user whether to continue.';
@@ -256,7 +371,7 @@ function attachNonDoneObservationFields(snapshot, job, final, status) {
   const packet = diagnosticPacket({ ...job, ...final, reason });
   Object.assign(snapshot, {
     reason,
-    summary: nonDoneSummary(status, reason),
+    summary: nonDoneSummary(status, reason, packet.recovery, job.target),
     conversation_id: job.conversation_id || null,
     model: job.model || null,
     effort: job.effort || null,
@@ -273,11 +388,9 @@ function attachNonDoneObservationFields(snapshot, job, final, status) {
 }
 
 export function readTerminalObservation(job, status) {
-  let final = {};
-  try {
-    final = JSON.parse(readTextRetry(job.result_file + '.status.json'));
-  } catch {}
-  const finishedAt = job.finished_at || final.finished_at || null;
+  const final = { ...readFinalStatusMeta(job) };
+  if (Number.isFinite(parseTimestamp(job.finished_at))) final.finished_at = job.finished_at;
+  const finishedAt = final.finished_at || job.finished_at || null;
   const native = final.native || job.native;
   const endMs = Date.parse(finishedAt) || Date.now();
   const snapshot = {
